@@ -1,0 +1,1 @@
+export function createDashboardModel(){const files=['main.jsx','dashboardModel.js','repositoryHealth.js','dependencyGraph.js','repositoryHealth.test.js','README.md'];return{files:files.length,modules:4,filesList:files,domains:['presentation','services','graph','tests']}}
