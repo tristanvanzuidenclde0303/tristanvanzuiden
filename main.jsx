@@ -1,8 +1,8 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { createDashboardModel } from './services/dashboardModel.js';
-import { getRepositoryHealth } from './services/repositoryHealth.js';
-import { getDependencyMap } from './graph/dependencyGraph.js';
+import { createDashboardModel } from './dashboardModel.js';
+import { getRepositoryHealth } from './repositoryHealth.js';
+import { getDependencyMap } from './dependencyGraph.js';
 import './styles.css';
 const model=createDashboardModel(),health=getRepositoryHealth(model),dependencies=getDependencyMap(model);
 function Metric({label,value,detail,tone='cyan'}){return <article className={`metric metric-${tone}`}><span>{label}</span><strong>{value}</strong><small>{detail}</small></article>}
