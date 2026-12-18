@@ -157,6 +157,24 @@ Daarna start Second Brain OS in een eigen venster, met een eigen icoon.
 - **De API moet draaien.** De geïnstalleerde app praat met de lokale API. Start die met `npm run start -w @sbos/api`, of gebruik `npm run preview`, dat beide start.
 - **Andere poort of host?** Zet de origin in `DASHBOARD_ORIGINS` en de hostnaam in `API_ALLOWED_HOSTS`. Anders weigert de API de verzoeken.
 
+### Automatisch starten bij inloggen (macOS)
+
+Wil je geen Terminal open laten? Laat de API en het dashboard starten zodra je inlogt:
+
+```bash
+scripts/autostart.sh install
+```
+
+Dit bouwt het dashboard en zet twee achtergronddiensten (LaunchAgents) aan: de API op http://127.0.0.1:8787 en het dashboard op http://127.0.0.1:4173. Ze luisteren alleen op je eigen computer en herstarten vanzelf als ze vastlopen. Logs staan in `~/Library/Logs/SecondBrainOS/`.
+
+| Commando | Wat het doet |
+| --- | --- |
+| `scripts/autostart.sh status` | laat zien of beide diensten draaien |
+| `scripts/autostart.sh restart` | bouwt opnieuw en herstart (na codewijzigingen of een aangepaste `.env`) |
+| `scripts/autostart.sh uninstall` | zet het uit en verwijdert de autostart |
+
+Gebruik je daarnaast `npm run dev` of `npm run preview`, zet de autostart dan eerst uit: die gebruiken dezelfde poorten.
+
 ## 6. Controleren
 
 ```bash
