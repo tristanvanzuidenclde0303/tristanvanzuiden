@@ -195,3 +195,8 @@ npm run build
 | 421 "Onbekende host" | Je benadert de API via een andere hostnaam dan localhost. Voeg die toe aan `API_ALLOWED_HOSTS`. |
 | Statusbalk: "niet geconfigureerd" | Dit klopt in Live Mode zolang die dienst niet in `.env` staat. Zie stap 4. |
 | Graphify: "verouderd" | Graphify heeft een oudere commit geïndexeerd dan je lokale code. Push je wijzigingen. |
+
+### Mappen en agenda koppelen
+
+- **Mappen** (Memory → Bestanden → Gekoppelde mappen): Documenten, Bureaublad, Google Drive (via "Google Drive voor desktop") of een eigen map. Bestanden worden lokaal gelezen en elk half uur bijgewerkt; de app schrijft nooit in je mappen. De projectmap en `data/` worden overgeslagen. Bestanden die alleen in iCloud staan, worden pas gelezen als ze op de Mac zijn gedownload (Finder: rechtsklik → Download nu).
+- **Agenda** (alleen lezen): zet de privé iCal-links in `.env` (`GOOGLE_CALENDAR_ICS_URLS`, `ICLOUD_CALENDAR_ICS_URLS`, `CALENDAR_ICS_URLS`) en voer `scripts/autostart.sh restart` uit. De links zijn geheim en komen nooit in de browser of in logs.

@@ -715,3 +715,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---- agenda ---- */
+.agenda-day + .agenda-day { margin-top: 10px; }
+.agenda-day__label { margin: 0 0 4px; font-weight: 600; text-transform: capitalize; color: var(--text-dim, #9fb6c8); }
+.agenda-event { align-items: baseline; gap: 10px; }
+.agenda-event__time { flex: 0 0 auto; min-width: 7.5em; color: var(--cyan, #2ee6d6); }
+.agenda-event__title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

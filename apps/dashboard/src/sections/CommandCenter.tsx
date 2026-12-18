@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { AgendaCard } from '../home/AgendaCard';
 import { ENTITY_LABELS, type CommandRun, type ConnectionStatus, type ToolCallStatus } from '@sbos/types';
 import { Button, ConnectionBadge, ErrorState, LoadingState, RiskBadge, StaleNotice } from '@sbos/ui';
 import type { SectionProps } from '../App';
@@ -226,6 +227,8 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
       </nav>
 
       <aside className="home__side" aria-label="Overzicht">
+        <AgendaCard />
+
         <section className="glass side-card" aria-labelledby="goals-title">
           <h2 id="goals-title" className="home__heading">
             Doelen

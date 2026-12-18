@@ -7,6 +7,7 @@ import { SectionHeader, formatDate } from '../components/common';
 import { useAction, useApi } from '../useApi';
 import { PROVIDER_LABEL } from './CommandCenter';
 import { LaptopApp } from '../components/LaptopApp';
+import { asCalendarView } from '../home/AgendaCard';
 import { BrowserVoiceProvider, MockVoiceProvider, VOICE_LANGS, getVoiceLang, getVoiceProviderId, setVoiceLang, setVoiceProviderId, type VoiceProviderId } from '../voice';
 
 export function Settings({ mode, status }: SectionProps) {
@@ -91,6 +92,8 @@ export function Settings({ mode, status }: SectionProps) {
           <p className="muted small">Instellen doe je in .env en daarna de API herstarten. Sleutels komen nooit in de browser. Zie docs/setup.md.</p>
         </Panel>
 
+        <CalendarSettings />
+
         <Panel label="stem" title="Spraak">
           <div className="stack-s">
             <label className="radio">
@@ -163,6 +166,46 @@ export function Settings({ mode, status }: SectionProps) {
 }
 
 /** Graphify's official sign-in: you sign in on graphify.com; the app gets read-only access (graphify:query). */
+/** How to link calendars (private iCal links in .env), and whether each one works. Read-only. */
+function CalendarSettings() {
+  const cal = useApi(() => api.calendar(7).then(asCalendarView), []);
+  const refresh = useAction(async () => cal.reload());
+  return (
+    <Panel label="agenda" title="Agenda">
+      <div className="stack-s">
+        <p className="muted small">Je agenda's worden alleen gelezen, nooit gewijzigd. De links zijn geheim: ze staan alleen in .env en komen nooit in de browser.</p>
+        {cal.data?.feeds.map((f) => (
+          <div key={f.label} className="system small">
+            <Chip tone={f.state === 'connected' ? 'mint' : 'rose'}>{f.label}</Chip> <span className="muted">{f.detail}</span>
+          </div>
+        ))}
+        {cal.data && !cal.data.configured && <p className="small">Nog geen agenda gekoppeld.</p>}
+        <details>
+          <summary className="small">Google Agenda koppelen</summary>
+          <ol className="small">
+            <li>Open calendar.google.com → tandwiel → Instellingen.</li>
+            <li>Kies links je agenda → "Agenda integreren".</li>
+            <li>Kopieer "Geheim adres in iCal-indeling".</li>
+            <li>Zet in .env: <code>GOOGLE_CALENDAR_ICS_URLS=</code> gevolgd door de link (meerdere links met een spatie ertussen).</li>
+          </ol>
+        </details>
+        <details>
+          <summary className="small">Apple Agenda (iCloud) koppelen</summary>
+          <ol className="small">
+            <li>Open de app Agenda op je Mac, klik rechts op een iCloud-agenda → "Deel agenda…".</li>
+            <li>Zet "Openbare agenda" aan en kopieer de link (begint met webcal://). Let op: iedereen die deze lange link heeft, kan de agenda zien.</li>
+            <li>Zet in .env: <code>ICLOUD_CALENDAR_ICS_URLS=</code> gevolgd door de link. Een naam ervoor kan: <code>Werk|webcal://…</code></li>
+          </ol>
+        </details>
+        <p className="muted small">Herstart daarna de app (scripts/autostart.sh restart).</p>
+        <Button small onClick={() => void refresh.run()} disabled={cal.loading}>
+          Opnieuw controleren
+        </Button>
+      </div>
+    </Panel>
+  );
+}
+
 function GraphifySignIn() {
   const s = useApi(() => api.graphifyOAuth(), []);
   const start = useAction(async () => {

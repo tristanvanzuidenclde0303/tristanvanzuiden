@@ -4,6 +4,7 @@ import { Button, Chip, EmptyState, ErrorState, LoadingState, OriginBadge, Panel 
 import { api } from '../api';
 import { useAction, useApi } from '../useApi';
 import { formatDate } from '../components/common';
+import { FoldersPanel } from './Folders';
 import { CATEGORIES, TYPE_FILTERS, categoryLabel, parseTags, readability, size } from './shared';
 
 /** Upload, search, filter, view, summarise, tag, download and delete your files. */
@@ -28,6 +29,7 @@ export function FilesView() {
 
   return (
     <div className="stack">
+      <FoldersPanel onChanged={reload} />
       <Upload category={category || 'inbox'} onDone={reload} />
       <Panel title="Bestanden">
         <div className="stack-s">

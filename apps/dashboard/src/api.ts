@@ -51,6 +51,9 @@ import type {
   VideoProject,
   ProviderCheck,
   VoiceTurn,
+  CalendarView,
+  FolderLink,
+  FolderPreset,
 } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
 
@@ -161,6 +164,11 @@ export const api = {
   libraryDelete: (id: string) => request<{ deleted: true }>('POST', `/api/library/${id}/delete`, { confirm: true }),
   librarySummarize: (id: string) => request<LibraryItem>('POST', `/api/library/${id}/summarize`),
   libraryRetrieve: (question: string, category?: LibraryCategory) => request<LibrarySource[]>('POST', '/api/library/retrieve', { question, category }),
+  folders: () => request<{ links: FolderLink[]; presets: FolderPreset[] }>('GET', '/api/folders'),
+  linkFolder: (path: string, label?: string) => request<FolderLink>('POST', '/api/folders', { path, label }),
+  syncFolder: (id: string) => request<FolderLink>('POST', `/api/folders/${id}/sync`, {}),
+  unlinkFolder: (id: string, forget: boolean) => request<{ removed: number }>('POST', `/api/folders/${id}/unlink`, { forget }),
+  calendar: (days = 7, refresh = false) => request<CalendarView>('GET', `/api/calendar${qs({ days, refresh: refresh ? 1 : undefined })}`),
   libraryAsk: (question: string, category?: LibraryCategory) => request<LibraryAnswer>('POST', '/api/library/ask', { question, category }),
   remember: (text: string, sourceIds: string[] = []) => request<BrainEntity>('POST', '/api/library/remember', { text, sourceIds }),
   memories: () => request<BrainEntity[]>('GET', '/api/library/memories'),

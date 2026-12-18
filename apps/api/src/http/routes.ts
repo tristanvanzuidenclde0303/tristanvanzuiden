@@ -501,6 +501,20 @@ export function buildRouter(app: App): Router {
     return app.docs.content.save({ ...draft, schedule: undefined, updatedAt: app.now().toISOString() });
   });
 
+  // ---- linked folders: files from folders you chose, read locally and kept up to date; never written to ----
+  r.get('/api/folders', () => ({ links: app.folders.list(), presets: app.folders.presets() }));
+  r.post('/api/folders', ({ body }) => {
+    if (app.demoMode) throw new HttpError(409, 'Mappen koppelen kan alleen in Live Mode, met je eigen gegevens.');
+    const { path, label } = z.object({ path: z.string().trim().min(1).max(1000), label: z.string().trim().max(80).optional() }).parse(body);
+    const link = app.folders.link(path, label);
+    return app.folders.sync(link.id);
+  });
+  r.post('/api/folders/:id/sync', ({ params }) => app.folders.sync(params.id));
+  r.post('/api/folders/:id/unlink', ({ params, body }) => app.folders.unlink(params.id, z.object({ forget: z.boolean().default(false) }).parse(body ?? {}).forget));
+
+  // ---- calendar: read-only, from private iCal links in .env; nothing is ever written to a calendar ----
+  r.get('/api/calendar', ({ query }) => app.calendar.view(Number(query.get('days') ?? 7) || 7, query.get('refresh') === '1'));
+
   // ---- youtube studio: shorts from long videos, local subtitles, read-only channel numbers; never uploads ----
   const ytSource = z
     .object({ text: z.string().max(200_000).optional(), fileId: z.string().optional(), projectId: z.string().optional(), title: z.string().trim().max(200).optional() })

@@ -57,7 +57,7 @@ export class LibraryService {
     return this.deps.demo ? 'demo' : 'user';
   }
 
-  upload(input: { name: string; mime: string; data: Buffer; category?: LibraryCategory; tags?: string[] }): LibraryItem {
+  upload(input: { name: string; mime: string; data: Buffer; category?: LibraryCategory; tags?: string[]; detail?: string; meta?: Record<string, unknown> }): LibraryItem {
     const { store, blobs } = this.deps;
     const category = input.category ?? 'inbox';
     const extracted = extractText(input.name, input.mime, input.data);
@@ -70,8 +70,8 @@ export class LibraryService {
           title,
           status: 'active',
           tags: [...(input.tags ?? []), ...(this.deps.demo ? ['demo'] : [])],
-          meta: { category },
-          source: { origin: this.origin, detail: 'upload' },
+          meta: { ...(input.meta ?? {}), category },
+          source: { origin: this.origin, detail: input.detail ?? 'upload' },
         });
         const file = store.addFile({ entityId: entity.id, name: input.name, mime: input.mime, size: input.data.length, sha256: hash }, this.origin);
         store.putDocument<FileText>(FILE_TEXT, { id: file.id, entityId: entity.id, text: extracted.text, method: extracted.method, note: extracted.note });

@@ -1,5 +1,7 @@
 import { YouTubeService } from './services/youtube';
 import { LibraryService } from './services/library';
+import { FolderSyncService } from './services/folders';
+import { CalendarService, calendarFeedsFromEnv } from './services/calendar';
 import { WorkService } from './services/work';
 import { TradingService } from './services/trading';
 import { ALL_TOOLS, ToolRegistry, createInsights, type ToolDeps } from '@sbos/agent-core';
@@ -40,6 +42,10 @@ export interface AppOptions {
   repoSkillsDir?: string;
   /** Graphify's official OAuth sign-in, shared by both modes; tokens live in their own file. */
   graphifyOAuth?: GraphifyOAuth;
+  /** Keep linked folders up to date in the background. Omitted: folders sync only when asked (tests, Demo Mode). */
+  folderSync?: { exclude: string[] };
+  /** Override where the calendar feeds come from (tests). */
+  calendarFetch?: typeof fetch;
 }
 
 export type App = ReturnType<typeof createApp>;
@@ -109,6 +115,9 @@ export function createApp(options: AppOptions) {
     now,
     demo: mode === 'demo',
   });
+  const folders = new FolderSyncService({ store, blobs, library, now, maxBytes: maxUploadBytes, exclude: options.folderSync?.exclude ?? [] });
+  if (options.folderSync) folders.start();
+  const calendar = new CalendarService({ feeds: mode === 'demo' ? [] : calendarFeedsFromEnv(options.env), now, fetchImpl: options.calendarFetch });
   const work = new WorkService({ store, model: providers.model, now, demo: mode === 'demo' });
   const trading = new TradingService({ store, model: providers.model, now, demo: mode === 'demo' });
   const commands = new CommandService({ store, registry, skills, status, approvals: docs.approvals, now, demoMode: mode === 'demo' });
@@ -134,6 +143,8 @@ export function createApp(options: AppOptions) {
     work,
     trading,
     library,
+    folders,
+    calendar,
     youtube,
     registry,
     skills,
@@ -141,6 +152,7 @@ export function createApp(options: AppOptions) {
     now,
     close() {
       automations.stop();
+      folders.stop();
       video.stop();
       store.close();
     },
