@@ -1,1 +1,0 @@
-export function getRepositoryHealth(model){const risks=model.filesList.filter(file=>file.includes('Health')||file.includes('main')).length;return{score:92,risks,label:'stable architecture',signals:[{file:'src/services/repositoryHealth.js',reason:'high fan-in service',level:'MEDIUM'},{file:'src/main.jsx',reason:'presentation entry point',level:'LOW'}]}}

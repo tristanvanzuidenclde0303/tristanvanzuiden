@@ -1,0 +1,195 @@
+/* Work module: calm lists, a seven-day week, and proposals you decide on one by one. */
+
+.work-list,
+.work-changes,
+.work-day__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.work-task {
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+}
+.work-task:last-child {
+  border-bottom: 0;
+}
+.work-task__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.work-task__check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--mint);
+}
+.work-task__title {
+  flex: 1 1 180px;
+  min-width: 0;
+  text-align: left;
+  font-size: 14px;
+  color: var(--text);
+}
+.work-task__note {
+  margin: 3px 0 0 28px;
+}
+
+.work-editor {
+  margin: 10px 0 4px 28px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: rgb(255 255 255 / 0.02);
+  display: grid;
+  gap: 12px;
+}
+.work-editor__grid {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+}
+.work-editor__grid > label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.work-editor__pair {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.work-editor__num {
+  width: 70px;
+}
+.work-editor__deps {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  padding: 10px 12px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.work-editor__deps legend {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 0 4px;
+}
+
+.work-week {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.work-day {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  padding: 10px;
+  min-height: 120px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.work-day.is-today {
+  border-color: rgb(79 227 255 / 0.45);
+  background: rgb(79 227 255 / 0.04);
+}
+.work-day__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.work-day__items li {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+.work-day__projected {
+  opacity: 0.7;
+}
+
+.work-ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 24px;
+  margin-bottom: 12px;
+}
+.work-ask__title {
+  margin: 0;
+  font-size: 15px;
+}
+
+.work-change {
+  display: grid;
+  gap: 5px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.work-change__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.work-change p {
+  margin: 0;
+}
+.work-change--rejected,
+.work-change--accepted {
+  opacity: 0.65;
+}
+
+.work-notes summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+}
+.work-notes[open] {
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width: 1100px) {
+  .work-week {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .work-week,
+  .work-ask {
+    grid-template-columns: 1fr;
+  }
+  .work-day {
+    min-height: 0;
+  }
+  .work-editor {
+    margin-left: 0;
+  }
+  .work-editor__grid {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .work-editor__grid > label {
+    margin-top: 6px;
+  }
+}
+
+.work-ask > * {
+  align-content: start;
+}
+.work-ask .ui-btn {
+  justify-self: start;
+}

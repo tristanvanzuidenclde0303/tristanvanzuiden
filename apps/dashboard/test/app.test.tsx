@@ -1,0 +1,278 @@
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { App } from '../src/App';
+import { PushToTalk } from '../src/voice/PushToTalk';
+import { MockVoiceProvider, setMicOpen, useMicOpen } from '../src/voice';
+import type { VoiceProvider } from '../src/voice';
+
+type Handler = (url: string, init?: RequestInit) => unknown;
+
+function mockFetch(handler: Handler) {
+  const fn = vi.fn(async (url: string, init?: RequestInit) => {
+    const body = handler(url, init);
+    return new Response(body === undefined ? null : JSON.stringify(body), { status: body === undefined ? 204 : 200 });
+  });
+  vi.stubGlobal('fetch', fn);
+  return fn;
+}
+
+const health = { ok: true, mode: 'demo', demoMode: true, time: '2026-12-17T09:00:00Z' };
+const liveHealth = { ...health, mode: 'live', demoMode: false };
+const providerStatus = (state: string, extra: Record<string, unknown> = {}) =>
+  ['model', 'graphify', 'github', 'video'].map((provider) => ({ provider, state, id: 'x', detail: `${provider} detail`, checkedAt: '2026-12-17T09:00:00Z', ...extra }));
+
+function defaultHandler(url: string): unknown {
+  if (url.startsWith('/api/health')) return health;
+  if (url.startsWith('/api/status')) return { mode: 'demo', providers: providerStatus('demo') };
+  if (url.startsWith('/api/approvals')) return [];
+  if (url.startsWith('/api/brain/graph')) return { nodes: [], edges: [] };
+  if (url.startsWith('/api/brain/briefing')) return { date: '2026-12-17', focus: [], dueSoon: [], inboxCount: 0, stale: [], pendingApprovals: 0, summary: '' };
+  if (url.startsWith('/api/brain/next-action')) return { entity: null, reason: 'Geen open taken of inbox-items.' };
+  if (url.startsWith('/api/voice/turns')) return [];
+  return [];
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.location.hash = '';
+});
+
+describe('App shell', () => {
+  it('shows all 11 sections in the navigation', async () => {
+    mockFetch(defaultHandler);
+    render(<App />);
+    const nav = screen.getByRole('navigation', { name: 'Hoofdnavigatie' });
+    const links = nav.querySelectorAll('a');
+    expect([...links].map((a) => a.textContent?.replace(/\d+$/, '').trim().slice(1))).toEqual([
+      'Command Center',
+      'Second Brain',
+      'Content Studio',
+      'Marketing Studio',
+      'Social Media Studio',
+      'YouTube Studio',
+      'Video Studio',
+      'Code Lab',
+      'Trading Lab',
+      'Projects',
+      'Skills',
+      'Automations',
+      'Memory',
+      'Settings',
+      'Approval Center',
+    ]);
+    await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent('DEMO DATA'));
+    expect(await screen.findByRole('heading', { name: 'Klaar', level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Gebieden' })).toHaveTextContent('Trading');
+  });
+
+  it('shows a clear error when the API is down', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fail'))));
+    render(<App />);
+    expect(await screen.findByText('API offline')).toBeInTheDocument();
+  });
+});
+
+describe('Live Mode', () => {
+  it('shows LIVE, real connection states and no demo banner', async () => {
+    mockFetch((url) => {
+      if (url.startsWith('/api/health')) return liveHealth;
+      if (url.startsWith('/api/status')) return { mode: 'live', providers: providerStatus('not_configured') };
+      return defaultHandler(url);
+    });
+    render(<App />);
+    expect(await screen.findByRole('button', { name: /Modus: Live/ })).toHaveTextContent('LIVE');
+    expect(await screen.findByText('model: niet geconfigureerd')).toBeInTheDocument();
+    expect(screen.getByText('graphify: niet geconfigureerd')).toBeInTheDocument();
+    expect(screen.queryByText(/mock/)).not.toBeInTheDocument();
+    expect(screen.queryByText('DEMO DATA')).not.toBeInTheDocument();
+  });
+
+  it('does not offer the demo voice in Live Mode', async () => {
+    mockFetch(() => []);
+    render(<PushToTalk mode="live" />);
+    expect(screen.getByRole('note')).toHaveTextContent('Spraak staat uit');
+    expect(screen.queryByRole('button', { name: /Ingedrukt houden/ })).not.toBeInTheDocument();
+  });
+
+  it('marks Graphify stale in the status bar', async () => {
+    mockFetch((url) => {
+      if (url.startsWith('/api/health')) return liveHealth;
+      if (url.startsWith('/api/status')) return { mode: 'live', providers: providerStatus('connected').map((p) => (p.provider === 'graphify' ? { ...p, stale: true } : p)) };
+      return defaultHandler(url);
+    });
+    render(<App />);
+    expect(await screen.findByText('graphify: verouderd')).toBeInTheDocument();
+    expect(screen.getByText('model: verbonden')).toBeInTheDocument();
+  });
+});
+
+describe('keyboard shortcuts', () => {
+  it('? opens the overview; Esc closes it and gives focus back', async () => {
+    mockFetch(defaultHandler);
+    render(<App />);
+    const opener = screen.getByRole('link', { name: /Second Brain/ });
+    opener.focus();
+    fireEvent.keyDown(window, { key: '?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Sneltoetsen' });
+    expect(dialog).toHaveTextContent('Code Lab');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Sluiten' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('g then a letter goes to a section, but not while typing', async () => {
+    mockFetch(defaultHandler);
+    render(<App />);
+    fireEvent.keyDown(window, { key: 'g' });
+    fireEvent.keyDown(window, { key: 'g' });
+    await waitFor(() => expect(window.location.hash).toBe('#/approvals'));
+    expect(await screen.findByRole('heading', { name: 'Approval Center', level: 1 })).toBeInTheDocument();
+
+    act(() => {
+      window.location.hash = '#/command';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    const input = await screen.findByLabelText('Opdracht');
+    fireEvent.keyDown(input, { key: 'g' });
+    fireEvent.keyDown(input, { key: 'b' });
+    expect(window.location.hash).toBe('#/command');
+  });
+
+  it('Ctrl+K jumps to the command bar from anywhere', async () => {
+    mockFetch(defaultHandler);
+    window.location.hash = '#/memory';
+    render(<App />);
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await waitFor(() => expect(document.activeElement?.id).toBe('cmd'));
+    expect(window.location.hash).toBe('#/command');
+    // text already there is selected, so typing replaces it
+    const field = document.getElementById('cmd') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'oude opdracht' } });
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'oude opdracht'.length]);
+  });
+});
+
+describe('PushToTalk', () => {
+  it('records on press, transcribes on release, shows the answer with its origin and marks demo input', async () => {
+    const calls: { url: string; body?: unknown }[] = [];
+    mockFetch((url, init) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url === '/api/command') return { run: { id: 'r1', result: { origin: 'memory' } }, reply: 'Idee opgeslagen.', needsConfirmation: false };
+      if (url === '/api/voice/turns' && init?.method === 'POST') return { id: 'v', at: '', transcript: '', response: '', responseOrigin: 'demo' };
+      return [];
+    });
+    render(<PushToTalk provider={new MockVoiceProvider('idee testje')} />);
+    const mic = screen.getByRole('button', { name: /Ingedrukt houden/ });
+    fireEvent.pointerDown(mic, { pointerId: 1 });
+    expect(screen.getByText('Opname loopt')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.pointerUp(mic, { pointerId: 1 });
+    });
+    // The transcript is shown first; nothing is sent before Bevestigen.
+    expect(screen.getByRole('textbox')).toHaveValue('idee testje');
+    expect(calls.some((c) => c.url === '/api/command')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Bevestigen' }));
+    expect(await screen.findByText('Idee opgeslagen.')).toBeInTheDocument();
+    expect(screen.getByText('idee testje')).toBeInTheDocument();
+    expect(calls.find((c) => c.url === '/api/command')?.body).toEqual({ text: 'idee testje', demo: true, speech: { confidence: 0.92, edited: false, checked: false } });
+  });
+
+  it('stop button and Escape return to idle', async () => {
+    mockFetch(() => []);
+    render(<PushToTalk provider={new MockVoiceProvider()} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Ingedrukt houden/ }), { pointerId: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await waitFor(() => expect(screen.getByText('Klaar')).toBeInTheDocument());
+  });
+
+  it('a command that writes shows the plan and only runs after Uitvoeren', async () => {
+    const calls: { url: string; method?: string }[] = [];
+    const run = {
+      id: 'r2',
+      status: 'planned',
+      intent: { key: 'capture_idea', label: 'Idee vastleggen', explanation: '' },
+      skill: { name: 'idea-organizer', version: '1.1.0', description: '' },
+      approval: { required: false, reason: '' },
+      steps: [{ tool: 'memory.save', label: 'Idee opslaan', risk: 'low' }],
+    };
+    mockFetch((url, init) => {
+      calls.push({ url, method: init?.method });
+      if (url === '/api/command') return { run, reply: 'Idee vastleggen. Controleer het plan en kies Uitvoeren.', needsConfirmation: true };
+      if (url === '/api/command/runs/r2/execute') return { run: { ...run, status: 'completed', result: { origin: 'memory' } }, reply: 'Idee opgeslagen.', needsConfirmation: false };
+      if (url === '/api/voice/turns' && init?.method === 'POST') return { id: 'v' };
+      return [];
+    });
+    render(<PushToTalk provider={new MockVoiceProvider('idee: iets')} />);
+    const mic = screen.getByRole('button', { name: /Ingedrukt houden/ });
+    fireEvent.pointerDown(mic, { pointerId: 1 });
+    await act(async () => {
+      fireEvent.pointerUp(mic, { pointerId: 1 });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Bevestigen' }));
+    const plan = await screen.findByRole('region', { name: 'Plan bevestigen' });
+    expect(plan).toHaveTextContent('Idee opslaan');
+    expect(plan).toHaveTextContent('idee: iets');
+    expect(calls.some((c) => c.url.endsWith('/execute'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Uitvoeren' }));
+    expect(await screen.findByText('Idee opgeslagen.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.endsWith('/execute'))).toHaveLength(1);
+  });
+
+  it('a real microphone shows "Microfoon aan" only while recording, and stops when the window loses focus', async () => {
+    mockFetch(() => []);
+    let stopped = 0;
+    const real: VoiceProvider = {
+      id: 'browser',
+      label: 'test',
+      privacyNote: '',
+      demo: false,
+      isSupported: () => true,
+      startListening: () => undefined,
+      stopListening: () => void stopped++,
+      speak: (_t, end) => end(),
+      stopSpeaking: () => undefined,
+    };
+    render(
+      <>
+        <MicIndicator />
+        <PushToTalk provider={real} />
+      </>,
+    );
+    expect(screen.queryByText('Microfoon aan')).toBeNull();
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Ingedrukt houden/ }), { pointerId: 1 });
+    expect(screen.getByText('Microfoon aan')).toBeInTheDocument();
+    expect(document.title).toMatch(/^● Microfoon aan/);
+    act(() => void window.dispatchEvent(new Event('blur')));
+    expect(stopped).toBe(1);
+    expect(screen.getByText('Transcriberen')).toBeInTheDocument();
+    act(() => setMicOpen(false));
+    expect(screen.queryByText('Microfoon aan')).toBeNull();
+  });
+
+  it('the demo voice never shows the microphone as on', () => {
+    mockFetch(() => []);
+    render(
+      <>
+        <MicIndicator />
+        <PushToTalk provider={new MockVoiceProvider()} />
+      </>,
+    );
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Ingedrukt houden/ }), { pointerId: 1 });
+    expect(screen.getByText('Opname loopt')).toBeInTheDocument();
+    expect(screen.queryByText('Microfoon aan')).toBeNull();
+  });
+
+  it('shows an error when speech is not supported', () => {
+    mockFetch(() => []);
+    const provider = new MockVoiceProvider();
+    provider.isSupported = () => false;
+    render(<PushToTalk provider={provider} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Ingedrukt houden/ }), { pointerId: 1 });
+    expect(screen.getByRole('alert')).toHaveTextContent('werkt niet in deze browser');
+  });
+});
+
+function MicIndicator() {
+  return useMicOpen() ? <span>Microfoon aan</span> : null;
+}

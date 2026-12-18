@@ -1,0 +1,54 @@
+# Privacy en veiligheid
+
+## Waar data staat
+
+| Data | Waar | Verlaat je machine? |
+|---|---|---|
+| Bijgevoegde bestanden (inhoud) | `data/live-files/`, `data/demo-files/` (lokaal, in `.gitignore`) | Nee |
+| Second Brain-items, concepten, transcripties, logs, audit-geschiedenis | `data/live.sqlite`; demodata apart in `data/demo.sqlite` (lokaal, in `.gitignore`) | Nee |
+| Codevragen en -zoekopdrachten | Graphify, alleen als `GRAPHIFY_MCP_*` is ingesteld | Alleen je vraag, de bestandsnaam of de symboolnaam die je intypt of aanklikt |
+| Index-status | Graphify en (met `GITHUB_TOKEN`) GitHub | Niets van jou: alleen de repositorynaam, om de commit op te vragen |
+| Tekst voor concepten | Taalmodel, alleen als `MODEL_PROVIDER=anthropic` | Alleen de brief en eerdere versie |
+| Pull requests | GitHub, alleen na goedkeuring | Alleen de goedgekeurde bestanden |
+| Geüploade video's | Niets: blijven in `data/<modus>-video/` op deze computer | Niets |
+| Renders met `VIDEO_PROVIDER=ffmpeg` | Niets: FFmpeg draait lokaal | Niets |
+| Renders met `VIDEO_PROVIDER=http` | Je videoprovider en de opslag uit `VIDEO_STORAGE_URL`, alleen na goedkeuring | De video zelf en de bewerkinstructies (het Approval Center toont wat en waarheen) |
+| Hooks en captions voor een video | Taalmodel | Alleen de titel van het videoproject |
+| Stem (browser-spraak) | Spraakdienst van je browser, alleen opt-in en alleen terwijl je de knop ingedrukt houdt | Ja, zie hieronder |
+
+Graphify wordt nooit gebruikt als persoonlijke database.
+
+## Regels die in de code afgedwongen worden
+
+- **Geen secrets in de repo.** `.env` staat in `.gitignore`, en `.env.example` bevat alleen namen.
+- **Geen sleutels in logs.** `redact()` verwijdert velden als `apiKey`, `token`, `authorization` en `password`, en waarden die eruitzien als sleutels (`sk-…`, `ghp_…`, `AKIA…`).
+- **Geen sleutels naar de browser.** `/api/health` geeft alleen terug of een provider live of demo is.
+- **Externe acties vereisen goedkeuring.** Dit wordt afgedwongen in `ToolRegistry`, niet alleen in de UI.
+- **Automations maken alleen concepten.**
+- **Codewijzigingen:** paden moeten relatief zijn, zonder `..`, en mogen niet naar `.env` wijzen. Er wordt nooit direct naar `main` of `master` geschreven.
+- **API alleen lokaal.** De API luistert standaard op `127.0.0.1`. Met `API_TOKEN` is elke aanroep beveiligd met een bearer token.
+- **Geen aanvallen via andere websites.** Elk verzoek wordt eerst gecontroleerd:
+  - De Host-header moet localhost zijn, of in `API_ALLOWED_HOSTS` staan. Dat blokkeert DNS rebinding.
+  - Een verzoek uit de browser moet van het dashboard komen: `Origin` moet in `DASHBOARD_ORIGINS` staan, en `Sec-Fetch-Site: cross-site` wordt geweigerd.
+  - Een wijzigend verzoek met inhoud moet `application/json` zijn. Een "simpele" form- of tekstpost van een andere site komt dus niet door.
+  - Antwoorden hebben `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy: same-origin` en een strikte CSP.
+- **Demodata en echte data zijn gescheiden.** Elke modus heeft een eigen databasebestand. In Live Mode bestaan geen mock-providers en geen demo-stem: een dienst zonder configuratie geeft een foutmelding en nooit nep-uitvoer.
+- **Audit-geschiedenis.** Elke wijziging aan een item wordt vastgelegd: wat er veranderde, wanneer en door wie (jij, een automation, een tool). De geschiedenis staat in de export, en "Alles wissen" verwijdert haar ook.
+- **Bijgevoegde bestanden blijven lokaal.** De inhoud staat in `data/live-files/` of `data/demo-files/`, opgeslagen onder de SHA-256 van de inhoud. In de database staan alleen naam, type, grootte en hash.
+  - Verwijder je een bestand of het item waar het bij hoort, dan wordt de inhoud ook van schijf gewist, tenzij een ander item exact hetzelfde bestand heeft. "Alles wissen" wist de hele map.
+  - Downloaden levert altijd een download op (`Content-Disposition: attachment`, CSP `sandbox`). Typen die niet op de veilige lijst staan, zoals HTML, gaan als `application/octet-stream` de deur uit. Een geüpload bestand kan dus nooit als pagina op de API draaien.
+  - De export bevat de metadata van de bestanden, niet de inhoud. Die kopieer je zelf uit de map.
+- **De PWA bewaart geen persoonlijke data.** De service worker cachet alleen de app-shell (HTML, JS, CSS, iconen) en nooit `/api/*`.
+
+## Stem
+
+- **Standaard:** een demo-stem zonder microfoon. Wat die opslaat, wordt gelabeld als `DEMO DATA`.
+- **Browser-spraak (opt-in, met toestemming in Settings):** Chrome en Edge sturen de opname naar de spraakdienst van Google of Microsoft, Safari naar Apple. Dit gebeurt alleen terwijl je de knop ingedrukt houdt, en nooit langer dan 60 seconden per keer. Wissel je van tabblad, dan stopt de opname. Zolang de microfoon open is, staat er "Microfoon aan" in beeld. Wat je zegt en iets maakt of wijzigt, wordt eerst als plan getoond en pas na "Uitvoeren" gedaan.
+- Er is **geen** altijd-luisteren-modus. Esc of de stopknop breekt een opname direct af.
+- Je kunt de transcriptgeschiedenis wissen vanuit het Command Center of via Memory.
+
+## Exporteren en verwijderen
+
+- **Memory → "Alles exporteren"**, of `GET /api/export`: een volledige JSON-export.
+- Losse items en bronnen verwijder je in Memory of Second Brain. Relaties naar een verwijderd item worden ook opgeruimd.
+- **Memory → "Alles wissen"** (typ WISSEN ter bevestiging), of `DELETE /api/data?confirm=DELETE-ALL`. Dit kan niet ongedaan worden gemaakt.

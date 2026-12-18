@@ -1,0 +1,489 @@
+/* Home page: glass brain in the middle, areas left, overview right, one command bar below.
+   Four accent colours only: cyan (action), mint (ready), amber (attention), rose (offline/error). */
+
+.home {
+  --glass-bg: linear-gradient(180deg, rgb(140 190 255 / 0.055), rgb(140 190 255 / 0.018));
+  --glass-line: rgb(120 180 255 / 0.16);
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 220px minmax(0, 1fr) 290px;
+  grid-template-areas:
+    'areas center side'
+    'dock  dock   dock';
+  align-items: start;
+}
+
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+.home__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ---------- left: areas ---------- */
+.home__areas {
+  grid-area: areas;
+  padding: 16px 10px 10px;
+}
+.home__areas .home__heading {
+  padding: 0 8px;
+}
+.areas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.area {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.area:hover {
+  background: rgb(79 227 255 / 0.06);
+  border-color: rgb(79 227 255 / 0.18);
+}
+.area:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+.area__text {
+  display: grid;
+  min-width: 0;
+}
+.area__label {
+  font-size: 14px;
+}
+.area__hint {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.area__count {
+  min-width: 2.2em;
+  text-align: right;
+  font-size: 13px;
+  color: var(--cyan);
+}
+
+/* ---------- centre: the glass brain ---------- */
+.home__center {
+  grid-area: center;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.brain {
+  --state: var(--mint);
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+.brain--busy {
+  --state: var(--cyan);
+}
+.brain--attention {
+  --state: var(--amber);
+}
+.brain--offline {
+  --state: var(--rose);
+}
+.brain__stage {
+  position: relative;
+  width: 100%;
+  max-width: 900px;
+  /* taller than the picture: the empty dark edges are cropped, so the brain itself fills the column */
+  aspect-ratio: 5 / 4;
+  isolation: isolate;
+  overflow: hidden;
+}
+.brain__halo {
+  position: absolute;
+  inset: 14% 8%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--state) 26%, transparent), transparent);
+  filter: blur(28px);
+  animation: brain-breathe 7s ease-in-out infinite;
+}
+.brain__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 46%;
+  /* fade the picture's edges into the page, so it reads as one object, not a rectangle */
+  -webkit-mask-image: radial-gradient(ellipse 70% 66% at 50% 48%, #000 60%, transparent 100%);
+  mask-image: radial-gradient(ellipse 70% 66% at 50% 48%, #000 60%, transparent 100%);
+  animation: brain-float 9s ease-in-out infinite;
+  transition: filter 0.6s ease;
+}
+.brain__scan,
+.brain__sparks {
+  position: absolute;
+  inset: 16% 10%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.brain__scan {
+  border-radius: 45%;
+  background: linear-gradient(180deg, transparent 0%, rgb(79 227 255 / 0.22) 48%, transparent 52%);
+  background-size: 100% 300%;
+  mix-blend-mode: screen;
+}
+.brain__sparks i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--state);
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--state) 70%, transparent);
+  opacity: 0;
+}
+.brain__sparks i:nth-child(1) { left: 22%; top: 30%; animation-delay: 0s; }
+.brain__sparks i:nth-child(2) { left: 48%; top: 18%; animation-delay: 0.5s; }
+.brain__sparks i:nth-child(3) { left: 70%; top: 40%; animation-delay: 1s; }
+.brain__sparks i:nth-child(4) { left: 38%; top: 58%; animation-delay: 1.5s; }
+.brain__sparks i:nth-child(5) { left: 62%; top: 66%; animation-delay: 0.8s; }
+
+/* processing a command: the brain lights up */
+.brain--busy .brain__halo {
+  animation-duration: 2.2s;
+}
+.brain--busy .brain__img {
+  filter: brightness(1.12) saturate(1.15);
+}
+.brain--busy .brain__scan {
+  opacity: 1;
+  animation: brain-scan 2.4s linear infinite;
+}
+.brain--busy .brain__sparks {
+  opacity: 1;
+}
+.brain--busy .brain__sparks i {
+  animation: brain-spark 2s ease-in-out infinite;
+}
+.brain--offline .brain__img {
+  filter: grayscale(0.85) brightness(0.55);
+  animation: none;
+}
+.brain--offline .brain__halo {
+  animation: none;
+  opacity: 0.5;
+}
+
+.brain__status {
+  margin-top: -28px;
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: rgb(4 8 18 / 0.72);
+  border: 1px solid color-mix(in srgb, var(--state) 45%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--state) 18%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  max-width: min(560px, 100%);
+}
+.brain__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--state);
+  box-shadow: 0 0 10px var(--state);
+}
+.brain__state {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--state);
+  justify-self: start;
+}
+.brain__detail {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.home__run {
+  padding: 16px;
+}
+
+/* ---------- right: overview ---------- */
+.home__side {
+  grid-area: side;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.side-card {
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.side-card > * {
+  justify-self: stretch;
+}
+.side-card > .ui-btn,
+.side-card > .link-button {
+  justify-self: start;
+}
+.side-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.side-count.is-pending {
+  color: var(--amber);
+}
+.side-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.side-list:empty {
+  display: none;
+}
+.side-list a {
+  color: var(--text);
+  text-decoration: none;
+}
+.side-list a:hover {
+  color: var(--cyan);
+}
+.side-list a:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.side-list__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.side-list__row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.side-list .link-button {
+  text-align: left;
+  color: var(--text);
+  text-decoration: none;
+}
+.side-list .link-button:hover {
+  color: var(--cyan);
+}
+.trail-row {
+  color: var(--muted);
+}
+.trail-row--error,
+.trail-row--blocked {
+  color: var(--rose);
+}
+.trail-row--pending_approval {
+  color: var(--amber);
+}
+.system {
+  display: grid;
+  gap: 2px;
+}
+.system__detail {
+  font-size: 12px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- bottom: one big command bar ---------- */
+.home__dock {
+  grid-area: dock;
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+  border-color: rgb(79 227 255 / 0.28);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 0 40px rgb(79 227 255 / 0.06);
+}
+.dock__form {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+.dock__input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  font-size: 17px;
+  padding: 0 16px;
+  border-radius: 10px;
+}
+.dock__form .ui-btn {
+  height: 52px;
+  padding: 0 18px;
+}
+.dock__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+}
+.dock__context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dock__context .ui-select {
+  max-width: 260px;
+}
+.dock__examples {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.example {
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: rgb(79 227 255 / 0.04);
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+.example:hover {
+  color: var(--text);
+  border-color: rgb(79 227 255 / 0.4);
+}
+.example:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.home__dock #cmd-help {
+  margin: 0;
+}
+
+/* compact push-to-talk inside the command bar */
+.ptt--compact {
+  border-top: 1px solid var(--glass-line);
+  padding-top: 12px;
+}
+.ptt--compact .ptt__row {
+  flex-wrap: wrap;
+}
+.ptt-off--compact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  border-top: 1px solid var(--glass-line);
+  padding-top: 12px;
+}
+.ptt-off--compact .ptt__mic {
+  flex: none;
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ptt__more summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---------- motion (switched off by prefers-reduced-motion in theme.css) ---------- */
+@keyframes brain-breathe {
+  0%, 100% { opacity: 0.65; transform: scale(0.97); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+@keyframes brain-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes brain-scan {
+  from { background-position: 0 100%; }
+  to { background-position: 0 0%; }
+}
+@keyframes brain-spark {
+  0%, 100% { opacity: 0; transform: scale(0.6); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+/* ---------- laptop: overview moves under the brain ---------- */
+@media (max-width: 1280px) {
+  .home {
+    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-areas:
+      'areas center'
+      'dock  dock'
+      'side  side';
+  }
+  .home__side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- mobile: brain, command bar, areas, overview ---------- */
+@media (max-width: 760px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'center'
+      'dock'
+      'areas'
+      'side';
+    gap: 14px;
+  }
+  .home__side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .brain__status {
+    margin-top: -14px;
+    border-radius: 16px;
+  }
+  .dock__form {
+    flex-wrap: wrap;
+  }
+  .dock__input {
+    flex-basis: 100%;
+  }
+  .dock__form .ui-btn {
+    flex: 1;
+  }
+  .areas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

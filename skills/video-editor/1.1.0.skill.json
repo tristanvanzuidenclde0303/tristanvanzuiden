@@ -1,0 +1,83 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "video-editor",
+  "version": "1.1.0",
+  "description": "Bereidt videobewerkingen voor: clips, ondertitels, hooks, verticale versies, thumbnails.",
+  "instructions": "## Doel\nBereidt videobewerkingen voor: clips, ondertitels, hooks, verticale versies, thumbnails.\n\n## Werkwijze\nGebruik alleen deze tools: video.prepare, video.render, memory.search, assistant.write.\n\n## Regels\n- Renders, uploads en AI-generatie bij een provider vereisen altijd goedkeuring (kosten/extern).\n",
+  "allowedTools": [
+    "video.prepare",
+    "video.render",
+    "memory.search",
+    "assistant.write"
+  ],
+  "risk": "medium",
+  "approval": {
+    "requireApprovalFor": [
+      "video.render"
+    ],
+    "notes": [
+      "Renders, uploads en AI-generatie bij een provider vereisen altijd goedkeuring (kosten/extern)."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "topic": {
+        "type": "string",
+        "minLength": 1
+      },
+      "operation": {
+        "type": "string",
+        "enum": [
+          "upload",
+          "trim",
+          "select_clips",
+          "subtitles",
+          "hooks_titles",
+          "vertical",
+          "thumbnail",
+          "captions",
+          "generate"
+        ]
+      },
+      "sourceVideo": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "topic",
+      "operation"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "plan": {
+        "type": "string"
+      },
+      "jobId": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "plan"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Hooks voor een korte video",
+      "input": {
+        "topic": "Mijn ochtendroutine",
+        "operation": "hooks_titles"
+      },
+      "expectOutputKeys": [
+        "plan"
+      ]
+    }
+  ],
+  "changelog": "Nieuw: van één lange video ideeën voor korte video's maken (assistant.write). Knipt of uploadt niets."
+}

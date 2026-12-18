@@ -1,0 +1,71 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "idea-organizer",
+  "version": "1.1.0",
+  "description": "Ordent inbox-gedachten tot ideeën, koppelt ze aan projecten en vindt clusters.",
+  "instructions": "## Doel\nOrdent inbox-gedachten tot ideeën, koppelt ze aan projecten en vindt clusters.\n\n## Werkwijze\nGebruik alleen deze tools: memory.search, memory.save, brain.related_ideas.\n\n## Regels\n- Wijzigt alleen je eigen Second Brain.\n",
+  "allowedTools": [
+    "memory.search",
+    "memory.save",
+    "brain.related_ideas"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Wijzigt alleen je eigen Second Brain."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "entityId": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "relatedIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "entityId",
+      "kind",
+      "relatedIds"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Losse gedachte opslaan",
+      "input": {
+        "text": "Podcast over side projects?"
+      },
+      "expectOutputKeys": [
+        "entityId",
+        "kind",
+        "relatedIds"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie als bestand (overgezet uit de ingebouwde TypeScript-skill)."
+}

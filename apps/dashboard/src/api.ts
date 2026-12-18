@@ -1,0 +1,332 @@
+import type {
+  ChangeChecks,
+  AnalysisKind,
+  PaperAccount,
+  Trade,
+  TradeKind,
+  TradeMetrics,
+  TradingAnalysis,
+  TradingEvaluation,
+  RepoOverview,
+  ChannelStats,
+  SpeechCheck,
+  RenderLayer,
+  ContentFormat,
+  ContentSource,
+  Platform,
+  LibraryAnswer,
+  LibraryCategory,
+  LibraryItem,
+  LibrarySource,
+  DayPlan,
+  WeekPlan,
+  WorkProposal,
+  AppMode,
+  ApprovalRequest,
+  AuditEntry,
+  AutomationDefinition,
+  AutomationRun,
+  AutomationDraftRef,
+  SchedulerState,
+  BrainEntity,
+  Briefing,
+  ChangeSet,
+  ContentDraft,
+  CommandRun,
+  EntityQuery,
+  FileRecord,
+  RelationType,
+  IdeaCluster,
+  NextAction,
+  SkillFile,
+  SkillSummary,
+  SystemStatus,
+  ToolCallLog,
+  ToolDescriptor,
+  ToolResult,
+  VideoAsset,
+  GraphifyOverview,
+  VideoJob,
+  VideoOperation,
+  VideoProject,
+  ProviderCheck,
+  VoiceTurn,
+} from '@sbos/types';
+import type { GraphEdge, GraphNode } from '@sbos/ui';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const TOKEN_KEY = 'sbos.apiToken';
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = sessionStorage.getItem(TOKEN_KEY);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'De API is niet bereikbaar. Start hem met "npm run dev:api".');
+  }
+  if (res.status === 204) return undefined as T;
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+  return data as T;
+}
+
+/** Non-JSON requests: raw upload bodies and binary downloads (returns the Response for GET). */
+async function send<T>(method: string, path: string, body?: Blob, type?: string): Promise<T> {
+  const token = sessionStorage.getItem(TOKEN_KEY);
+  let res: Response;
+  try {
+    res = await fetch(path, { method, body, headers: { ...(type ? { 'content-type': type } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+  } catch {
+    throw new ApiError(0, 'De API is niet bereikbaar. Start hem met "npm run dev:api".');
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+  }
+  return (method === 'GET' ? res : await res.json()) as T;
+}
+
+function qs(params: Record<string, string | number | undefined>): string {
+  const s = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') s.set(k, String(v));
+  const str = s.toString();
+  return str ? `?${str}` : '';
+}
+
+export interface Health {
+  ok: boolean;
+  mode: AppMode;
+  demoMode: boolean;
+  time: string;
+}
+
+export interface GraphifyOAuthStatus {
+  available: boolean;
+  repository?: string;
+  usesWorkspaceToken: boolean;
+  mcpUrl?: string;
+  connected: boolean;
+  scope?: string;
+  expiresAt?: string;
+  connectedAt?: string;
+  canRefresh: boolean;
+}
+
+export type TradeWithMetrics = Trade & { metrics: TradeMetrics };
+
+export const api = {
+  setToken: (t: string) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY)),
+  health: () => request<Health>('GET', '/api/health'),
+  /** Real connection checks; refresh forces a new check instead of the one-minute cache. */
+  status: (refresh = false) => request<SystemStatus>('GET', `/api/status${refresh ? '?refresh=1' : ''}`),
+  setMode: (mode: AppMode) => request<{ mode: AppMode }>('POST', '/api/mode', { mode }),
+
+  entities: (q: EntityQuery = {}) => request<BrainEntity[]>('GET', `/api/entities${qs({ ...q })}`),
+  entity: (id: string) =>
+    request<{ entity: BrainEntity; related: BrainEntity[]; incoming: { sourceId: string; targetId: string; type: RelationType }[] }>('GET', `/api/entities/${id}`),
+  files: (entityId: string) => request<FileRecord[]>('GET', `/api/entities/${entityId}/files`),
+  uploadFile: (entityId: string, file: File) =>
+    send<FileRecord>('POST', `/api/entities/${entityId}/files${qs({ name: file.name, type: file.type || undefined })}`, file, 'application/octet-stream'),
+  deleteFile: (id: string) => request<void>('DELETE', `/api/files/${id}`),
+  /** Fetches the file with the API token and hands it to the browser as a download. */
+  downloadFile: async (file: FileRecord) => {
+    const res = await send<Response>('GET', `/api/files/${file.id}`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement('a'), { href: url, download: file.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  // ---- library: files in categories, questions answered from your own files ----
+  library: (q: { q?: string; category?: string; tag?: string; type?: string } = {}) => request<LibraryItem[]>('GET', `/api/library${qs(q)}`),
+  libraryItem: (id: string) => request<LibraryItem & { preview: string }>('GET', `/api/library/${id}`),
+  libraryUpload: (file: File, category: LibraryCategory, tags: string[] = []) =>
+    send<LibraryItem>('POST', `/api/library/upload${qs({ name: file.name, type: file.type || undefined, category, tags: tags.join(',') || undefined })}`, file, 'application/octet-stream'),
+  libraryUpdate: (id: string, patch: { title?: string; category?: LibraryCategory; tags?: string[] }) => request<LibraryItem>('PATCH', `/api/library/${id}`, patch),
+  libraryDelete: (id: string) => request<{ deleted: true }>('POST', `/api/library/${id}/delete`, { confirm: true }),
+  librarySummarize: (id: string) => request<LibraryItem>('POST', `/api/library/${id}/summarize`),
+  libraryRetrieve: (question: string, category?: LibraryCategory) => request<LibrarySource[]>('POST', '/api/library/retrieve', { question, category }),
+  libraryAsk: (question: string, category?: LibraryCategory) => request<LibraryAnswer>('POST', '/api/library/ask', { question, category }),
+  remember: (text: string, sourceIds: string[] = []) => request<BrainEntity>('POST', '/api/library/remember', { text, sourceIds }),
+  memories: () => request<BrainEntity[]>('GET', '/api/library/memories'),
+
+  createEntity: (e: Partial<BrainEntity> & Pick<BrainEntity, 'kind' | 'title'>) => request<BrainEntity>('POST', '/api/entities', e),
+  updateEntity: (id: string, patch: Partial<BrainEntity>) => request<BrainEntity>('PATCH', `/api/entities/${id}`, patch),
+  deleteEntity: (id: string) => request<void>('DELETE', `/api/entities/${id}`),
+  entityHistory: (id: string) => request<AuditEntry[]>('GET', `/api/entities/${id}/history`),
+
+  workDay: (date?: string, capacity?: number) => request<DayPlan>('GET', `/api/work/day${qs({ date, capacity })}`),
+  workWeek: (start?: string) => request<WeekPlan>('GET', `/api/work/week${qs({ start })}`),
+  completeTask: (id: string) => request<{ task: BrainEntity; next?: BrainEntity }>('POST', `/api/work/tasks/${id}/complete`, {}),
+  setDependency: (taskId: string, blockerId: string, remove = false) => request<BrainEntity>('POST', `/api/work/tasks/${taskId}/dependencies`, { blockerId, remove }),
+  workProposals: () => request<WorkProposal[]>('GET', '/api/work/proposals'),
+  proposalContext: (projectId?: string) => request<{ count: number; sends: string }>('GET', `/api/work/proposals/context${qs({ projectId })}`),
+  proposeFromRules: () => request<WorkProposal>('POST', '/api/work/proposals', { source: 'rules' }),
+  proposeFromModel: (text: string, projectId?: string) => request<WorkProposal>('POST', '/api/work/proposals', { source: 'model', request: text, projectId }),
+  acceptChange: (proposalId: string, changeId: string) => request<WorkProposal>('POST', `/api/work/proposals/${proposalId}/changes/${changeId}/accept`, {}),
+  rejectChange: (proposalId: string, changeId: string) => request<WorkProposal>('POST', `/api/work/proposals/${proposalId}/changes/${changeId}/reject`, {}),
+  dismissProposal: (id: string) => request<void>('DELETE', `/api/work/proposals/${id}`),
+  briefing: () => request<Briefing>('GET', '/api/brain/briefing'),
+  nextAction: () => request<NextAction>('GET', '/api/brain/next-action'),
+  stale: () => request<BrainEntity[]>('GET', '/api/brain/stale'),
+  clusters: () => request<IdeaCluster[]>('GET', '/api/brain/clusters'),
+  decisions: (q?: string) => request<BrainEntity[]>('GET', `/api/brain/decisions${qs({ q })}`),
+  graph: () => request<{ nodes: GraphNode[]; edges: GraphEdge[]; total: number }>('GET', '/api/brain/graph'),
+
+  /** Plan a command: nothing happens yet. */
+  planCommand: (text: string, contextId?: string) => request<CommandRun>('POST', '/api/command/plan', { text, contextId }),
+  startRun: (id: string) => request<CommandRun>('POST', `/api/command/runs/${id}/start`),
+  run: (id: string) => request<CommandRun>('GET', `/api/command/runs/${id}`),
+  runs: (limit = 8) => request<CommandRun[]>('GET', `/api/command/runs${qs({ limit })}`),
+  /** Plan and run in one go (push-to-talk). demo: true marks what it stores as DEMO DATA (demo voice). */
+  command: (text: string, demo = false, speech?: SpeechCheck) => request<{ run: CommandRun; reply: string; needsConfirmation: boolean }>('POST', '/api/command', { text, demo, speech }),
+  /** Runs a planned (voice) command after the user confirmed it, and waits for the result. */
+  executeRun: (id: string) => request<{ run: CommandRun; reply: string; needsConfirmation: boolean }>('POST', `/api/command/runs/${id}/execute`, {}),
+  tools: () => request<ToolDescriptor[]>('GET', '/api/tools'),
+  runTool: <T = unknown>(name: string, input: unknown, rationale?: string) =>
+    request<ToolResult<T>>('POST', `/api/tools/${name}`, { input, rationale }),
+  graphifyOverview: () => request<GraphifyOverview>('GET', '/api/graphify/overview'),
+  refreshGraphify: () => request<GraphifyOverview>('POST', '/api/graphify/refresh', {}),
+  logs: (limit = 50) => request<ToolCallLog[]>('GET', `/api/logs${qs({ limit })}`),
+
+  approvals: (status?: string) => request<ApprovalRequest[]>('GET', `/api/approvals${qs({ status })}`),
+  approve: (id: string, note?: string) => request<ToolResult>('POST', `/api/approvals/${id}/approve`, { note }),
+  reject: (id: string, note?: string) => request<ApprovalRequest>('POST', `/api/approvals/${id}/reject`, { note }),
+  editApproval: (id: string, changes: Record<string, string>, note?: string) => request<ApprovalRequest>('POST', `/api/approvals/${id}/edit`, { changes, note }),
+  retryApproval: (id: string) => request<ApprovalRequest>('POST', `/api/approvals/${id}/retry`, {}),
+
+  skills: () => request<{ skills: SkillSummary[]; problems: { path: string; problems: string[] }[] }>('GET', '/api/skills'),
+  skillVersion: (name: string, version: string) => request<{ file: SkillFile; source: 'repo' | 'local'; text: string }>('GET', `/api/skills/${name}/versions/${version}`),
+  nextSkillVersion: (name: string, part: 'major' | 'minor' | 'patch') => request<{ version: string }>('GET', `/api/skills/${name}/next-version${qs({ part })}`),
+  saveSkillVersion: (name: string, text: string) => request<SkillSummary>('POST', `/api/skills/${name}/versions`, { text }),
+  createSkill: (text: string) => request<SkillSummary>('POST', '/api/skills', { text }),
+  proposeSkill: (p: unknown) => request<SkillSummary>('POST', '/api/skills/proposals', p),
+  activateSkill: (name: string, version: string) => request<SkillSummary>('POST', `/api/skills/${name}/activate`, { version }),
+  setSkillStatus: (name: string, status: 'active' | 'disabled') => request<SkillSummary>('POST', `/api/skills/${name}/status`, { status }),
+  deleteSkillVersion: (name: string, version: string) => request<void>('DELETE', `/api/skills/${name}/versions/${version}`),
+  prepareSkillChange: (name: string, version: string) => request<ChangeSet>('POST', `/api/skills/${name}/versions/${version}/prepare-change`, {}),
+  downloadSkill: async (name: string, version: string) => {
+    const res = await send<Response>('GET', `/api/skills/${name}/versions/${version}/file`);
+    const url = URL.createObjectURL(await res.blob());
+    Object.assign(document.createElement('a'), { href: url, download: `${name}-${version}.skill.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+
+  drafts: () => request<ContentDraft[]>('GET', '/api/content/drafts'),
+  /** New version: feedback, a new goal/audience/tone, or your own text. */
+  reviseDraft: (id: string, input: { feedback?: string; brief?: { goal?: string; audience?: string; style?: string }; text?: string }) =>
+    request<ContentDraft>('POST', `/api/content/drafts/${id}/versions`, input),
+  submitDraft: (id: string, versionId: string) => request<ContentDraft>('POST', `/api/content/drafts/${id}/submit`, { versionId }),
+  setDraftStatus: (id: string, status: 'draft' | 'ready_for_review' | 'published') => request<ContentDraft>('PATCH', `/api/content/drafts/${id}`, { status }),
+  deleteDraft: (id: string) => request<void>('DELETE', `/api/content/drafts/${id}`),
+  /** Downloads the approved version. The API refuses anything that is not approved. */
+  exportDraft: async (draft: ContentDraft, format: 'md' | 'txt' = 'md') => {
+    const res = await send<Response>('GET', `/api/content/drafts/${draft.id}/export${format === 'txt' ? '?format=txt' : ''}`);
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? `concept.${format}`;
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return true;
+  },
+  scheduleDraft: (id: string, date: string, platform: Platform) => request<ContentDraft>('POST', `/api/content/drafts/${id}/schedule`, { date, platform }),
+  unscheduleDraft: (id: string) => request<ContentDraft>('DELETE', `/api/content/drafts/${id}/schedule`),
+
+  // ---- youtube studio (never uploads) ----
+  youtubeShorts: (input: { text?: string; fileId?: string; projectId?: string; title?: string; count: number }) =>
+    request<{ drafts: ContentDraft[]; dropped: number; fixedTimes: number; timestamps: boolean; source: string }>('POST', '/api/youtube/shorts', input),
+  youtubeSubtitles: (input: { text?: string; fileId?: string; projectId?: string; title?: string }) =>
+    request<{ draft: ContentDraft; cues: number; estimated: boolean; how: 'project' | 'transcript' | 'script' }>('POST', '/api/youtube/subtitles', input),
+  youtubeStats: () => request<{ connected: false; detail: string } | { connected: true; stats: ChannelStats }>('GET', '/api/youtube/stats'),
+  youtubeAnalyze: () => request<{ text: string; origin: 'model' | 'demo'; model?: string; basedOn: { videos: number; statsOrigin: string; fetchedAt: string } }>('POST', '/api/youtube/stats/analyze'),
+
+  // ---- marketing & social media studios ----
+  marketingBrand: () => request<{ sources: ContentSource[]; chars: number; sends: string }>('GET', '/api/marketing/brand'),
+  marketingGenerate: (input: { format: ContentFormat; platforms: Platform[]; idea: string; goal?: string; audience?: string; style?: string; count?: number }) =>
+    request<ContentDraft[]>('POST', '/api/marketing/generate', input),
+  marketingRepurpose: (input: { draftId?: string; fileId?: string; targets: { format: ContentFormat; platform?: Platform }[] }) => request<ContentDraft[]>('POST', '/api/marketing/repurpose', input),
+
+  videoProvider: () => request<{ id: string; demo: boolean; external: boolean; supports: VideoOperation[]; check: ProviderCheck }>('GET', '/api/video/provider'),
+  videoAssets: () => request<VideoAsset[]>('GET', '/api/video/assets'),
+  uploadVideo: (file: File, meta: { duration?: number; width?: number; height?: number }) =>
+    send<VideoAsset>('POST', `/api/video/assets${qs({ name: file.name, type: file.type || 'video/mp4', duration: meta.duration, width: meta.width, height: meta.height })}`, file, 'application/octet-stream'),
+  deleteVideoAsset: (id: string) => request<void>('DELETE', `/api/video/assets/${id}`),
+  /** Address the browser can play or show. With an API token the file is fetched first (a <video> tag cannot send the token). */
+  videoAssetUrl: async (id: string): Promise<string> => {
+    const url = `/api/video/assets/${id}?inline=1`;
+    if (!sessionStorage.getItem(TOKEN_KEY)) return url;
+    const res = await send<Response>('GET', url);
+    return URL.createObjectURL(await res.blob());
+  },
+  downloadVideoAsset: async (asset: VideoAsset) => {
+    const res = await send<Response>('GET', `/api/video/assets/${asset.id}`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement('a'), { href: url, download: asset.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
+  videoProjects: () => request<VideoProject[]>('GET', '/api/video/projects'),
+  createVideoProject: (assetId: string, title?: string) => request<VideoProject>('POST', '/api/video/projects', { assetId, title }),
+  updateVideoProject: (id: string, patch: Partial<Omit<VideoProject, 'thumbnailAt'>> & { thumbnailAt?: number | null }) =>
+    request<VideoProject>('PATCH', `/api/video/projects/${id}`, patch),
+  deleteVideoProject: (id: string) => request<void>('DELETE', `/api/video/projects/${id}`),
+  videoJobs: () => request<VideoJob[]>('GET', '/api/video/jobs'),
+  createVideoJob: (input: { kind: 'edit' | 'thumbnail' | 'generate'; projectId?: string; prompt?: string; durationSec?: number; layers?: RenderLayer[]; designWidth?: number }) =>
+    request<VideoJob>('POST', '/api/video/jobs', input),
+  /** A text layer or subtitle line drawn in the browser (PNG). */
+  uploadVideoLayer: (png: Blob) => send<{ sha256: string }>('POST', '/api/video/layers', png, 'application/octet-stream'),
+  requestVideoJob: (id: string) => request<VideoJob>('POST', `/api/video/jobs/${id}/request`, {}),
+  cancelVideoJob: (id: string) => request<VideoJob>('POST', `/api/video/jobs/${id}/cancel`, {}),
+  deleteVideoJob: (id: string) => request<void>('DELETE', `/api/video/jobs/${id}`),
+
+  changes: () => request<ChangeSet[]>('GET', '/api/code/changes'),
+  requestPullRequest: (id: string, branch: string, base = 'main', confirmRemovals = false) => request<ChangeSet>('POST', `/api/code/changes/${id}/request`, { branch, base, confirmRemovals }),
+  graphifyOAuth: () => request<GraphifyOAuthStatus>('GET', '/api/graphify/oauth'),
+  startGraphifyOAuth: (returnTo: string) => request<{ authorizeUrl: string }>('POST', '/api/graphify/oauth/start', { returnTo }),
+  disconnectGraphify: () => request<{ connected: boolean }>('POST', '/api/graphify/oauth/disconnect', {}),
+  codeOverview: () => request<RepoOverview>('GET', '/api/code/overview'),
+  // Trading Lab: analysis, education and paper trading only. No orders, no broker, no money.
+  tradingAccount: () => request<PaperAccount & { isDefault: boolean }>('GET', '/api/trading/account'),
+  setTradingAccount: (a: Pick<PaperAccount, 'startingCapital' | 'currency' | 'maxRiskPct'>) => request<PaperAccount>('PATCH', '/api/trading/account', a),
+  trades: () => request<TradeWithMetrics[]>('GET', '/api/trading/trades'),
+  createTrade: (t: unknown) => request<TradeWithMetrics>('POST', '/api/trading/trades', t),
+  updateTrade: (id: string, patch: unknown) => request<TradeWithMetrics>('PATCH', `/api/trading/trades/${id}`, patch),
+  closeTrade: (id: string, c: { exitPrice: number; fees?: number }) => request<TradeWithMetrics>('POST', `/api/trading/trades/${id}/close`, c),
+  deleteTrade: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/trading/trades/${id}`),
+  tradingEvaluation: (kind: TradeKind | 'all') => request<TradingEvaluation>('GET', `/api/trading/evaluation?kind=${kind}`),
+  tradingAnalyses: () => request<TradingAnalysis[]>('GET', '/api/trading/analyses'),
+  analyzeTrading: (a: { kind: AnalysisKind; subject: string; userData?: string; question?: string; tradeKind?: TradeKind | 'all' }) => request<TradingAnalysis>('POST', '/api/trading/analyses', a),
+  deleteTradingAnalysis: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/trading/analyses/${id}`),
+  changeChecks: (id: string) => request<ChangeChecks>('GET', `/api/code/changes/${id}/checks`),
+  deleteChange: (id: string) => request<void>('DELETE', `/api/code/changes/${id}`),
+  readRepoFile: (path: string) => request<ToolResult<{ path: string; content: string; sha?: string }>>('POST', '/api/tools/github.read', { input: { path }, rationale: 'Huidige inhoud laden in de Code Lab' }),
+
+  automations: () => request<{ automations: AutomationDefinition[]; runs: AutomationRun[]; scheduler: SchedulerState }>('GET', '/api/automations'),
+  stopAllAutomations: () => request<SchedulerState>('POST', '/api/automations/stop-all', {}),
+  setScheduler: (enabled: boolean) => request<SchedulerState>('POST', '/api/automations/scheduler', { enabled }),
+  decideAutomationDraft: (runId: string, draftId: string, keep: boolean) => request<AutomationDraftRef>('POST', `/api/automations/runs/${runId}/drafts/${draftId}`, { keep }),
+  runAutomation: (id: string) => request<AutomationRun>('POST', `/api/automations/${id}/run`, {}),
+  setAutomationEnabled: (id: string, enabled: boolean) => request<AutomationDefinition>('POST', `/api/automations/${id}/enabled`, { enabled }),
+
+  voiceTurns: () => request<VoiceTurn[]>('GET', '/api/voice/turns'),
+  saveVoiceTurn: (t: Omit<VoiceTurn, 'id' | 'at'>) => request<VoiceTurn>('POST', '/api/voice/turns', t),
+  clearVoiceTurns: () => request<{ deleted: number }>('DELETE', '/api/voice/turns'),
+
+  exportUrl: '/api/export',
+  wipeAll: () => request<{ deleted: boolean }>('DELETE', '/api/data?confirm=DELETE-ALL'),
+};

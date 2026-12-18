@@ -1,0 +1,97 @@
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { Automations } from '../src/sections/Automations';
+
+const automation = {
+  id: 'daily-briefing',
+  name: 'Dagelijkse briefing',
+  description: 'Briefing als concept.',
+  schedule: { time: '07:00' },
+  enabled: true,
+  draftsOnly: true,
+  tools: [],
+  nextRunAt: '2026-12-18T06:00:00.000Z',
+};
+const run = {
+  id: 'run1',
+  automationId: 'daily-briefing',
+  trigger: 'catch_up',
+  startedAt: '2026-12-17T08:15:00.000Z',
+  status: 'ok',
+  createdDrafts: ['n1', 'c1'],
+  drafts: [
+    { id: 'n1', title: 'Briefing 2026-12-17', section: 'brain', status: 'draft' },
+    { id: 'c1', title: 'Post over routine', section: 'content', status: 'draft' },
+  ],
+  summary: '3 focuspunten',
+};
+
+function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean; problems?: string[] } = { running: false, enabled: false, fromEnv: false }) {
+  const calls: { method: string; url: string; body?: unknown }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+      const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+      if (url === '/api/automations') return json({ automations: [automation], runs: [run], scheduler });
+      if (url === '/api/automations/scheduler') return json({ ...scheduler, running: true, enabled: true });
+      return json({ id: 'n1', status: 'open' });
+    }),
+  );
+  const navigate = vi.fn();
+  render(<Automations health={undefined} mode="live" status={{} as never} navigate={navigate} />);
+  return { calls, navigate };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Automations', () => {
+  it('says what a job sends, and that it waits for the planner', async () => {
+    setup();
+    expect(await screen.findByText('Niets: werkt alleen met je eigen gegevens op deze computer.')).toBeTruthy();
+    expect(screen.getByText('pas als de planner aan staat')).toBeTruthy();
+    expect(screen.getByText('2 concept(en) wachten op jou')).toBeTruthy();
+    expect(screen.getByText('ingehaald')).toBeTruthy();
+  });
+
+  it('turns the planner on', async () => {
+    const { calls } = setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Planner aanzetten' }));
+    await waitFor(() => expect(calls.find((c) => c.url === '/api/automations/scheduler')?.body).toEqual({ enabled: true }));
+  });
+
+  it('keeps a note draft; content drafts go to Content Studio', async () => {
+    const { calls, navigate } = setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Behouden' }));
+    await waitFor(() => expect(calls.find((c) => c.url === '/api/automations/runs/run1/drafts/n1')?.body).toEqual({ keep: true }));
+    expect(screen.getAllByRole('button', { name: 'Behouden' })).toHaveLength(1);
+    expect(screen.getByText('beoordelen in Content Studio')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Post over routine' }));
+    expect(navigate).toHaveBeenCalledWith('content', 'c1');
+  });
+
+  it('hides the planner switch when the planner is on via .env', async () => {
+    setup({ running: true, enabled: false, fromEnv: true });
+    expect(await screen.findByText('aangezet via AUTOMATIONS_ENABLED')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Planner/ })).toBeNull();
+  });
+
+  it('always shows the six things an automation never does', async () => {
+    setup();
+    const never = screen.getByRole('region', { name: 'Wat een automation nooit doet' });
+    for (const label of ['traden', 'publiceren of versturen', 'verwijderen', 'betalen', 'pushen', 'accounts wijzigen']) expect(within(never).getByText(label)).toBeTruthy();
+    expect(await screen.findByText('alleen je eigen gegevens lezen en een conceptnotitie maken')).toBeTruthy();
+  });
+
+  it('"Alles uitzetten" stops the planner and every automation', async () => {
+    const { calls } = setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Alles uitzetten' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/automations/stop-all')).toBe(true));
+  });
+
+  it('shows a blocked safety check and disables the planner', async () => {
+    setup({ running: false, enabled: false, fromEnv: false, problems: ['content.draft vraagt om goedkeuring.'] });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/veiligheidscontrole: content.draft/);
+    expect((screen.getByRole('button', { name: 'Planner aanzetten' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
