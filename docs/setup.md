@@ -200,3 +200,12 @@ npm run build
 
 - **Mappen** (Memory → Bestanden → Gekoppelde mappen): Documenten, Bureaublad, Google Drive (via "Google Drive voor desktop") of een eigen map. Bestanden worden lokaal gelezen en elk half uur bijgewerkt; de app schrijft nooit in je mappen. De projectmap en `data/` worden overgeslagen. Bestanden die alleen in iCloud staan, worden pas gelezen als ze op de Mac zijn gedownload (Finder: rechtsklik → Download nu).
 - **Agenda** (alleen lezen): zet de privé iCal-links in `.env` (`GOOGLE_CALENDAR_ICS_URLS`, `ICLOUD_CALENDAR_ICS_URLS`, `CALENDAR_ICS_URLS`) en voer `scripts/autostart.sh restart` uit. De links zijn geheim en komen nooit in de browser of in logs.
+
+### Op je iPhone (via Tailscale)
+
+1. Installeer Tailscale op Mac en iPhone en log op beide in met hetzelfde account.
+2. Zet in `.env` je Tailscale-adres erbij: `API_ALLOWED_HOSTS=<naam>.<tailnet>.ts.net` en voeg `https://<naam>.<tailnet>.ts.net` toe aan `DASHBOARD_ORIGINS` (naast de standaard 127.0.0.1/localhost-adressen). Voer `scripts/autostart.sh restart` uit.
+3. `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg --https=443 http://127.0.0.1:4173` — alleen apparaten in je eigen tailnet kunnen het adres openen; het blijft bewaard na een herstart.
+4. Open `https://<naam>.<tailnet>.ts.net` in Safari op je iPhone → Deel → Zet op beginscherm.
+
+De Mac moet aan staan en wakker zijn. Stoppen: `Tailscale serve --https=443 off`.

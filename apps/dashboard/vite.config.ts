@@ -26,5 +26,7 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   plugins: [react(), serviceWorker()],
   server: { host: '127.0.0.1', port: 5173, proxy: apiProxy },
-  preview: { host: '127.0.0.1', port: 4173, proxy: apiProxy },
+  // Still bound to 127.0.0.1: other devices only get in through `tailscale serve`,
+  // which forwards your private Tailscale address (*.ts.net) here. See docs/setup.md.
+  preview: { host: '127.0.0.1', port: 4173, proxy: apiProxy, allowedHosts: ['.ts.net'] },
 });
