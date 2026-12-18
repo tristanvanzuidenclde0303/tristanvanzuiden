@@ -6,10 +6,12 @@
   --glass-line: rgb(120 180 255 / 0.16);
   display: grid;
   gap: 20px;
-  grid-template-columns: 220px minmax(0, 1fr) 290px;
+  grid-template-columns: 240px minmax(0, 1fr);
   grid-template-areas:
-    'areas center side'
-    'dock  dock   dock';
+    'center center'
+    'dock   dock'
+    'result result'
+    'areas  side';
   align-items: start;
 }
 
@@ -85,7 +87,7 @@
   color: var(--cyan);
 }
 
-/* ---------- centre: the glass brain ---------- */
+/* ---------- centre: the interactive brain (about 80% of the first screen) ---------- */
 .home__center {
   grid-area: center;
   display: grid;
@@ -94,6 +96,7 @@
 }
 .brain {
   --state: var(--mint);
+  --teal: #2ee6d6;
   position: relative;
   display: grid;
   justify-items: center;
@@ -107,108 +110,300 @@
 .brain--offline {
   --state: var(--rose);
 }
-.brain__stage {
+.brain3d {
   position: relative;
   width: 100%;
-  max-width: 900px;
-  /* taller than the picture: the empty dark edges are cropped, so the brain itself fills the column */
-  aspect-ratio: 5 / 4;
-  isolation: isolate;
+  /* the first screen minus the status bar and page padding: the brain takes ~80% of it */
+  height: clamp(420px, calc((100dvh - var(--bar-h, 69px)) * 0.8), 1100px);
+  border-radius: 22px;
   overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 50%, rgb(30 70 140 / 0.22), transparent 70%),
+    radial-gradient(ellipse 120% 90% at 50% 50%, rgb(4 10 24 / 0.6), transparent);
 }
-.brain__halo {
+.brain3d::before {
+  /* faint star field, as in the reference picture */
+  content: '';
   position: absolute;
-  inset: 14% 8%;
+  inset: 0;
   z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--state) 26%, transparent), transparent);
-  filter: blur(28px);
-  animation: brain-breathe 7s ease-in-out infinite;
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, rgb(150 190 255 / 0.55), transparent),
+    radial-gradient(1px 1px at 83% 14%, rgb(255 190 110 / 0.5), transparent),
+    radial-gradient(1px 1px at 68% 82%, rgb(150 190 255 / 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 24% 74%, rgb(255 190 110 / 0.45), transparent),
+    radial-gradient(1px 1px at 92% 58%, rgb(150 190 255 / 0.5), transparent),
+    radial-gradient(1px 1px at 6% 52%, rgb(150 190 255 / 0.4), transparent),
+    radial-gradient(1px 1px at 46% 8%, rgb(150 190 255 / 0.4), transparent),
+    radial-gradient(1px 1px at 38% 92%, rgb(255 190 110 / 0.35), transparent);
 }
-.brain__img {
-  display: block;
+.brain3d__stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.brain3d__stage:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -4px;
+  border-radius: 22px;
+}
+.brain3d__canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 50% 46%;
-  /* fade the picture's edges into the page, so it reads as one object, not a rectangle */
-  -webkit-mask-image: radial-gradient(ellipse 70% 66% at 50% 48%, #000 60%, transparent 100%);
-  mask-image: radial-gradient(ellipse 70% 66% at 50% 48%, #000 60%, transparent 100%);
-  animation: brain-float 9s ease-in-out infinite;
+  display: block;
+  cursor: grab;
   transition: filter 0.6s ease;
 }
-.brain__scan,
-.brain__sparks {
+.brain3d__halo {
   position: absolute;
-  inset: 16% 10%;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.4s ease;
-}
-.brain__scan {
-  border-radius: 45%;
-  background: linear-gradient(180deg, transparent 0%, rgb(79 227 255 / 0.22) 48%, transparent 52%);
-  background-size: 100% 300%;
-  mix-blend-mode: screen;
-}
-.brain__sparks i {
-  position: absolute;
-  width: 6px;
-  height: 6px;
+  inset: 18% 22%;
+  z-index: -1;
   border-radius: 50%;
-  background: var(--state);
-  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--state) 70%, transparent);
-  opacity: 0;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--state) 20%, transparent), transparent);
+  filter: blur(40px);
+  animation: brain-breathe 7s ease-in-out infinite;
+  pointer-events: none;
 }
-.brain__sparks i:nth-child(1) { left: 22%; top: 30%; animation-delay: 0s; }
-.brain__sparks i:nth-child(2) { left: 48%; top: 18%; animation-delay: 0.5s; }
-.brain__sparks i:nth-child(3) { left: 70%; top: 40%; animation-delay: 1s; }
-.brain__sparks i:nth-child(4) { left: 38%; top: 58%; animation-delay: 1.5s; }
-.brain__sparks i:nth-child(5) { left: 62%; top: 66%; animation-delay: 0.8s; }
-
-/* processing a command: the brain lights up */
-.brain--busy .brain__halo {
+.brain--busy .brain3d__halo {
   animation-duration: 2.2s;
 }
-.brain--busy .brain__img {
-  filter: brightness(1.12) saturate(1.15);
+.brain--busy .brain3d__canvas {
+  filter: brightness(1.15) saturate(1.15);
 }
-.brain--busy .brain__scan {
-  opacity: 1;
-  animation: brain-scan 2.4s linear infinite;
-}
-.brain--busy .brain__sparks {
-  opacity: 1;
-}
-.brain--busy .brain__sparks i {
-  animation: brain-spark 2s ease-in-out infinite;
-}
-.brain--offline .brain__img {
+.brain--offline .brain3d__canvas {
   filter: grayscale(0.85) brightness(0.55);
-  animation: none;
 }
-.brain--offline .brain__halo {
+.brain--offline .brain3d__halo {
   animation: none;
   opacity: 0.5;
 }
 
+/* area labels hang on the brain and turn with it */
+.brain3d__regions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hotspot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 12px/1 var(--font-sans);
+  cursor: pointer;
+  translate: -8px -50%;
+  transition: opacity 0.25s ease;
+  will-change: transform;
+}
+.hotspot__dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--teal);
+  background: radial-gradient(circle, var(--teal) 0 3px, rgb(3 8 20 / 0.6) 4px);
+  box-shadow: 0 0 12px rgb(46 230 214 / 0.55);
+}
+.hotspot__label {
+  padding: 5px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: rgb(4 10 24 / 0.74);
+  border: 1px solid rgb(46 230 214 / 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.hotspot.is-behind {
+  opacity: 0.42;
+}
+.hotspot:hover,
+.hotspot.is-hover,
+.hotspot.is-open,
+.hotspot:focus-visible {
+  opacity: 1;
+  z-index: 2;
+}
+.hotspot:hover .hotspot__label,
+.hotspot.is-hover .hotspot__label,
+.hotspot.is-open .hotspot__label {
+  border-color: var(--teal);
+  color: #e9fffc;
+  box-shadow: 0 0 16px rgb(46 230 214 / 0.3);
+}
+.hotspot:focus-visible {
+  outline: none;
+}
+.hotspot:focus-visible .hotspot__label {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+.hotspot--core .hotspot__dot {
+  border-color: var(--cyan);
+  background: radial-gradient(circle, var(--cyan) 0 4px, rgb(3 8 20 / 0.6) 5px);
+  box-shadow: 0 0 18px rgb(79 227 255 / 0.7);
+}
+
+/* zoom and reset: bottom right, out of the brain's way */
+.brain3d__controls {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgb(4 10 24 / 0.7);
+  border: 1px solid rgb(61 123 255 / 0.3);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.brain3d__ctl {
+  min-width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: 18px/1 var(--font-sans);
+  cursor: pointer;
+}
+.brain3d__ctl--wide {
+  padding: 0 12px;
+  font-size: 13px;
+}
+.brain3d__ctl:hover {
+  background: rgb(61 123 255 / 0.14);
+  border-color: rgb(61 123 255 / 0.4);
+}
+.brain3d__ctl:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.brain3d__zoom {
+  min-width: 46px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.brain3d__hint {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  translate: -50% 0;
+  margin: 0;
+  color: var(--faint);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* an area you opened */
+.region-panel {
+  --glass-bg: linear-gradient(180deg, rgb(10 24 48 / 0.86), rgb(4 10 24 / 0.86));
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: min(320px, calc(100% - 28px));
+  padding: 14px;
+  border-color: rgb(46 230 214 / 0.35);
+  box-shadow: 0 0 30px rgb(46 230 214 / 0.12);
+  animation: panel-in 0.18s ease-out;
+}
+.region-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.region-panel__title {
+  margin: 0;
+  font-size: 16px;
+  color: #e9fffc;
+}
+.region-panel__title:focus {
+  outline: none;
+}
+.region-panel__place {
+  margin: 2px 0 0;
+  color: var(--teal);
+}
+.region-panel__close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line-bright);
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  cursor: pointer;
+}
+.region-panel__close:focus-visible {
+  outline: 2px solid var(--teal);
+}
+.region-panel__links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.region-link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgb(61 123 255 / 0.22);
+  background: rgb(61 123 255 / 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.region-link:hover {
+  border-color: var(--teal);
+  background: rgb(46 230 214 / 0.08);
+}
+.region-link:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.region-panel__count {
+  color: var(--teal);
+  font-size: 13px;
+}
+
+/* the brain's state: a small chip in the top left of the stage */
 .brain__status {
-  margin-top: -28px;
+  position: absolute;
+  top: 14px;
+  left: 14px;
   display: grid;
   grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
-  column-gap: 10px;
+  column-gap: 9px;
   align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 10px 20px;
-  border-radius: 999px;
+  padding: 9px 14px;
+  border-radius: 14px;
   background: rgb(4 8 18 / 0.72);
   border: 1px solid color-mix(in srgb, var(--state) 45%, transparent);
-  box-shadow: 0 0 24px color-mix(in srgb, var(--state) 18%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--state) 16%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  max-width: min(560px, 100%);
+  max-width: min(380px, calc(100% - 28px));
 }
 .brain__dot {
   width: 9px;
@@ -219,7 +414,7 @@
 }
 .brain__state {
   margin: 0;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--state);
   justify-self: start;
@@ -227,8 +422,14 @@
 .brain__detail {
   grid-column: 1 / -1;
   margin: 2px 0 0;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--text);
+}
+
+.home__result {
+  grid-area: result;
+  display: grid;
+  gap: 12px;
 }
 
 .home__run {
@@ -429,50 +630,77 @@
   0%, 100% { opacity: 0.65; transform: scale(0.97); }
   50% { opacity: 1; transform: scale(1.03); }
 }
-@keyframes brain-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
 }
-@keyframes brain-scan {
-  from { background-position: 0 100%; }
-  to { background-position: 0 0%; }
-}
-@keyframes brain-spark {
-  0%, 100% { opacity: 0; transform: scale(0.6); }
-  50% { opacity: 1; transform: scale(1.2); }
+@media (prefers-reduced-motion: reduce) {
+  .brain3d__halo,
+  .region-panel {
+    animation: none;
+  }
 }
 
-/* ---------- laptop: overview moves under the brain ---------- */
-@media (max-width: 1280px) {
+/* ---------- laptop: overview cards side by side under the brain ---------- */
+/* overview cards flow in columns like a board, without gaps under short cards */
+.home__side {
+  display: block;
+  columns: 3 260px;
+  column-gap: 14px;
+}
+.home__side > .side-card {
+  break-inside: avoid;
+  margin-bottom: 14px;
+}
+@media (max-width: 1100px) {
   .home {
-    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      'areas center'
-      'dock  dock'
-      'side  side';
-  }
-  .home__side {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+      'center'
+      'dock'
+      'result'
+      'areas'
+      'side';
   }
 }
 
 /* ---------- mobile: brain, command bar, areas, overview ---------- */
 @media (max-width: 760px) {
   .home {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'center'
-      'dock'
-      'areas'
-      'side';
     gap: 14px;
   }
-  .home__side {
-    grid-template-columns: minmax(0, 1fr);
+  .brain3d {
+    height: clamp(360px, 62dvh, 640px);
+    border-radius: 16px;
   }
   .brain__status {
-    margin-top: -14px;
-    border-radius: 16px;
+    top: 10px;
+    left: 10px;
+    padding: 7px 11px;
+  }
+  .brain__detail {
+    font-size: 12px;
+  }
+  .hotspot__label {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  .hotspot.is-behind .hotspot__label {
+    display: none;
+  }
+  .brain3d__hint {
+    display: none;
+  }
+  .brain3d__controls {
+    right: 10px;
+    bottom: 10px;
+  }
+  .region-panel {
+    top: auto;
+    right: 10px;
+    left: 10px;
+    bottom: 62px;
+    width: auto;
   }
   .dock__form {
     flex-wrap: wrap;

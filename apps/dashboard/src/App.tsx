@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { AppMode, SystemStatus } from '@sbos/types';
 import { Button, Clock, DemoBanner, ModeBadge, StatusDot, connectionLabel, connectionTone } from '@sbos/ui';
 import { api, type Health } from './api';
@@ -54,6 +54,15 @@ const SECTIONS = [
 
 export type SectionId = (typeof SECTIONS)[number]['id'];
 
+const RAIL_KEY = 'sbos.rail.expanded';
+const readRail = () => {
+  try {
+    return localStorage.getItem(RAIL_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
 function readHash(): SectionId {
   const id = hashParts().path[0];
   return (SECTIONS.find((s) => s.id === id)?.id ?? 'command') as SectionId;
@@ -68,8 +77,51 @@ export function App() {
   const online = useOnline();
   const pending = useApi(() => api.approvals('pending'), [current], 10_000);
 
+  // Sidebar: slim by default and expandable on a computer; a slide-out menu on a phone.
+  const [railExpanded, setRailExpanded] = useState(readRail);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const rail = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  // The status bar's height varies (it wraps on narrower screens); the sidebar and the brain size from it.
   useEffect(() => {
-    const onHash = () => setCurrent(readHash());
+    const el = bar.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', `${Math.round(el.getBoundingClientRect().height)}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const toggleRail = () =>
+    setRailExpanded((v) => {
+      try {
+        localStorage.setItem(RAIL_KEY, v ? '0' : '1');
+      } catch {
+        /* private mode: just not remembered */
+      }
+      return !v;
+    });
+  const closeDrawer = (returnFocus = true) => {
+    setDrawerOpen(false);
+    if (returnFocus) menuButton.current?.focus();
+  };
+  useEffect(() => {
+    if (!drawerOpen) return;
+    rail.current?.querySelector<HTMLElement>('a[aria-current="page"], a')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeDrawer();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [drawerOpen]);
+
+  useEffect(() => {
+    const onHash = () => {
+      setCurrent(readHash());
+      setDrawerOpen(false);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -84,12 +136,23 @@ export function App() {
   const shortcuts = useShortcuts(navigate as (s: string) => void, current);
 
   return (
-    <div className="shell">
+    <div className={`shell ${railExpanded ? 'shell--rail-expanded' : ''} ${drawerOpen ? 'shell--drawer-open' : ''}`}>
       <a className="skip-link" href="#main">
         Naar inhoud
       </a>
-      <header className="statusbar">
+      <header ref={bar} className="statusbar">
         <div className="statusbar__brand">
+          <button
+            ref={menuButton}
+            type="button"
+            className="menu-btn"
+            aria-label="Menu openen"
+            aria-expanded={drawerOpen}
+            aria-controls="rail"
+            onClick={() => setDrawerOpen(true)}
+          >
+            <span aria-hidden="true" />
+          </button>
           <span className="statusbar__mark" aria-hidden="true" />
           <div>
             <div className="statusbar__name">Second Brain OS</div>
@@ -124,11 +187,22 @@ export function App() {
         </div>
       </header>
 
-      <nav className="rail" aria-label="Hoofdnavigatie">
+      {drawerOpen && <button type="button" className="rail-backdrop" aria-label="Menu sluiten" tabIndex={-1} onClick={() => closeDrawer()} />}
+      <nav ref={rail} id="rail" className={`rail ${railExpanded ? 'is-expanded' : ''} ${drawerOpen ? 'is-open' : ''}`} aria-label="Hoofdnavigatie">
+        <button
+          type="button"
+          className="rail__toggle"
+          onClick={() => (drawerOpen ? closeDrawer() : toggleRail())}
+          aria-label={drawerOpen ? 'Menu sluiten' : railExpanded ? 'Menu inklappen' : 'Menu uitklappen'}
+          aria-expanded={drawerOpen || railExpanded}
+          title={drawerOpen ? 'Menu sluiten' : railExpanded ? 'Inklappen' : 'Uitklappen'}
+        >
+          <span className="rail__toggle-icon" aria-hidden="true" />
+        </button>
         <ul>
           {SECTIONS.map((s) => (
             <li key={s.id}>
-              <a href={`#/${s.id}`} aria-current={s.id === current ? 'page' : undefined} className="rail__link">
+              <a href={`#/${s.id}`} aria-current={s.id === current ? 'page' : undefined} className="rail__link" title={railExpanded || drawerOpen ? undefined : s.label}>
                 <span className="rail__glyph" aria-hidden="true">
                   {s.glyph}
                 </span>
@@ -139,7 +213,7 @@ export function App() {
           ))}
         </ul>
         <button type="button" className="rail__shortcuts link-btn small" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}>
-          Sneltoetsen <kbd>?</kbd>
+          <span className="rail__label">Sneltoetsen</span> <kbd>?</kbd>
         </button>
       </nav>
 

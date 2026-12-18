@@ -64,6 +64,36 @@ describe('App shell', () => {
     expect(screen.getByRole('navigation', { name: 'Gebieden' })).toHaveTextContent('Trading');
   });
 
+  it('the sidebar is slim by default, expands and remembers it; on a phone it is a slide-out menu', async () => {
+    mockFetch(defaultHandler);
+    localStorage.removeItem('sbos.rail.expanded');
+    render(<App />);
+    const nav = screen.getByRole('navigation', { name: 'Hoofdnavigatie' });
+    expect(nav).not.toHaveClass('is-expanded');
+    // slim: every link still has its name (for screen readers) and a tooltip
+    expect(screen.getByRole('link', { name: /Trading Lab/ })).toHaveAttribute('title', 'Trading Lab');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu uitklappen' }));
+    expect(nav).toHaveClass('is-expanded');
+    expect(localStorage.getItem('sbos.rail.expanded')).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Menu inklappen' }));
+    expect(nav).not.toHaveClass('is-expanded');
+    // phone menu: opens, closes with Escape and gives focus back to the menu button
+    const menu = screen.getByRole('button', { name: 'Menu openen' });
+    fireEvent.click(menu);
+    expect(nav).toHaveClass('is-open');
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(nav).not.toHaveClass('is-open');
+    expect(menu).toHaveFocus();
+    // choosing a section closes it
+    fireEvent.click(menu);
+    act(() => {
+      window.location.hash = '#/trading';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(nav).not.toHaveClass('is-open');
+  });
+
   it('shows a clear error when the API is down', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fail'))));
     render(<App />);

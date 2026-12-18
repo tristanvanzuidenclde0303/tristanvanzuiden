@@ -121,12 +121,89 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
   }
 
   const areas = buildAreas({ items: items.data, todayCount: briefing.data?.focus.length, drafts: drafts.data, videos: videos.data });
-  const goals = items.data?.filter((e) => e.kind === 'goal' && e.status !== 'done' && e.status !== 'archived').slice(0, 5);
+  const allGoals = items.data?.filter((e) => e.kind === 'goal' && e.status !== 'done' && e.status !== 'archived');
+  const goals = allGoals?.slice(0, 5);
+  const counts: Record<string, number | undefined> = { ...Object.fromEntries(areas.map((a) => [a.id, a.count])), goals: allGoals?.length };
+  const focusCommand = () => {
+    input.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    input.current?.focus({ preventScroll: true });
+  };
+  const focusVoice = () => {
+    const mic = document.querySelector<HTMLElement>('.home__dock .ptt__mic');
+    (mic ?? input.current)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    (mic ?? input.current)?.focus({ preventScroll: true });
+  };
   const providers = PROVIDER_ORDER.map((id) => status.data?.providers.find((p) => p.provider === id)).filter((p): p is ConnectionStatus => !!p);
 
   return (
     <div className="home">
       <h1 className="sr-only">Command Center</h1>
+
+      <div className="home__center">
+        <BrainCore state={brain} detail={detail} counts={counts} onCommand={focusCommand} onVoice={focusVoice} />
+      </div>
+
+      <section className="home__dock glass" aria-label="Commandobalk">
+        <form className="dock__form" onSubmit={onSubmit}>
+          <label className="sr-only" htmlFor="cmd">
+            Opdracht
+          </label>
+          <input
+            id="cmd"
+            ref={input}
+            className="ui-input dock__input"
+            placeholder="Wat wil je doen?"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            autoComplete="off"
+            aria-describedby="cmd-help"
+          />
+          <Button type="submit" variant="primary" disabled={plan.busy || !text.trim()}>
+            {plan.busy ? 'Plannen…' : 'Plan maken'}
+          </Button>
+          <Button onClick={newCommand}>Nieuwe opdracht</Button>
+        </form>
+        <div className="dock__meta">
+          <div className="dock__context">
+            <label htmlFor="cmd-context" className="small muted">
+              Over
+            </label>
+            <select id="cmd-context" className="ui-select" value={contextId} onChange={(e) => setContextId(e.target.value)}>
+              <option value="">geen item (of noem de naam)</option>
+              {items.data?.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {ENTITY_LABELS[e.kind]}: {e.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <ul className="dock__examples" aria-label="Voorbeelden">
+            {EXAMPLES.map((x) => (
+              <li key={x}>
+                <button type="button" className="example" onClick={() => pickExample(x)}>
+                  {x}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p id="cmd-help" className="muted small">
+          Je ziet eerst wat er gaat gebeuren. Pas na "Uitvoeren" wordt er iets gedaan.
+        </p>
+        {mode && <PushToTalk key={mode} mode={mode} compact onCommandDone={refreshAll} onBusyChange={setVoiceBusy} />}
+      </section>
+
+      {(plan.error || start.error || run) && (
+        <div className="home__result">
+          {plan.error && <ErrorState error={plan.error} />}
+          {start.error && <ErrorState error={start.error} />}
+          {run && (
+            <div className="glass home__run">
+              <CommandRunView run={run} busy={start.busy} onRun={() => void execute()} onDismiss={() => setRun(null)} navigate={navigate} />
+            </div>
+          )}
+        </div>
+      )}
 
       <nav className="home__areas glass" aria-label="Gebieden">
         <h2 className="home__heading">Gebieden</h2>
@@ -147,17 +224,6 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
           ))}
         </ul>
       </nav>
-
-      <div className="home__center">
-        <BrainCore state={brain} detail={detail} />
-        {plan.error && <ErrorState error={plan.error} />}
-        {start.error && <ErrorState error={start.error} />}
-        {run && (
-          <div className="glass home__run">
-            <CommandRunView run={run} busy={start.busy} onRun={() => void execute()} onDismiss={() => setRun(null)} navigate={navigate} />
-          </div>
-        )}
-      </div>
 
       <aside className="home__side" aria-label="Overzicht">
         <section className="glass side-card" aria-labelledby="goals-title">
@@ -248,55 +314,6 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
         </section>
       </aside>
 
-      <section className="home__dock glass" aria-label="Commandobalk">
-        <form className="dock__form" onSubmit={onSubmit}>
-          <label className="sr-only" htmlFor="cmd">
-            Opdracht
-          </label>
-          <input
-            id="cmd"
-            ref={input}
-            className="ui-input dock__input"
-            placeholder="Wat wil je doen?"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            autoComplete="off"
-            aria-describedby="cmd-help"
-          />
-          <Button type="submit" variant="primary" disabled={plan.busy || !text.trim()}>
-            {plan.busy ? 'Plannen…' : 'Plan maken'}
-          </Button>
-          <Button onClick={newCommand}>Nieuwe opdracht</Button>
-        </form>
-        <div className="dock__meta">
-          <div className="dock__context">
-            <label htmlFor="cmd-context" className="small muted">
-              Over
-            </label>
-            <select id="cmd-context" className="ui-select" value={contextId} onChange={(e) => setContextId(e.target.value)}>
-              <option value="">geen item (of noem de naam)</option>
-              {items.data?.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {ENTITY_LABELS[e.kind]}: {e.title}
-                </option>
-              ))}
-            </select>
-          </div>
-          <ul className="dock__examples" aria-label="Voorbeelden">
-            {EXAMPLES.map((x) => (
-              <li key={x}>
-                <button type="button" className="example" onClick={() => pickExample(x)}>
-                  {x}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p id="cmd-help" className="muted small">
-          Je ziet eerst wat er gaat gebeuren. Pas na "Uitvoeren" wordt er iets gedaan.
-        </p>
-        {mode && <PushToTalk key={mode} mode={mode} compact onCommandDone={refreshAll} onBusyChange={setVoiceBusy} />}
-      </section>
     </div>
   );
 }
