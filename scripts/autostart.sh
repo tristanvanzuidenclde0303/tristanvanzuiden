@@ -62,12 +62,43 @@ EOF
   plutil -lint -s "$AGENTS/$label.plist"
 }
 
+loaded() { launchctl print "$DOMAIN/$1" >/dev/null 2>&1; }
+
+# bootout returns before launchd has finished removing the job; bootstrapping
+# again too early fails with "Input/output error" and leaves it stopped.
 stop() {
-  for l in "$API_LABEL" "$WEB_LABEL"; do launchctl bootout "$DOMAIN/$l" 2>/dev/null || true; done
+  for l in "$API_LABEL" "$WEB_LABEL"; do
+    launchctl bootout "$DOMAIN/$l" 2>/dev/null || true
+    for _ in $(seq 1 50); do loaded "$l" || break; sleep 0.2; done
+  done
 }
 
 start() {
-  for l in "$API_LABEL" "$WEB_LABEL"; do launchctl bootstrap "$DOMAIN" "$AGENTS/$l.plist"; done
+  for l in "$API_LABEL" "$WEB_LABEL"; do
+    for try in 1 2 3 4 5; do
+      launchctl bootstrap "$DOMAIN" "$AGENTS/$l.plist" 2>/dev/null && break
+      loaded "$l" && break
+      [ "$try" = 5 ] && { echo "Kon $l niet starten." >&2; return 1; }
+      sleep 1
+    done
+  done
+}
+
+# Restart in place (kill and relaunch) without unloading; load if missing.
+kick() {
+  for l in "$API_LABEL" "$WEB_LABEL"; do
+    if loaded "$l"; then launchctl kickstart -k "$DOMAIN/$l"; else start_one "$l"; fi
+  done
+}
+
+start_one() {
+  local l="$1"
+  for try in 1 2 3 4 5; do
+    launchctl bootstrap "$DOMAIN" "$AGENTS/$l.plist" 2>/dev/null && return 0
+    loaded "$l" && return 0
+    sleep 1
+  done
+  echo "Kon $l niet starten." >&2; return 1
 }
 
 build() {
@@ -87,8 +118,7 @@ case "${1:-status}" in
     ;;
   restart)
     build
-    stop
-    start
+    kick
     echo "Opnieuw gestart."
     ;;
   uninstall)
