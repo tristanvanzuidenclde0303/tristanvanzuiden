@@ -94,10 +94,11 @@ describe('App shell', () => {
     expect(nav).not.toHaveClass('is-open');
   });
 
-  it('shows a clear error when the API is down', async () => {
+  it('says the API is still starting when it cannot be reached, and that it retries by itself', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fail'))));
     render(<App />);
-    expect(await screen.findByText('API offline')).toBeInTheDocument();
+    expect(await screen.findByText('API start op…')).toBeInTheDocument();
+    expect(screen.getByText(/De API start nog op/)).toBeInTheDocument();
   });
 });
 

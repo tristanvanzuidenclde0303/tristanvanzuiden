@@ -70,7 +70,19 @@ function readHash(): SectionId {
 
 export function App() {
   const [current, setCurrent] = useState<SectionId>(readHash);
-  const health = useApi(() => api.health(), [], 15_000);
+  // While the API cannot be reached (e.g. still starting after the Mac booted), check every 3 s instead of 15 s.
+  const [apiDown, setApiDown] = useState(false);
+  const health = useApi(() => api.health(), [], apiDown ? 3_000 : 15_000);
+  // When the API comes back, reload the open section so it does not keep showing the earlier errors.
+  const [epoch, setEpoch] = useState(0);
+  useEffect(() => {
+    const down = !!health.error;
+    setApiDown((was) => {
+      if (was && !down) setEpoch((n) => n + 1);
+      return down;
+    });
+  }, [health.error, health.updatedAt]);
+  const starting = !!health.error && !health.data;
   const mode = health.data?.mode;
   const status = useApi(() => api.status(), [mode], 60_000);
   const update = useUpdateAvailable();
@@ -162,7 +174,7 @@ export function App() {
         <Clock />
         <div className="statusbar__signals" aria-label="Systeemstatus">
           {health.error ? (
-            <StatusDot tone="rose" label="API offline" />
+            <StatusDot tone={starting ? 'amber' : 'rose'} label={starting ? 'API start op…' : 'API offline'} />
           ) : health.data ? (
             <>
               <ModeBadge mode={health.data.mode} onClick={() => navigate('settings')} />
@@ -231,8 +243,13 @@ export function App() {
             Je bent offline. De app-shell werkt, maar je gegevens laden pas weer als de verbinding terug is.
           </div>
         )}
+        {online && starting && (
+          <div className="app-notice app-notice--offline" role="status">
+            De API start nog op. Na het opstarten van je Mac kan dat een paar minuten duren. De app probeert het elke paar seconden opnieuw en gaat vanzelf verder.
+          </div>
+        )}
         {mode === 'demo' && <DemoBanner />}
-        <Active health={health.data} mode={mode} status={status} navigate={navigate} offline={!online || !!health.error} />
+        <Active key={epoch} health={health.data} mode={mode} status={status} navigate={navigate} offline={!online || !!health.error} />
       </main>
       {shortcuts.helpOpen && <ShortcutHelp onClose={shortcuts.closeHelp} />}
     </div>
