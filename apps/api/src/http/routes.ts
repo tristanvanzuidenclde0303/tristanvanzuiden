@@ -1,0 +1,899 @@
+import { z } from 'zod';
+import {
+  LIBRARY_CATEGORIES,
+  CHANNEL_LABELS,
+  PLATFORMS,
+  channelOf,
+  CONTENT_FORMATS,
+  CONTENT_FORMAT_LABELS,
+  ENTITY_KINDS,
+  ENTITY_STATUSES,
+  PRIORITIES,
+  RELATION_TYPES,
+  isReadOnlyRun,
+  isWeightyStep,
+  removalsIn,
+  VIDEO_ASPECTS,
+  TEXT_POSITIONS,
+  type ApprovalRequest,
+  type ChangeSet,
+  type ContentDraft,
+  type VoiceTurn,
+} from '@sbos/types';
+import { ContentStateError, newId, reviseDraft } from '@sbos/agent-core';
+import type { App } from '../app';
+import { COLLECTIONS } from '../store/documentAdapters';
+import { clusterIdeas, dailyBriefing, findDecisions, findStale, nextBestAction } from '../services/insights';
+import { FileResponse, HttpError, RawResponse, Router } from './router';
+import { UploadTooLargeError, sha256, streamToTemp } from '../store/BlobStore';
+import { VideoError } from '../services/video';
+import { readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildGraph } from '../services/graph';
+
+const entityBody = z.object({
+  kind: z.enum(ENTITY_KINDS),
+  title: z.string().min(1).max(300),
+  content: z.string().max(20_000).optional(),
+  tags: z.array(z.string().max(80)).max(30).optional(),
+  status: z.enum(ENTITY_STATUSES).optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  relations: z.array(z.object({ targetId: z.string(), type: z.enum(RELATION_TYPES) })).max(50).optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
+});
+const entityPatch = entityBody.omit({ kind: true }).partial();
+
+const fileName = z
+  .string()
+  .trim()
+  .min(1, 'Geef een bestandsnaam mee (?name=).')
+  .max(200)
+  .refine((n) => !/[\\/\u0000-\u001f]/.test(n) && n !== '.' && n !== '..', 'Ongeldige bestandsnaam.');
+
+/** Types the browser may be told; everything else is served as application/octet-stream. */
+const SAFE_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv', 'application/pdf', 'application/json', 'image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+const VIDEO_UPLOAD_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v']);
+/** Media the browser may play from the API (never HTML or SVG). */
+const INLINE_MEDIA = new Set(['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v', 'image/jpeg', 'image/png']);
+
+function fileMime(type: string | null): string {
+  const t = (type ?? '').toLowerCase().split(';')[0].trim();
+  return /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(t) ? t : 'application/octet-stream';
+}
+
+function asciiName(name: string): string {
+  return name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+}
+
+function toolResponse(result: Awaited<ReturnType<App['registry']['execute']>>) {
+  if (result.status === 'error') throw new HttpError(400, result.error);
+  return result;
+}
+
+export function buildRouter(app: App): Router {
+  const r = new Router();
+  const { store, registry } = app;
+
+  // ---- system ----
+  r.get('/api/health', () => ({ ok: true, mode: app.mode, demoMode: app.demoMode, time: app.now().toISOString() }));
+  r.get('/api/status', async ({ query }) => ({ mode: app.mode, providers: await app.status.get(query.get('refresh') === '1') }));
+
+  // ---- graphify (code only) ----
+  r.get('/api/graphify/overview', () => app.graphify.overview());
+  r.post('/api/graphify/refresh', async () => {
+    await app.graphify.refresh();
+    void app.status.get(true).catch(() => undefined);
+    return app.graphify.overview();
+  });
+
+  // ---- second brain ----
+  r.get('/api/entities', ({ query }) =>
+    store.find({
+      q: query.get('q') ?? undefined,
+      kind: (query.get('kind') as never) ?? undefined,
+      status: (query.get('status') as never) ?? undefined,
+      tag: query.get('tag') ?? undefined,
+      limit: query.has('limit') ? Number(query.get('limit')) : undefined,
+    }),
+  );
+  r.post('/api/entities', ({ body }) => {
+    const input = entityBody.parse(body);
+    // In Demo Mode everything you add is demo data too, and labelled as such.
+    const demo = app.mode === 'demo';
+    return store.create({
+      ...input,
+      tags: demo ? [...(input.tags ?? []), 'demo'] : input.tags,
+      source: { origin: demo ? 'demo' : 'user', detail: 'dashboard' },
+    });
+  });
+  r.get('/api/entities/:id/history', ({ params }) => store.history(params.id));
+  r.get('/api/entities/:id', ({ params }) => {
+    const entity = store.get(params.id);
+    if (!entity) throw new HttpError(404, 'Item bestaat niet.');
+    return { entity, related: store.related(params.id), incoming: store.relationsOf(params.id).incoming };
+  });
+  r.patch('/api/entities/:id', ({ params, body }) => store.update(params.id, entityPatch.parse(body)));
+  r.delete('/api/entities/:id', ({ params }) => {
+    if (!store.delete(params.id)) throw new HttpError(404, 'Item bestaat niet.');
+  });
+
+  // ---- source files: bytes on disk (content-addressed), metadata in the database ----
+  r.get('/api/entities/:id/files', ({ params }) => {
+    if (!store.get(params.id)) throw new HttpError(404, 'Item bestaat niet.');
+    return store.files(params.id);
+  });
+  r.post(
+    '/api/entities/:id/files',
+    ({ params, query, raw }) => {
+      const name = fileName.parse(query.get('name') ?? '');
+      const mime = fileMime(query.get('type'));
+      if (!raw || raw.length === 0) throw new HttpError(400, 'Leeg bestand.');
+      if (!store.get(params.id)) throw new HttpError(404, 'Item bestaat niet.');
+      const hash = app.blobs.put(raw);
+      try {
+        return store.addFile({ entityId: params.id, name, mime, size: raw.length, sha256: hash }, app.mode === 'demo' ? 'demo' : 'user');
+      } catch (err) {
+        if (!store.db.prepare('SELECT 1 FROM files WHERE sha256 = ?').get(hash)) app.blobs.delete(hash);
+        throw err;
+      }
+    },
+    { rawBody: { maxBytes: app.maxUploadBytes } },
+  );
+  r.get('/api/files/:id', ({ params }) => {
+    const file = store.getFile(params.id);
+    if (!file) throw new HttpError(404, 'Bestand bestaat niet.');
+    const data = app.blobs.get(file.sha256);
+    if (!data || sha256(data) !== file.sha256) throw new HttpError(410, 'De inhoud van dit bestand ontbreekt of is beschadigd.');
+    return new RawResponse(data, {
+      // Always a download, never rendered by the browser on the API origin.
+      'content-type': SAFE_TYPES.has(file.mime) ? file.mime : 'application/octet-stream',
+      'content-disposition': `attachment; filename="${asciiName(file.name)}"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+    });
+  });
+  r.delete('/api/files/:id', ({ params }) => {
+    const { deleted, orphanedBlob } = store.deleteFile(params.id);
+    if (!deleted) throw new HttpError(404, 'Bestand bestaat niet.');
+    if (orphanedBlob) app.blobs.delete(orphanedBlob);
+    app.library.forgetFile(params.id);
+  });
+
+  // ---- library: files in categories, read locally, searched, summarised, asked with sources ----
+  const category = z.enum(LIBRARY_CATEGORIES);
+  r.post(
+    '/api/library/upload',
+    ({ query, raw }) => {
+      const name = fileName.parse(query.get('name') ?? '');
+      if (!raw || raw.length === 0) throw new HttpError(400, 'Leeg bestand.');
+      const tags = (query.get('tags') ?? '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 30);
+      return app.library.upload({ name, mime: fileMime(query.get('type')), data: raw, category: query.has('category') ? category.parse(query.get('category')) : undefined, tags });
+    },
+    { rawBody: { maxBytes: app.maxUploadBytes } },
+  );
+  r.get('/api/library', ({ query }) =>
+    app.library.list({ q: query.get('q') ?? undefined, category: query.has('category') ? category.parse(query.get('category')) : undefined, tag: query.get('tag') ?? undefined, type: query.get('type') ?? undefined }),
+  );
+  r.get('/api/library/memories', () => app.library.memories());
+  const ask = z.object({ question: z.string().trim().min(3).max(1000), category: category.optional() });
+  r.post('/api/library/retrieve', ({ body }) => {
+    const { question, category: c } = ask.parse(body);
+    return app.library.retrieve(question, c);
+  });
+  r.post('/api/library/ask', ({ body }) => {
+    const { question, category: c } = ask.parse(body);
+    return app.library.ask(question, c);
+  });
+  r.post('/api/library/remember', ({ body }) => {
+    const { text, sourceIds } = z.object({ text: z.string().trim().min(1).max(5000), sourceIds: z.array(z.string().max(100)).max(20).optional() }).parse(body);
+    return app.library.remember(text, sourceIds);
+  });
+  r.get('/api/library/:id', ({ params }) => app.library.get(params.id));
+  r.patch('/api/library/:id', ({ params, body }) =>
+    app.library.update(params.id, z.object({ title: z.string().trim().min(1).max(300).optional(), category: category.optional(), tags: z.array(z.string().max(80)).max(30).optional() }).parse(body)),
+  );
+  r.post('/api/library/:id/summarize', ({ params }) => app.library.summarize(params.id));
+  r.post('/api/library/:id/delete', ({ params, body }) => {
+    app.library.remove(params.id, z.object({ confirm: z.literal(true) }).safeParse(body).success);
+    return { deleted: true };
+  });
+
+  r.get('/api/brain/briefing', async () => {
+    const pending = (await app.docs.approvals.list()).filter((a) => a.status === 'pending').length;
+    return dailyBriefing(store.all(), app.now(), pending);
+  });
+  r.get('/api/brain/next-action', () => nextBestAction(store.all(), app.now()));
+
+  // ---- work: day and week planning, recurring tasks, dependencies, proposals you confirm ----
+  r.get('/api/work/day', ({ query }) => app.work.day(query.get('date') ?? undefined, query.has('capacity') ? z.coerce.number().int().min(30).max(1440).parse(query.get('capacity')) : undefined));
+  r.get('/api/work/week', ({ query }) => app.work.week(query.get('start') ?? undefined));
+  r.post('/api/work/tasks/:id/complete', ({ params }) => app.work.complete(params.id));
+  r.post('/api/work/tasks/:id/dependencies', ({ params, body }) => {
+    const { blockerId, remove } = z.object({ blockerId: z.string().min(1).max(100), remove: z.boolean().optional() }).parse(body);
+    return app.work.setDependency(params.id, blockerId, remove);
+  });
+  r.get('/api/work/proposals', () => app.work.list());
+  r.get('/api/work/proposals/context', ({ query }) => {
+    const items = app.work.context(query.get('projectId') ?? undefined);
+    return { count: items.length, sends: 'Titels, soort, status, prioriteit, deadlines, planning en projectkoppeling van je open werk. Geen notities of bestanden.' };
+  });
+  r.post('/api/work/proposals', async ({ body }) => {
+    const input = z
+      .discriminatedUnion('source', [z.object({ source: z.literal('rules') }), z.object({ source: z.literal('model'), request: z.string().trim().min(3).max(1000), projectId: z.string().max(100).optional() })])
+      .parse(body);
+    return input.source === 'rules' ? app.work.fromRules() : app.work.fromModel(input.request, input.projectId);
+  });
+  r.post('/api/work/proposals/:id/changes/:changeId/accept', ({ params }) => app.work.accept(params.id, params.changeId));
+  r.post('/api/work/proposals/:id/changes/:changeId/reject', ({ params }) => app.work.reject(params.id, params.changeId));
+  r.delete('/api/work/proposals/:id', ({ params }) => app.work.dismiss(params.id));
+  r.get('/api/brain/stale', () => findStale(store.all(), app.now()));
+  r.get('/api/brain/clusters', () => clusterIdeas(store.all()));
+  r.get('/api/brain/decisions', ({ query }) => findDecisions(store.all(), query.get('q') ?? undefined));
+  r.get('/api/brain/graph', () => buildGraph(store.all()));
+
+  // ---- command / agent ----
+  // Plan first (nothing happens), then run. Every command is kept as a paper trail.
+  r.post('/api/command/plan', async ({ body }) => {
+    const { text, contextId } = z.object({ text: z.string().trim().min(1).max(5000), contextId: z.string().max(100).optional() }).parse(body);
+    return app.commands.plan(text, { contextId });
+  });
+  r.post('/api/command/runs/:id/start', ({ params }) => app.commands.start(params.id, app.mode === 'demo' ? 'demo' : 'user'));
+  r.get('/api/command/runs', ({ query }) => app.commands.list(Math.min(Number(query.get('limit') ?? 20), 100)));
+  r.get('/api/command/runs/:id', async ({ params }) => {
+    const run = await app.commands.refresh(params.id);
+    if (!run) throw new HttpError(404, 'Deze opdracht bestaat niet.');
+    return run;
+  });
+  /**
+   * Push-to-talk. A command that only reads runs straight away. Anything that writes is only
+   * planned: a misheard sentence must never create, save or change something unseen.
+   * The user confirms with POST /api/command/runs/:id/execute.
+   */
+  r.post('/api/command', async ({ body }) => {
+    const { text, demo, contextId, speech } = z
+      .object({
+        text: z.string().trim().min(1).max(5000),
+        demo: z.boolean().default(false),
+        contextId: z.string().max(100).optional(),
+        // What the browser knew about the spoken sentence. Without it the text counts as checked by you.
+        speech: z.object({ confidence: z.number().min(0).max(1).optional(), edited: z.boolean(), checked: z.boolean().optional() }).optional(),
+      })
+      .parse(body);
+    if (demo && app.mode !== 'demo') throw new HttpError(400, 'Demo-invoer is niet toegestaan in Live Mode.');
+    const planned = await app.commands.plan(text, { contextId, source: 'voice', speech });
+    if (planned.status === 'blocked') return { run: planned, reply: planned.blocked, needsConfirmation: false };
+    if (!isReadOnlyRun(planned)) {
+      return { run: planned, reply: `${planned.intent.label}. Controleer het plan en kies Uitvoeren.`, needsConfirmation: true };
+    }
+    await app.commands.start(planned.id, app.mode === 'demo' ? 'demo' : 'user');
+    const run = await app.commands.wait(planned.id);
+    return { run, reply: run.result?.summary ?? run.blocked ?? 'Klaar.', needsConfirmation: false };
+  });
+  /** Runs a planned command after an explicit confirmation, and waits for it (steps needing approval keep waiting). */
+  r.post('/api/command/runs/:id/execute', async ({ params }) => {
+    const existing = await app.commands.refresh(params.id);
+    if (!existing) throw new HttpError(404, 'Deze opdracht bestaat niet.');
+    if (existing.status !== 'planned') throw new HttpError(409, 'Deze opdracht is al uitgevoerd of kan niet worden uitgevoerd.');
+    if (existing.speech?.unclear && existing.steps.some(isWeightyStep)) {
+      throw new HttpError(409, 'Deze opdracht kwam uit onduidelijke spraak. Controleer de tekst en plan hem opnieuw.');
+    }
+    await app.commands.start(params.id, app.mode === 'demo' ? 'demo' : 'user');
+    const run = await app.commands.wait(params.id);
+    return { run, reply: run.result?.summary ?? run.blocked ?? 'Klaar.', needsConfirmation: false };
+  });
+
+  // ---- tools, logs, approvals ----
+  r.get('/api/tools', () => registry.describe());
+  r.post('/api/tools/:name', async ({ params, body }) => {
+    const { input, rationale } = z.object({ input: z.unknown(), rationale: z.string().max(2000).optional() }).parse(body);
+    if (!registry.has(params.name)) throw new HttpError(404, `Onbekende tool ${params.name}`);
+    return toolResponse(await registry.execute(params.name, input, { requestedBy: 'user', rationale }));
+  });
+  r.get('/api/logs', ({ query }) => app.docs.logs.list(Number(query.get('limit') ?? 100)));
+  r.get('/api/approvals', async ({ query }) => {
+    const status = query.get('status');
+    const all = await app.docs.approvals.list();
+    return (status ? all.filter((a: ApprovalRequest) => a.status === status) : all).map((a: ApprovalRequest) => ({ ...a, editable: registry.editableFields(a.toolName) }));
+  });
+  r.post('/api/approvals/:id/approve', async ({ params, body }) => {
+    const { note } = z.object({ note: z.string().max(1000).optional() }).parse(body ?? {});
+    return registry.approveAndRun(params.id, note);
+  });
+  r.post('/api/approvals/:id/reject', async ({ params, body }) => {
+    const { note } = z.object({ note: z.string().max(1000).optional() }).parse(body ?? {});
+    return registry.reject(params.id, note);
+  });
+  r.post('/api/approvals/:id/edit', async ({ params, body }) => {
+    const { changes, note } = z.object({ changes: z.record(z.string(), z.string().max(200)), note: z.string().max(1000).optional() }).parse(body);
+    const edited = await registry.edit(params.id, changes, note);
+    if (edited.toolName === 'github.create_pull_request') {
+      const input = edited.input as { changeSetId: string; branch: string; base: string };
+      const change = await app.docs.changes.get(input.changeSetId);
+      if (change) await app.docs.changes.save({ ...change, branch: input.branch, base: input.base, updatedAt: app.now().toISOString() });
+    }
+    return edited;
+  });
+  /** A failed request goes back in the queue (it needs approval again); the item it belongs to waits again too. */
+  r.post('/api/approvals/:id/retry', async ({ params }) => {
+    const approval = await registry.retry(params.id);
+    const input = approval.input as Record<string, string>;
+    const now = app.now().toISOString();
+    if (approval.toolName === 'github.create_pull_request') {
+      const change = await app.docs.changes.get(input.changeSetId);
+      if (change) await app.docs.changes.save({ ...change, status: 'awaiting_approval', approvalId: approval.id, decisionNote: undefined, updatedAt: now });
+    } else if (approval.toolName === 'content.approve') {
+      const draft = await app.docs.content.get(input.draftId);
+      if (draft) await app.docs.content.save({ ...draft, status: 'awaiting_approval', approvalId: approval.id, decisionNote: undefined, updatedAt: now });
+    } else if (approval.toolName === 'content.schedule') {
+      const draft = await app.docs.content.get(input.draftId);
+      if (draft?.schedule) await app.docs.content.save({ ...draft, schedule: { ...draft.schedule, status: 'awaiting_approval', approvalId: approval.id, note: undefined }, updatedAt: now });
+    } else if (approval.toolName === 'video.render') {
+      if (await video.get(input.jobId)) video.markAwaitingApproval(input.jobId, approval.id);
+    }
+    return approval;
+  });
+
+  // ---- skills (versioned files) ----
+  const skillText = z.object({ text: z.string().min(2).max(200_000) });
+  r.get('/api/skills', () => ({ skills: app.skills.list(), problems: app.skills.loadProblems }));
+  r.get('/api/skills/:name/next-version', ({ params, query }) => ({ version: app.skills.nextVersion(params.name, (query.get('part') as 'major' | 'minor' | 'patch') ?? 'patch') }));
+  r.get('/api/skills/:name/versions/:version', ({ params }) => {
+    const v = app.skills.getVersion(params.name, params.version);
+    if (!v) throw new HttpError(404, 'Deze versie bestaat niet.');
+    return v;
+  });
+  r.get('/api/skills/:name/versions/:version/file', ({ params }) => {
+    const v = app.skills.getVersion(params.name, params.version);
+    if (!v) throw new HttpError(404, 'Deze versie bestaat niet.');
+    return new RawResponse(Buffer.from(v.text, 'utf8'), {
+      'content-type': 'application/json; charset=utf-8',
+      'content-disposition': `attachment; filename="${params.name}-${params.version}.skill.json"`,
+    });
+  });
+  r.post('/api/skills', ({ body }) => app.skills.save(skillText.parse(body).text, 'new_skill'));
+  r.post('/api/skills/:name/versions', ({ params, body }) => {
+    const { text } = skillText.parse(body);
+    let name: unknown;
+    try {
+      name = (JSON.parse(text) as { name?: unknown }).name;
+    } catch {
+      name = undefined;
+    }
+    if (name !== undefined && name !== params.name) throw new HttpError(400, `name in het bestand ("${String(name)}") moet ${params.name} zijn.`);
+    return app.skills.save(text, 'new_version');
+  });
+  r.post('/api/skills/:name/activate', ({ params, body }) => app.skills.activate(params.name, z.object({ version: z.string() }).parse(body).version));
+  r.post('/api/skills/:name/status', ({ params, body }) => {
+    const { status } = z.object({ status: z.enum(['active', 'disabled']) }).parse(body);
+    return app.skills.setStatus(params.name, status);
+  });
+  r.delete('/api/skills/:name/versions/:version', ({ params }) => app.skills.deleteLocal(params.name, params.version));
+  r.post('/api/skills/proposals', ({ body }) => app.skills.propose(body));
+  /** Puts a skill file into the repository the reviewed way: a prepared code change (nothing is written). */
+  r.post('/api/skills/:name/versions/:version/prepare-change', async ({ params }) => {
+    const v = app.skills.getVersion(params.name, params.version);
+    if (!v) throw new HttpError(404, 'Deze versie bestaat niet.');
+    if (v.source === 'repo') throw new HttpError(409, 'Deze versie staat al in de repository.');
+    const res = await app.registry.execute(
+      'github.prepare_change',
+      {
+        title: `Skill ${params.name} ${params.version}`,
+        summary: v.file.changelog || v.file.description,
+        files: [{ path: `skills/${params.name}/${params.version}.skill.json`, action: 'create', after: v.text, reason: `Skill ${params.name} versie ${params.version} toevoegen` }],
+        testsToAdd: [],
+      },
+      { rationale: 'Je wilde deze skill in de repository zetten vanuit Skills.' },
+    );
+    if (res.status === 'error') throw new HttpError(400, res.error);
+    if (res.status !== 'ok') throw new HttpError(500, 'Kon de wijziging niet voorbereiden.');
+    return res.data;
+  });
+
+  // ---- content studio ----
+  /** A calendar slot waiting on the Approval Center follows its decision; it never posts anything. */
+  const syncSchedule = async (draft: ContentDraft): Promise<ContentDraft> => {
+    const slot = draft.schedule;
+    if (slot?.status !== 'awaiting_approval' || !slot.approvalId) return draft;
+    const approval = await app.docs.approvals.get(slot.approvalId);
+    if (!approval || approval.status === 'pending' || approval.status === 'approved') return draft;
+    if (approval.status === 'executed') return (await app.docs.content.get(draft.id)) ?? draft;
+    const schedule = { ...slot, status: 'rejected' as const, note: approval.decisionNote ?? approval.error ?? (approval.status === 'rejected' ? 'Afgewezen' : 'Mislukt') };
+    return app.docs.content.save({ ...draft, schedule, updatedAt: app.now().toISOString() });
+  };
+  /** Brings drafts that wait on the Approval Center in line with its decision. */
+  const syncDraft = async (input: ContentDraft): Promise<ContentDraft> => {
+    const draft = await syncSchedule(input);
+    if (draft.status !== 'awaiting_approval' || !draft.approvalId) return draft;
+    const approval = await app.docs.approvals.get(draft.approvalId);
+    if (!approval || approval.status === 'pending' || approval.status === 'approved') return draft;
+    if (approval.status === 'executed') return (await app.docs.content.get(draft.id)) ?? draft;
+    const status = approval.status === 'rejected' ? 'rejected' : 'draft';
+    return app.docs.content.save({ ...draft, status, decisionNote: approval.decisionNote ?? approval.error, updatedAt: app.now().toISOString() });
+  };
+  const getDraft = async (id: string) => {
+    const draft = await app.docs.content.get(id);
+    if (!draft) throw new HttpError(404, 'Concept bestaat niet.');
+    return syncDraft(draft);
+  };
+  const contentError = (err: unknown): never => {
+    if (err instanceof ContentStateError) throw new HttpError(409, err.message);
+    throw err;
+  };
+  r.get('/api/content/drafts', async () => Promise.all((await app.docs.content.list()).map(syncDraft)));
+  r.get('/api/content/drafts/:id', ({ params }) => getDraft(params.id));
+  r.post('/api/content/drafts/:id/versions', async ({ params, body }) => {
+    const input = z
+      .object({
+        feedback: z.string().trim().min(3).max(2000).optional(),
+        brief: z.object({ goal: z.string().trim().max(500), audience: z.string().trim().max(500), style: z.string().trim().max(300) }).partial().optional(),
+        text: z.string().min(1).max(20_000).optional(),
+      })
+      .refine((b) => b.text !== undefined || b.feedback || (b.brief && Object.values(b.brief).some(Boolean)), 'Geef feedback, een nieuwe brief of je eigen tekst.')
+      .parse(body);
+    const draft = await getDraft(params.id);
+    if (draft.schedule?.status === 'awaiting_approval') throw new HttpError(409, 'Het inplannen van dit concept wacht op goedkeuring. Beslis eerst in het Approval Center.');
+    const brand = input.text === undefined ? app.library.brandContext() : undefined;
+    const next = await reviseDraft(draft, input, app.providers.model, app.now(), app.demoMode ? 'demo' : 'user', brand).catch(contentError);
+    return app.docs.content.save(next);
+  });
+  r.post('/api/content/drafts/:id/submit', async ({ params, body }) => {
+    const { versionId, rationale } = z.object({ versionId: z.string(), rationale: z.string().max(500).optional() }).parse(body);
+    const draft = await getDraft(params.id);
+    if (draft.status === 'awaiting_approval') throw new HttpError(409, 'Dit concept wacht al op goedkeuring.');
+    if (!draft.versions.some((v) => v.id === versionId)) throw new HttpError(404, 'Deze versie bestaat niet.');
+    const res = await app.registry.execute(
+      'content.approve',
+      { draftId: draft.id, versionId, label: `${CONTENT_FORMAT_LABELS[draft.brief.format]} v${draft.versions.findIndex((v) => v.id === versionId) + 1}, "${draft.brief.idea.split('\n')[0].slice(0, 80)}"` }, { rationale: rationale || 'Je bood dit concept aan ter goedkeuring in Content Studio.' });
+    if (res.status !== 'pending_approval') throw new HttpError(500, res.status === 'error' ? res.error : 'Goedkeuring kon niet worden aangevraagd.');
+    return app.docs.content.save({ ...draft, status: 'awaiting_approval', approvalId: res.approvalId, decisionNote: undefined, updatedAt: app.now().toISOString() });
+  });
+  r.patch('/api/content/drafts/:id', async ({ params, body }) => {
+    const { status } = z.object({ status: z.enum(['draft', 'ready_for_review', 'published']) }).parse(body);
+    const draft = await getDraft(params.id);
+    if (draft.status === 'awaiting_approval') throw new HttpError(409, 'Dit concept wacht op goedkeuring. Beslis eerst in het Approval Center.');
+    if (status === 'published' && draft.status !== 'approved') throw new HttpError(409, 'Alleen een goedgekeurd concept kun je als gepubliceerd markeren.');
+    const now = app.now().toISOString();
+    return app.docs.content.save({ ...draft, status, publishedAt: status === 'published' ? now : undefined, updatedAt: now });
+  });
+  r.delete('/api/content/drafts/:id', ({ params }) => {
+    if (!store.deleteDocument(COLLECTIONS.content, params.id)) throw new HttpError(404, 'Concept bestaat niet.');
+  });
+  r.get('/api/content/formats', () => CONTENT_FORMATS);
+
+  /** Export only the approved version, as a file you download. Nothing is sent anywhere. */
+  r.get('/api/content/drafts/:id/export', async ({ params, query }) => {
+    const draft = await getDraft(params.id);
+    const v = draft.versions.find((x) => x.id === draft.approvedVersionId);
+    if (!v || !['approved', 'published'].includes(draft.status)) throw new HttpError(409, 'Alleen een goedgekeurde versie kan worden geëxporteerd. Bied het concept eerst aan ter goedkeuring.');
+    if (draft.brief.format === 'subtitles') {
+      const now = app.now().toISOString();
+      await app.docs.content.save({ ...draft, exports: [...(draft.exports ?? []), { at: now, versionId: v.id }].slice(-20), updatedAt: now });
+      return new RawResponse(Buffer.from(v.text.replace(/^\[DEMO DATA[^\]]*\]\n?/, ''), 'utf8'), { 'content-type': 'application/x-subrip; charset=utf-8', 'content-disposition': `attachment; filename="ondertitels-${draft.id.slice(-6)}.srt"` });
+    }
+    const asText = query.get('format') === 'txt';
+    const brief = v.brief ?? draft.brief;
+    const body = asText
+      ? v.text
+      : [`# ${brief.idea.split('\n')[0].slice(0, 120)}`, '', `- Soort: ${CONTENT_FORMAT_LABELS[brief.format]}`, `- Kanaal: ${CHANNEL_LABELS[channelOf(brief)]}`, `- Doel: ${brief.goal}`, `- Doelgroep: ${brief.audience}`, `- Toon: ${brief.style}`, draft.schedule?.status === 'scheduled' ? `- Gepland: ${draft.schedule.date} (${CHANNEL_LABELS[draft.schedule.platform]}), zelf publiceren` : '', '', v.text, ''].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+    const now = app.now().toISOString();
+    await app.docs.content.save({ ...draft, exports: [...(draft.exports ?? []), { at: now, versionId: v.id }].slice(-20), updatedAt: now });
+    const name = `${CONTENT_FORMAT_LABELS[brief.format].toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${draft.id.slice(-6)}.${asText ? 'txt' : 'md'}`;
+    return new RawResponse(Buffer.from(body, 'utf8'), {
+      'content-type': `${asText ? 'text/plain' : 'text/markdown'}; charset=utf-8`,
+      'content-disposition': `attachment; filename="${name}"`,
+    });
+  });
+
+  /** Scheduling asks the Approval Center first; it only fills your own calendar. */
+  r.post('/api/content/drafts/:id/schedule', async ({ params, body }) => {
+    const { date, platform } = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Kies een datum.'), platform: z.enum(PLATFORMS) }).parse(body);
+    const draft = await getDraft(params.id);
+    if (draft.status !== 'approved' || !draft.approvedVersionId) throw new HttpError(409, 'Alleen een goedgekeurde versie kan worden ingepland. Bied het concept eerst aan ter goedkeuring.');
+    if (draft.schedule?.status === 'awaiting_approval') throw new HttpError(409, 'Het inplannen wacht al op goedkeuring.');
+    if (date < app.now().toISOString().slice(0, 10)) throw new HttpError(400, 'Kies vandaag of een datum in de toekomst.');
+    const res = await app.registry.execute('content.schedule', { draftId: draft.id, versionId: draft.approvedVersionId, date, platform }, { rationale: 'Je wilt dit concept in je contentkalender zetten. Er wordt niets geplaatst.' });
+    if (res.status !== 'pending_approval') throw new HttpError(500, res.status === 'error' ? res.error : 'Goedkeuring kon niet worden aangevraagd.');
+    return app.docs.content.save({ ...draft, schedule: { date, platform, versionId: draft.approvedVersionId, status: 'awaiting_approval', approvalId: res.approvalId }, updatedAt: app.now().toISOString() });
+  });
+  r.delete('/api/content/drafts/:id/schedule', async ({ params }) => {
+    const draft = await getDraft(params.id);
+    if (draft.schedule?.status === 'awaiting_approval') throw new HttpError(409, 'Dit wacht op goedkeuring. Wijs het af in het Approval Center om het te annuleren.');
+    return app.docs.content.save({ ...draft, schedule: undefined, updatedAt: app.now().toISOString() });
+  });
+
+  // ---- linked folders: files from folders you chose, read locally and kept up to date; never written to ----
+  r.get('/api/folders', () => ({ links: app.folders.list(), presets: app.folders.presets() }));
+  r.post('/api/folders', ({ body }) => {
+    if (app.demoMode) throw new HttpError(409, 'Mappen koppelen kan alleen in Live Mode, met je eigen gegevens.');
+    const { path, label } = z.object({ path: z.string().trim().min(1).max(1000), label: z.string().trim().max(80).optional() }).parse(body);
+    const link = app.folders.link(path, label);
+    return app.folders.sync(link.id);
+  });
+  r.post('/api/folders/:id/sync', ({ params }) => app.folders.sync(params.id));
+  r.post('/api/folders/:id/unlink', ({ params, body }) => app.folders.unlink(params.id, z.object({ forget: z.boolean().default(false) }).parse(body ?? {}).forget));
+
+  // ---- calendar: read-only, from private iCal links in .env; nothing is ever written to a calendar ----
+  r.get('/api/calendar', ({ query }) => app.calendar.view(Number(query.get('days') ?? 7) || 7, query.get('refresh') === '1'));
+
+  // ---- youtube studio: shorts from long videos, local subtitles, read-only channel numbers; never uploads ----
+  const ytSource = z
+    .object({ text: z.string().max(200_000).optional(), fileId: z.string().optional(), projectId: z.string().optional(), title: z.string().trim().max(200).optional() })
+    .refine((i) => [i.text?.trim(), i.fileId, i.projectId].filter(Boolean).length === 1, 'Kies één bron: geplakte tekst, een bestand of een videoproject.');
+  r.post('/api/youtube/shorts', async ({ body }) => {
+    const input = ytSource.and(z.object({ count: z.number().int().min(2).max(8).default(4) })).parse(body);
+    return app.youtube.shorts(input);
+  });
+  r.post('/api/youtube/subtitles', async ({ body }) => app.youtube.subtitles(ytSource.parse(body)));
+  r.get('/api/youtube/stats', () => app.youtube.stats());
+  r.post('/api/youtube/stats/analyze', () => app.youtube.analyze());
+
+  // ---- marketing & social media studios: drafts with your Brand files, never published by this app ----
+  r.get('/api/marketing/brand', () => {
+    const brand = app.library.brandContext();
+    return { sources: brand?.sources ?? [], chars: brand?.text.length ?? 0, sends: 'Bij het schrijven gaat een stuk van de tekst van je Brand-bestanden (max. 8000 tekens) mee naar het taalmodel.' };
+  });
+  const toolError = (res: Awaited<ReturnType<typeof app.registry.execute>>) => {
+    if (res.status === 'error') throw new HttpError(/taalmodel|model|API|sleutel|key|fetch/i.test(res.error) ? 424 : 400, res.error);
+    if (res.status !== 'ok') throw new HttpError(400, 'Dit kon niet worden gemaakt.');
+    return res.data;
+  };
+  const generate = z.object({
+    format: z.enum(CONTENT_FORMATS),
+    platforms: z.array(z.enum(PLATFORMS)).max(PLATFORMS.length).default([]),
+    idea: z.string().trim().min(3).max(5000),
+    goal: z.string().trim().max(500).optional(),
+    audience: z.string().trim().max(500).optional(),
+    style: z.string().trim().max(300).optional(),
+    count: z.number().int().min(1).max(10).optional(),
+  });
+  r.post('/api/marketing/generate', async ({ body }) => {
+    const input = generate.parse(body);
+    const brand = app.library.brandContext();
+    const base = {
+      idea: input.idea,
+      format: input.format,
+      count: input.count,
+      goal: input.goal || 'Bereik en betrokkenheid bij de doelgroep',
+      audience: input.audience || (brand ? 'Zoals beschreven in de Brand-bestanden' : 'Algemeen publiek [CHECK: doelgroep niet ingevuld en geen Brand-bestanden]'),
+      style: input.style || (brand ? 'Tone of voice uit de Brand-bestanden' : 'Helder en vriendelijk'),
+    };
+    const targets = input.platforms.length ? input.platforms : [undefined];
+    const drafts: ContentDraft[] = [];
+    for (const platform of targets) drafts.push(toolError(await app.registry.execute<ContentDraft>('content.draft', { ...base, platform })) as ContentDraft);
+    return drafts;
+  });
+  r.post('/api/marketing/repurpose', async ({ body }) => {
+    const input = z
+      .object({
+        draftId: z.string().optional(),
+        fileId: z.string().optional(),
+        targets: z.array(z.object({ format: z.enum(CONTENT_FORMATS), platform: z.enum(PLATFORMS).optional() })).min(1).max(10),
+        goal: z.string().trim().max(500).optional(),
+      })
+      .refine((i) => !!i.draftId !== !!i.fileId, 'Kies één concept of één bestand om te hergebruiken.')
+      .parse(body);
+    if (input.draftId) {
+      await getDraft(input.draftId);
+      return toolError(await app.registry.execute<ContentDraft[]>('content.repurpose', { draftId: input.draftId, targets: input.targets }));
+    }
+    const file = app.library.sourceText(input.fileId!);
+    const drafts: ContentDraft[] = [];
+    for (const t of input.targets) {
+      drafts.push(
+        toolError(
+          await app.registry.execute<ContentDraft>('content.draft', {
+            idea: `Hergebruik bestaande content uit "${file.title}". Neem de kern over, verzin niets nieuws.\n\nBestaande content:\n${file.text.slice(0, 4000)}`,
+            goal: input.goal || 'Bestaande content opnieuw inzetten',
+            audience: 'Zoals beschreven in de Brand-bestanden of de bestaande content',
+            style: 'Tone of voice uit de Brand-bestanden',
+            format: t.format,
+            platform: t.platform,
+            sourceIds: [input.fileId!],
+          }),
+        ) as ContentDraft,
+      );
+    }
+    return drafts;
+  });
+
+  // ---- video studio ----
+  const { video } = app;
+  const videoError = (err: unknown): never => {
+    if (err instanceof VideoError) throw new HttpError(err.status, err.message);
+    throw err;
+  };
+  const guard = <T>(fn: () => T): T => {
+    try {
+      return fn();
+    } catch (err) {
+      return videoError(err);
+    }
+  };
+  r.get('/api/video/provider', async () => {
+    const p = app.providers.video;
+    return { id: p.id, demo: p.demo, external: p.external, supports: p.supports, check: await p.check() };
+  });
+  r.get('/api/video/assets', () => video.listAssets());
+  r.post(
+    '/api/video/assets',
+    async ({ req, query }) => {
+      const name = fileName.parse(query.get('name') ?? '');
+      const mime = (query.get('type') ?? '').toLowerCase();
+      if (!VIDEO_UPLOAD_TYPES.has(mime)) throw new HttpError(415, 'Upload een video (mp4, mov of webm).');
+      const num = (k: string) => {
+        const v = Number(query.get(k));
+        return Number.isFinite(v) && v > 0 ? v : undefined;
+      };
+      const tmp = await streamToTemp(req, app.uploadTmpDir ?? join(tmpdir(), 'sbos-uploads'), app.maxVideoBytes).catch((err: unknown) => {
+        if (err instanceof UploadTooLargeError) throw new HttpError(413, err.message);
+        throw err;
+      });
+      if (tmp.size === 0) {
+        rmSync(tmp.path, { force: true });
+        throw new HttpError(400, 'Leeg bestand.');
+      }
+      app.videoBlobs.putFile(tmp.path, tmp.sha256);
+      const existing = video.listAssets().find((a) => a.sha256 === tmp.sha256 && a.role === 'upload');
+      if (existing) return existing;
+      return video.addAsset({ name, mime, size: tmp.size, sha256: tmp.sha256, role: 'upload', durationSec: num('duration'), width: num('width'), height: num('height') });
+    },
+    { streamBody: true },
+  );
+  r.get('/api/video/assets/:id', ({ params, query }) => {
+    const asset = video.getAsset(params.id);
+    if (!asset) throw new HttpError(404, 'Bestand bestaat niet.');
+    const inline = query.get('inline') === '1' && INLINE_MEDIA.has(asset.mime);
+    const headers = {
+      'content-type': INLINE_MEDIA.has(asset.mime) || SAFE_TYPES.has(asset.mime) ? asset.mime : 'application/octet-stream',
+      'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${asciiName(asset.name)}"; filename*=UTF-8''${encodeURIComponent(asset.name)}`,
+    };
+    const path = app.videoBlobs.pathOf(asset.sha256);
+    if (path) return new FileResponse(path, statSync(path).size, headers);
+    const data = app.videoBlobs.get(asset.sha256);
+    if (!data) throw new HttpError(410, 'De inhoud van dit bestand ontbreekt.');
+    return new RawResponse(data, headers);
+  });
+  r.delete('/api/video/assets/:id', ({ params }) => guard(() => video.deleteAsset(params.id)));
+  /** A PNG text layer or subtitle line drawn by the dashboard (max 2 MB). */
+  r.post(
+    '/api/video/layers',
+    async ({ req }) => {
+      const tmp = await streamToTemp(req, app.uploadTmpDir ?? join(tmpdir(), 'sbos-uploads'), 2 * 1024 * 1024).catch((err: unknown) => {
+        if (err instanceof UploadTooLargeError) throw new HttpError(413, 'Een laag mag maximaal 2 MB zijn.');
+        throw err;
+      });
+      try {
+        return guard(() => video.addLayer(readFileSync(tmp.path)));
+      } finally {
+        rmSync(tmp.path, { force: true });
+      }
+    },
+    { streamBody: true },
+  );
+
+  const editSpec = z.object({
+    trim: z.object({ start: z.number().min(0), end: z.number().positive() }).optional(),
+    clips: z.array(z.object({ start: z.number().min(0), end: z.number().positive(), label: z.string().max(100).optional() })).max(20).optional(),
+    clipMode: z.enum(['join', 'separate']).optional(),
+    aspect: z.enum(VIDEO_ASPECTS),
+    overlays: z
+      .array(
+        z.object({
+          id: z.string().max(40),
+          text: z.string().max(200),
+          position: z.enum(TEXT_POSITIONS),
+          size: z.enum(['s', 'm', 'l']),
+          style: z.enum(['outline', 'box']),
+          color: z.enum(['white', 'yellow']),
+          start: z.number().min(0).optional(),
+          end: z.number().positive().optional(),
+          onThumbnail: z.boolean().optional(),
+        }),
+      )
+      .max(20)
+      .optional(),
+    subtitles: z
+      .object({ cues: z.array(z.object({ start: z.number().min(0), end: z.number().positive(), text: z.string().min(1).max(500) })).max(2000), burnIn: z.boolean() })
+      .optional(),
+  });
+  r.get('/api/video/projects', () => video.listProjects());
+  r.post('/api/video/projects', ({ body }) =>
+    guard(() => video.createProject(z.object({ assetId: z.string(), title: z.string().max(200).optional(), contentDraftId: z.string().optional() }).parse(body))),
+  );
+  r.patch('/api/video/projects/:id', ({ params, body }) => {
+    const patch = z
+      .object({
+        title: z.string().min(1).max(200),
+        edits: editSpec,
+        thumbnailAt: z.number().min(0).nullable(),
+        hooks: z.string().max(20_000),
+        caption: z.string().max(20_000),
+        description: z.string().max(20_000),
+        contentDraftId: z.string().nullable(),
+      })
+      .partial()
+      .parse(body);
+    return guard(() =>
+      video.updateProject(params.id, {
+        ...patch,
+        thumbnailAt: patch.thumbnailAt === null ? undefined : patch.thumbnailAt,
+        contentDraftId: patch.contentDraftId === null ? undefined : patch.contentDraftId,
+      }),
+    );
+  });
+  r.delete('/api/video/projects/:id', ({ params }) => guard(() => video.deleteProject(params.id)));
+
+  r.get('/api/video/jobs', async () => {
+    await video.syncApprovals();
+    await video.tick();
+    return video.list();
+  });
+  r.post('/api/video/jobs', ({ body }) =>
+    guard(() =>
+      video.createJob(
+        z
+          .object({
+            kind: z.enum(['edit', 'thumbnail', 'generate']),
+            projectId: z.string().optional(),
+            prompt: z.string().max(2000).optional(),
+            durationSec: z.number().min(1).max(120).optional(),
+            layers: z
+              .array(
+                z.object({
+                  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+                  kind: z.enum(['text', 'subtitle']),
+                  x: z.number().min(0).max(1),
+                  y: z.number().min(0).max(1),
+                  timeBase: z.enum(['source', 'output']),
+                  start: z.number().min(0).optional(),
+                  end: z.number().positive().optional(),
+                  onThumbnail: z.boolean().optional(),
+                }),
+              )
+              .max(600)
+              .optional(),
+            designWidth: z.number().int().min(320).max(4096).optional(),
+          })
+          .parse(body),
+      ),
+    ),
+  );
+  /** Ask for approval. The render starts only when you approve it in the Approval Center. */
+  r.post('/api/video/jobs/:id/request', async ({ params, body }) => {
+    const { rationale } = z.object({ rationale: z.string().max(500).optional() }).parse(body);
+    const job = await video.get(params.id);
+    if (!job) throw new HttpError(404, 'Renderjob bestaat niet.');
+    if (job.status !== 'draft' && job.status !== 'failed') throw new HttpError(409, `Deze render heeft status "${job.status}".`);
+    const res = await registry.execute('video.render', { jobId: job.id, label: job.title }, { rationale: rationale || 'Je vroeg deze render aan in Video Studio.' });
+    if (res.status !== 'pending_approval') throw new HttpError(500, res.status === 'error' ? res.error : 'Goedkeuring kon niet worden aangevraagd.');
+    return video.markAwaitingApproval(job.id, res.approvalId);
+  });
+  r.post('/api/video/jobs/:id/cancel', async ({ params }) => video.cancel(params.id).catch(videoError));
+  r.delete('/api/video/jobs/:id', ({ params }) => guard(() => video.deleteJob(params.id)));
+
+  // ---- code lab ----
+  /** Follows the Approval Center: rejected → rejected; failed → failed with the reason. "Executed" is written by the tool itself. */
+  const syncChange = async (change: ChangeSet): Promise<ChangeSet> => {
+    if (change.status !== 'awaiting_approval' || !change.approvalId) return { ...change, status: change.status ?? 'draft' };
+    const approval = await app.docs.approvals.get(change.approvalId);
+    if (!approval || approval.status === 'pending' || approval.status === 'approved') return change;
+    if (approval.status === 'executed') return (await app.docs.changes.get(change.id)) ?? change;
+    const status = approval.status === 'rejected' ? 'rejected' : 'failed';
+    return app.docs.changes.save({ ...change, status, decisionNote: approval.decisionNote ?? approval.error, updatedAt: app.now().toISOString() });
+  };
+  const getChange = async (id: string) => {
+    const change = await app.docs.changes.get(id);
+    if (!change) throw new HttpError(404, 'Wijziging bestaat niet.');
+    return syncChange(change);
+  };
+  r.get('/api/code/changes', async () => {
+    const list = await Promise.all((await app.docs.changes.list()).map(syncChange));
+    return list.sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt));
+  });
+  r.get('/api/code/changes/:id', ({ params }) => getChange(params.id));
+  // ---- trading lab: analysis, education and paper trading only ----
+  // There is deliberately no route that places an order, links a broker or moves money.
+  const { trading } = app;
+  const tradeKind = (v: string | null) => z.enum(['paper', 'past', 'all']).parse(v ?? 'all');
+  r.get('/api/trading/account', () => trading.account());
+  r.patch('/api/trading/account', ({ body }) => trading.setAccount(body));
+  r.get('/api/trading/trades', () => trading.trades().map((t) => trading.withMetrics(t)));
+  r.post('/api/trading/trades', ({ body }) => trading.withMetrics(trading.createTrade(body)));
+  r.patch('/api/trading/trades/:id', ({ params, body }) => trading.withMetrics(trading.updateTrade(params.id, body)));
+  r.post('/api/trading/trades/:id/close', ({ params, body }) => trading.withMetrics(trading.closeTrade(params.id, body)));
+  r.delete('/api/trading/trades/:id', ({ params }) => {
+    trading.deleteTrade(params.id);
+    return { deleted: true };
+  });
+  r.get('/api/trading/evaluation', ({ query }) => trading.evaluation(tradeKind(query.get('kind'))));
+  r.get('/api/trading/analyses', () => trading.analyses());
+  r.post('/api/trading/analyses', ({ body }) => trading.analyze(body));
+  r.delete('/api/trading/analyses/:id', ({ params }) => {
+    trading.deleteAnalysis(params.id);
+    return { deleted: true };
+  });
+
+  // ---- Graphify sign-in (official OAuth; read-only scope graphify:query) ----
+  r.get('/api/graphify/oauth', () => {
+    const o = app.graphifyOAuth;
+    return {
+      available: !!o && app.mode === 'live',
+      repository: app.env.GRAPHIFY_REPOSITORY || undefined,
+      usesWorkspaceToken: !!app.env.GRAPHIFY_MCP_TOKEN,
+      mcpUrl: o?.mcpUrl,
+      ...(o ? o.status() : { connected: false, canRefresh: false }),
+    };
+  });
+  r.post('/api/graphify/oauth/start', async ({ body }) => {
+    const o = app.graphifyOAuth;
+    if (!o || app.mode !== 'live') throw new HttpError(400, 'Inloggen bij Graphify kan alleen in Live Mode.');
+    if (!app.env.GRAPHIFY_REPOSITORY) throw new HttpError(400, 'Zet eerst GRAPHIFY_REPOSITORY in .env (owner/name) en herstart de API.');
+    const { returnTo } = z.object({ returnTo: z.string().regex(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, 'Alleen een lokaal dashboardadres.') }).parse(body);
+    return o.start(returnTo);
+  });
+  r.post('/api/graphify/oauth/disconnect', async () => {
+    await app.graphifyOAuth?.disconnect();
+    return { connected: false };
+  });
+
+  r.get('/api/code/overview', () => app.codelab.overview());
+  r.get('/api/code/changes/:id/checks', async ({ params }) => app.codelab.checks(await getChange(params.id)));
+  r.post('/api/code/changes/:id/request', async ({ params, body }) => {
+    const { branch, base, confirmRemovals } = z
+      .object({ branch: z.string().min(1).max(100), base: z.string().min(1).max(100).default('main'), confirmRemovals: z.boolean().default(false) })
+      .parse(body);
+    const change = await getChange(params.id);
+    if (change.status === 'awaiting_approval') throw new HttpError(409, 'Deze wijziging wacht al op goedkeuring.');
+    if (change.status === 'pr_opened') throw new HttpError(409, 'Voor deze wijziging is al een pull request geopend.');
+    const removals = removalsIn(change.files);
+    if (removals.length && !confirmRemovals) throw new HttpError(400, `Deze wijziging verwijdert code (${removals.join(', ')}). Vink eerst aan dat je dat wilt.`);
+    const res = await app.registry.execute('github.create_pull_request', { changeSetId: change.id, branch, base, confirmRemovals }, { rationale: `Je bood "${change.title}" aan als pull request in de Code Lab.` });
+    if (res.status === 'error') throw new HttpError(400, res.error);
+    if (res.status !== 'pending_approval') throw new HttpError(500, 'Goedkeuring kon niet worden aangevraagd.');
+    return app.docs.changes.save({ ...change, status: 'awaiting_approval', approvalId: res.approvalId, branch, base, decisionNote: undefined, updatedAt: app.now().toISOString() });
+  });
+  r.delete('/api/code/changes/:id', async ({ params }) => {
+    const change = await getChange(params.id);
+    if (change.status === 'awaiting_approval') throw new HttpError(409, 'Deze wijziging wacht op goedkeuring. Wijs hem eerst af in het Approval Center.');
+    store.deleteDocument(COLLECTIONS.changes, change.id);
+  });
+
+  // ---- automations ----
+  r.get('/api/automations', () => ({ automations: app.automations.list(), runs: app.automations.runs(), scheduler: app.automations.scheduler() }));
+  r.post('/api/automations/stop-all', () => app.automations.stopAll());
+  r.post('/api/automations/scheduler', ({ body }) => app.automations.setScheduler(z.object({ enabled: z.boolean() }).parse(body).enabled));
+  r.post('/api/automations/:id/run', ({ params }) => app.automations.run(params.id, 'manual'));
+  r.post('/api/automations/runs/:runId/drafts/:draftId', ({ params, body }) =>
+    app.automations.decideDraft(params.runId, params.draftId, z.object({ keep: z.boolean() }).parse(body).keep),
+  );
+  r.post('/api/automations/:id/enabled', ({ params, body }) => {
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(body);
+    return app.automations.setEnabled(params.id, enabled);
+  });
+
+  // ---- voice transcripts ----
+  r.get('/api/voice/turns', () => store.listDocuments<VoiceTurn>(COLLECTIONS.voice, 200));
+  r.post('/api/voice/turns', ({ body }) => {
+    const turn = z
+      .object({ transcript: z.string().min(1).max(5000), response: z.string().max(20_000), responseOrigin: z.enum(['user', 'memory', 'model', 'graphify', 'external', 'automation', 'demo']) })
+      .parse(body);
+    return store.putDocument<VoiceTurn>(COLLECTIONS.voice, { id: newId('vce'), ...turn, at: app.now().toISOString() });
+  });
+  r.delete('/api/voice/turns', () => ({ deleted: store.clearCollection(COLLECTIONS.voice) }));
+
+  // ---- privacy: export & deletion ----
+  r.get('/api/export', () => store.exportAll());
+  r.delete('/api/data', async ({ query }) => {
+    if (query.get('confirm') !== 'DELETE-ALL') throw new HttpError(400, 'Bevestig met ?confirm=DELETE-ALL');
+    store.wipe();
+    await app.graphifyOAuth?.disconnect();
+    app.blobs.wipe();
+    app.video.wipe();
+    app.graphify.wipe();
+    app.skills.wipeLocal();
+    return { deleted: true };
+  });
+
+  return r;
+}
+

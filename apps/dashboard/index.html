@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#03050b" />
+    <meta name="description" content="Second Brain OS — persoonlijke werkplek" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Second Brain OS</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!--
+      Boot guard: if the app has not rendered after a few seconds (a script that
+      failed to load, or an error before React mounted), show what went wrong and
+      a way out instead of an empty dark screen. Plain ES5 so it runs everywhere.
+    -->
+    <script>
+      (function () {
+        var errors = [];
+        function note(msg) { if (errors.length < 5) errors.push(String(msg).slice(0, 400)); }
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && t !== window && (t.src || t.href)) note('Kon niet laden: ' + (t.src || t.href));
+          else note((e.message || 'Fout') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e.reason; note('Onafgehandeld: ' + (r && (r.stack || r.message) || r));
+        });
+        window.__sbosBootErrors = errors;
+        function show() {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0 || document.getElementById('boot-guard')) return;
+          var box = document.createElement('div');
+          box.id = 'boot-guard';
+          box.setAttribute('role', 'alert');
+          box.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;padding:24px;font:15px/1.5 system-ui,-apple-system,sans-serif;color:#e6f6ff;background:#03050b;z-index:9999';
+          var list = errors.length ? errors.map(function (m) { return '<li><code style="word-break:break-all">' + m.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }) + '</code></li>'; }).join('') : '<li>Geen foutmelding opgevangen.</li>';
+          box.innerHTML = '<div style="max-width:640px"><h1 style="font-size:20px;margin:0 0 8px">Second Brain OS start niet</h1>' +
+            '<p style="margin:0 0 12px;color:#9fb6c8">Het dashboard is niet opgestart. Wat er misging:</p>' +
+            '<ul style="margin:0 0 16px;padding-left:20px;color:#ffb4b4">' + list + '</ul>' +
+            '<button id="boot-reload" style="font:inherit;padding:8px 14px;margin-right:8px;border-radius:8px;border:1px solid #2ee6d6;background:#071630;color:#e6f6ff;cursor:pointer">Opnieuw laden</button>' +
+            '<button id="boot-reset" style="font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #3d9bff;background:transparent;color:#e6f6ff;cursor:pointer">Offline-kopie wissen en herladen</button></div>';
+          document.body.appendChild(box);
+          document.getElementById('boot-reload').onclick = function () { location.reload(); };
+          document.getElementById('boot-reset').onclick = function () {
+            var jobs = [];
+            if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+            if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+            Promise.all(jobs).then(function () { location.reload(); }, function () { location.reload(); });
+          };
+        }
+        window.__sbosShowBootGuard = show;
+        setTimeout(show, 6000);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

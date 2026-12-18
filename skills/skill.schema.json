@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{2,40}$"
+    },
+    "version": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 500
+    },
+    "instructions": {
+      "default": "",
+      "type": "string",
+      "maxLength": 20000
+    },
+    "allowedTools": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "memory.search",
+          "memory.save",
+          "projects.create",
+          "tasks.create",
+          "content.draft",
+          "content.repurpose",
+          "video.prepare",
+          "video.render",
+          "graphify.query",
+          "graphify.impact",
+          "graphify.lookup",
+          "github.read",
+          "github.prepare_change",
+          "github.create_pull_request",
+          "notifications.prepare",
+          "brain.today",
+          "brain.related_ideas",
+          "planning.feature_plan",
+          "github.recent_changes",
+          "content.approve",
+          "content.schedule",
+          "brain.priorities",
+          "assistant.write",
+          "files.relevant",
+          "files.summarize",
+          "code.analyze_change",
+          "code.explain",
+          "github.branches"
+        ]
+      }
+    },
+    "risk": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "approval": {
+      "type": "object",
+      "properties": {
+        "requireApprovalFor": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "memory.search",
+              "memory.save",
+              "projects.create",
+              "tasks.create",
+              "content.draft",
+              "content.repurpose",
+              "video.prepare",
+              "video.render",
+              "graphify.query",
+              "graphify.impact",
+              "graphify.lookup",
+              "github.read",
+              "github.prepare_change",
+              "github.create_pull_request",
+              "notifications.prepare",
+              "brain.today",
+              "brain.related_ideas",
+              "planning.feature_plan",
+              "github.recent_changes",
+              "content.approve",
+              "content.schedule",
+              "brain.priorities",
+              "assistant.write",
+              "files.relevant",
+              "files.summarize",
+              "code.analyze_change",
+              "code.explain",
+              "github.branches"
+            ]
+          }
+        },
+        "notes": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "inputSchema": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "outputSchema": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "tests": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "input": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "expectOutputKeys": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "input"
+        ]
+      }
+    },
+    "changelog": {
+      "default": "",
+      "type": "string",
+      "maxLength": 5000
+    }
+  },
+  "required": [
+    "name",
+    "version",
+    "description",
+    "allowedTools",
+    "risk",
+    "approval",
+    "inputSchema",
+    "outputSchema",
+    "tests"
+  ]
+}

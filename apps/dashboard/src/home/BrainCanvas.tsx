@@ -1,0 +1,547 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { BRAIN_REGIONS, buildBrain, type BrainRegion, type RegionId, type Vec3 } from './brainModel';
+import type { BrainState } from './BrainCore';
+
+/** Start view: mostly from the side, front to the left, as in the reference picture. */
+const START = { yaw: -1.08, pitch: 0.16, zoom: 1 };
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 2.6;
+const CAMERA = 4.4;
+
+let geometry: ReturnType<typeof buildBrain> | undefined;
+const brain = () => (geometry ??= buildBrain());
+
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** Soft round glow, drawn once and stamped for every node. */
+function sprite(color: string, size = 64): HTMLCanvasElement | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  if (!g) return undefined;
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.18, color);
+  grad.addColorStop(0.5, color.replace(/[\d.]+\)$/, '0.25)'));
+  grad.addColorStop(1, color.replace(/[\d.]+\)$/, '0)'));
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  return c;
+}
+
+interface View {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+}
+
+export interface BrainCanvasProps {
+  state: BrainState;
+  /** Counts per area key (see buildAreas); undefined while unknown. */
+  counts: Record<string, number | undefined>;
+  onCommand: () => void;
+  onVoice: () => void;
+}
+
+/**
+ * The interactive brain: drag to turn it, scroll or pinch to zoom, click an area to open it.
+ * Everything you can do with the pointer can also be done with the keyboard and the area buttons.
+ */
+export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasProps) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const hotspots = useRef<Partial<Record<RegionId, HTMLButtonElement | null>>>({});
+  const view = useRef<View>({ ...START });
+  const target = useRef<View | null>(null);
+  const auto = useRef(!reducedMotion());
+  const hover = useRef<RegionId | null>(null);
+  const stateRef = useRef(state);
+  const dirty = useRef(true);
+  const [active, setActive] = useState<RegionId | null>(null);
+  const [hovered, setHovered] = useState<RegionId | null>(null);
+  const [zoomPct, setZoomPct] = useState(100);
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const activeRef = useRef<RegionId | null>(null);
+
+  stateRef.current = state;
+  activeRef.current = active;
+  const region = useMemo(() => BRAIN_REGIONS.find((r) => r.id === active), [active]);
+
+  useEffect(() => {
+    dirty.current = true;
+  }, [state, active, hovered]);
+
+  useEffect(() => {
+    if (region) panelHeading.current?.focus();
+  }, [region]);
+
+  // ---- drawing ----
+  useEffect(() => {
+    const el = canvas.current;
+    const box = wrap.current;
+    const ctx = el?.getContext?.('2d');
+    if (!el || !box || !ctx) return; // no canvas (tests, very old browsers): the area buttons still work
+    const { nodes, edges } = brain();
+    const glow = { blue: sprite('rgba(110,170,255,1)'), amber: sprite('rgba(255,180,84,1)'), teal: sprite('rgba(46,230,214,1)'), core: sprite('rgba(79,227,255,1)') };
+    const sx = new Float32Array(nodes.length);
+    const sy = new Float32Array(nodes.length);
+    const sz = new Float32Array(nodes.length);
+    const ss = new Float32Array(nodes.length);
+    const pulses = Array.from({ length: 16 }, () => ({ e: Math.floor(Math.random() * edges.length), t: Math.random() }));
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+    let raf = 0;
+    let last = performance.now();
+    const still = reducedMotion();
+
+    const resize = () => {
+      const r = box.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = Math.max(1, r.width);
+      h = Math.max(1, r.height);
+      el.width = Math.round(w * dpr);
+      el.height = Math.round(h * dpr);
+      dirty.current = true;
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : undefined;
+    ro?.observe(box);
+    resize();
+
+    const project = (p: Vec3, cy: number, sy_: number, cp: number, sp: number, scale: number): [number, number, number, number] => {
+      const x1 = p[0] * cy + p[2] * sy_;
+      const z1 = -p[0] * sy_ + p[2] * cy;
+      const y2 = p[1] * cp - z1 * sp;
+      const z2 = p[1] * sp + z1 * cp;
+      const f = scale / (CAMERA - z2);
+      return [w / 2 + x1 * f, h / 2 - y2 * f, z2, f];
+    };
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const v = view.current;
+      if (target.current) {
+        const t = target.current;
+        const k = 1 - Math.pow(0.001, dt);
+        v.yaw += (t.yaw - v.yaw) * k;
+        v.pitch += (t.pitch - v.pitch) * k;
+        v.zoom += (t.zoom - v.zoom) * k;
+        if (Math.abs(t.yaw - v.yaw) + Math.abs(t.pitch - v.pitch) + Math.abs(t.zoom - v.zoom) < 0.002) {
+          Object.assign(v, t);
+          target.current = null;
+        }
+        dirty.current = true;
+      } else if (auto.current) {
+        v.yaw += dt * 0.12;
+        dirty.current = true;
+      }
+      const busy = stateRef.current === 'busy';
+      if (!still) {
+        for (const p of pulses) {
+          p.t += dt * (busy ? 1.6 : 0.55);
+          if (p.t >= 1) {
+            p.t = 0;
+            p.e = Math.floor(Math.random() * edges.length);
+          }
+        }
+        dirty.current = true;
+      }
+      if (dirty.current) draw();
+      raf = requestAnimationFrame(frame);
+    };
+
+    const draw = () => {
+      dirty.current = false;
+      const v = view.current;
+      const cy = Math.cos(v.yaw);
+      const sy_ = Math.sin(v.yaw);
+      const cp = Math.cos(v.pitch);
+      const sp = Math.sin(v.pitch);
+      // the brain is about 2 long and 1.6 high with its stem: fit it to the stage
+      // on a narrow (portrait) screen the width limits it: let it use nearly all of it
+      const scale = Math.min(w / (w < h ? 1.8 : 2.2), h / 1.75) * CAMERA * 1.02 * v.zoom;
+      const lit = hover.current ?? activeRef.current;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.globalCompositeOperation = 'lighter';
+
+      for (let i = 0; i < nodes.length; i++) {
+        const [x, y, z, f] = project(nodes[i].p, cy, sy_, cp, sp, scale);
+        sx[i] = x;
+        sy[i] = y;
+        sz[i] = z;
+        ss[i] = f;
+      }
+
+      // links, in three depth bands so the back of the brain fades
+      ctx.lineWidth = 0.8;
+      for (const band of [0, 1, 2]) {
+        for (const litPass of [false, true]) {
+          ctx.beginPath();
+          let any = false;
+          for (const [a, b] of edges) {
+            const z = (sz[a] + sz[b]) / 2;
+            const zb = z < -0.35 ? 0 : z < 0.35 ? 1 : 2;
+            if (zb !== band) continue;
+            const isLit = !!lit && nodes[a].region === lit && nodes[b].region === lit;
+            if (isLit !== litPass) continue;
+            ctx.moveTo(sx[a], sy[a]);
+            ctx.lineTo(sx[b], sy[b]);
+            any = true;
+          }
+          if (!any) continue;
+          const alpha = [0.07, 0.15, 0.26][band];
+          ctx.strokeStyle = litPass ? `rgba(46,230,214,${alpha * 2.4})` : `rgba(120,175,255,${alpha})`;
+          ctx.stroke();
+        }
+      }
+
+      // nodes
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        const depth = (sz[i] + 1.2) / 2.4; // 0 back … 1 front
+        const isLit = !!lit && n.region === lit;
+        const base = ss[i] / CAMERA / 60;
+        const img = isLit ? glow.teal : n.part === 'core' ? glow.core : n.spark ? glow.amber : glow.blue;
+        if (!img) continue;
+        const size = (n.spark || isLit ? 16 : 7) * base * (0.55 + depth * 0.6) * (n.part === 'core' ? 1.2 : 1);
+        ctx.globalAlpha = Math.max(0.12, Math.min(1, 0.25 + depth * 0.85)) * (isLit ? 1 : n.spark ? 0.95 : 0.7);
+        ctx.drawImage(img, sx[i] - size / 2, sy[i] - size / 2, size, size);
+      }
+
+      // signals travelling along links
+      if (!still) {
+        for (const p of pulses) {
+          const [a, b] = edges[p.e];
+          const x = sx[a] + (sx[b] - sx[a]) * p.t;
+          const y = sy[a] + (sy[b] - sy[a]) * p.t;
+          const size = 10 * (ss[a] / CAMERA / 60);
+          ctx.globalAlpha = 0.9;
+          if (glow.amber) ctx.drawImage(glow.amber, x - size / 2, y - size / 2, size, size);
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+
+      // the labels follow the brain; areas facing away are dimmed but stay clickable
+      for (const r of BRAIN_REGIONS) {
+        const btn = hotspots.current[r.id];
+        if (!btn) continue;
+        const [x, y, z] = project(r.anchor, cy, sy_, cp, sp, scale);
+        btn.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        btn.classList.toggle('is-behind', r.id !== 'core' && z < -0.15);
+      }
+    };
+
+    raf = requestAnimationFrame(frame);
+
+    // ---- pointer: drag to turn, pinch to zoom, click an area ----
+    const pointers = new Map<number, { x: number; y: number }>();
+    let moved = 0;
+    let pinch = 0;
+    const pick = (cx: number, cy_: number): RegionId | null => {
+      const r = el.getBoundingClientRect();
+      const x = cx - r.left;
+      const y = cy_ - r.top;
+      let best = -1;
+      let bestD = 26 * 26;
+      for (let i = 0; i < nodes.length; i++) {
+        if (sz[i] < -0.6) continue; // reach the front of the glass first
+        const dx = sx[i] - x;
+        const dy = sy[i] - y;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+      return best >= 0 ? nodes[best].region : null;
+    };
+    const stopAuto = () => {
+      auto.current = false;
+      target.current = null;
+    };
+    const down = (e: PointerEvent) => {
+      try {
+        el.setPointerCapture?.(e.pointerId);
+      } catch {
+        /* not every pointer can be captured; dragging still works inside the stage */
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = 0;
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    };
+    const move = (e: PointerEvent) => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev) {
+        const r = pick(e.clientX, e.clientY);
+        if (r !== hover.current) {
+          hover.current = r;
+          setHovered(r);
+          el.style.cursor = r ? 'pointer' : 'grab';
+          dirty.current = true;
+        }
+        return;
+      }
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 4) stopAuto();
+      const v = view.current;
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch) v.zoom = clamp(v.zoom * (d / pinch), ZOOM_MIN, ZOOM_MAX);
+        pinch = d;
+        setZoomPct(Math.round(v.zoom * 100));
+      } else {
+        v.yaw += dx * 0.008;
+        v.pitch = clamp(v.pitch + dy * 0.006, -1.2, 1.2);
+        el.style.cursor = 'grabbing';
+      }
+      dirty.current = true;
+    };
+    const up = (e: PointerEvent) => {
+      const wasClick = pointers.size === 1 && moved <= 4;
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = 0;
+      el.style.cursor = hover.current ? 'pointer' : 'grab';
+      if (wasClick) {
+        const r = pick(e.clientX, e.clientY);
+        if (r) setActive(r);
+      }
+    };
+    const leave = () => {
+      if (pointers.size) return;
+      hover.current = null;
+      setHovered(null);
+      dirty.current = true;
+    };
+    // wheel or trackpad pinch zooms; a sideways trackpad swipe turns the brain
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      stopAuto();
+      const v = view.current;
+      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        v.yaw -= e.deltaX * 0.006;
+      } else {
+        const unit = e.deltaMode === 1 ? 16 : 1;
+        v.zoom = clamp(v.zoom * Math.exp(-e.deltaY * unit * (e.ctrlKey ? 0.012 : 0.0016)), ZOOM_MIN, ZOOM_MAX);
+        setZoomPct(Math.round(v.zoom * 100));
+      }
+      dirty.current = true;
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('pointerleave', leave);
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      el.removeEventListener('pointerleave', leave);
+      el.removeEventListener('wheel', wheel);
+    };
+  }, []);
+
+  const zoomBy = (factor: number) => {
+    auto.current = false;
+    const v = view.current;
+    const z = clamp((target.current?.zoom ?? v.zoom) * factor, ZOOM_MIN, ZOOM_MAX);
+    target.current = { yaw: v.yaw, pitch: v.pitch, zoom: z };
+    setZoomPct(Math.round(z * 100));
+  };
+  const reset = () => {
+    const v = view.current;
+    // turn back the short way
+    const turns = Math.round((v.yaw - START.yaw) / (Math.PI * 2));
+    v.yaw -= turns * Math.PI * 2;
+    target.current = { ...START };
+    auto.current = !reducedMotion();
+    setZoomPct(100);
+  };
+  const onKey = (e: ReactKeyboardEvent) => {
+    const v = view.current;
+    const step = 0.18;
+    let handled = true;
+    auto.current = false;
+    if (e.key === 'ArrowLeft') target.current = { ...v, yaw: v.yaw - step };
+    else if (e.key === 'ArrowRight') target.current = { ...v, yaw: v.yaw + step };
+    else if (e.key === 'ArrowUp') target.current = { ...v, pitch: clamp(v.pitch - step, -1.2, 1.2) };
+    else if (e.key === 'ArrowDown') target.current = { ...v, pitch: clamp(v.pitch + step, -1.2, 1.2) };
+    else if (e.key === '+' || e.key === '=') zoomBy(1.2);
+    else if (e.key === '-' || e.key === '_') zoomBy(1 / 1.2);
+    else if (e.key === '0') reset();
+    else handled = false;
+    if (handled) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  const close = () => {
+    const id = active;
+    setActive(null);
+    if (id) hotspots.current[id]?.focus();
+  };
+
+  return (
+    <div className={`brain3d brain3d--${state}`}>
+      <div
+        ref={wrap}
+        className="brain3d__stage"
+        tabIndex={0}
+        role="group"
+        aria-label="Interactief brein. Pijltjestoetsen draaien, plus en min zoomen, 0 zet terug. Kies een gebied met de knoppen."
+        onKeyDown={onKey}
+      >
+        <span className="brain3d__halo" aria-hidden="true" />
+        <canvas ref={canvas} className="brain3d__canvas" aria-hidden="true" />
+        <ul className="brain3d__regions" aria-label="Hersengebieden">
+          {BRAIN_REGIONS.map((r) => (
+            <li key={r.id}>
+              <button
+                type="button"
+                ref={(b) => {
+                  hotspots.current[r.id] = b;
+                }}
+                className={`hotspot hotspot--${r.id} ${active === r.id ? 'is-open' : ''} ${hovered === r.id ? 'is-hover' : ''}`}
+                aria-expanded={active === r.id}
+                aria-controls="brain-region-panel"
+                onClick={() => setActive(active === r.id ? null : r.id)}
+                onPointerEnter={() => {
+                  hover.current = r.id;
+                  setHovered(r.id);
+                }}
+                onPointerLeave={() => {
+                  hover.current = null;
+                  setHovered(null);
+                }}
+                onFocus={() => {
+                  hover.current = r.id;
+                  setHovered(r.id);
+                }}
+                onBlur={() => {
+                  hover.current = null;
+                  setHovered(null);
+                }}
+              >
+                <span className="hotspot__dot" aria-hidden="true" />
+                <span className="hotspot__label">{r.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="brain3d__controls" role="group" aria-label="Brein bedienen">
+        <button type="button" className="brain3d__ctl" onClick={() => zoomBy(1.25)} aria-label="Inzoomen" title="Inzoomen (+)">
+          +
+        </button>
+        <span className="brain3d__zoom mono" aria-live="polite">
+          {zoomPct}%
+        </span>
+        <button type="button" className="brain3d__ctl" onClick={() => zoomBy(0.8)} aria-label="Uitzoomen" title="Uitzoomen (−)">
+          −
+        </button>
+        <button type="button" className="brain3d__ctl brain3d__ctl--wide" onClick={reset} title="Terug naar beginstand (0)">
+          Reset
+        </button>
+      </div>
+      <p className="brain3d__hint small">Sleep om te draaien · scroll of knijp om te zoomen · klik op een gebied</p>
+
+      {region && <RegionPanel region={region} counts={counts} headingRef={panelHeading} onClose={close} onCommand={onCommand} onVoice={onVoice} />}
+    </div>
+  );
+}
+
+function RegionPanel({
+  region,
+  counts,
+  headingRef,
+  onClose,
+  onCommand,
+  onVoice,
+}: {
+  region: BrainRegion;
+  counts: Record<string, number | undefined>;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  onClose: () => void;
+  onCommand: () => void;
+  onVoice: () => void;
+}) {
+  return (
+    <section
+      id="brain-region-panel"
+      className="region-panel glass"
+      aria-labelledby="region-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <header className="region-panel__head">
+        <div>
+          <h2 id="region-title" ref={headingRef} tabIndex={-1} className="region-panel__title">
+            {region.label}
+          </h2>
+          <p className="region-panel__place small">{region.place}</p>
+        </div>
+        <button type="button" className="region-panel__close" onClick={onClose} aria-label="Gebied sluiten">
+          ×
+        </button>
+      </header>
+      <ul className="region-panel__links">
+        {region.links.map((l) => {
+          const count = l.count ? counts[l.count] : undefined;
+          const body = (
+            <>
+              <span>{l.label}</span>
+              {l.count && (
+                <span className="region-panel__count mono" aria-label={count === undefined ? 'aantal onbekend' : `${count} open`}>
+                  {count ?? '–'}
+                </span>
+              )}
+            </>
+          );
+          return (
+            <li key={l.label}>
+              {l.href ? (
+                <a className="region-link" href={l.href}>
+                  {body}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="region-link"
+                  onClick={() => {
+                    onClose();
+                    if (l.action === 'voice') onVoice();
+                    else onCommand();
+                  }}
+                >
+                  {body}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

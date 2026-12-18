@@ -1,0 +1,160 @@
+import { YouTubeService } from './services/youtube';
+import { LibraryService } from './services/library';
+import { FolderSyncService } from './services/folders';
+import { CalendarService, calendarFeedsFromEnv } from './services/calendar';
+import { WorkService } from './services/work';
+import { TradingService } from './services/trading';
+import { ALL_TOOLS, ToolRegistry, createInsights, type ToolDeps } from '@sbos/agent-core';
+import { CommandService } from './services/commands';
+import { VideoService } from './services/video';
+import { createProviders, type Env, type GraphifyOAuth, type Providers } from '@sbos/providers';
+import { SkillLibrary, type SkillState } from '@sbos/skills';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AppMode } from '@sbos/types';
+import { AutomationService } from './services/automations';
+import { seedDemoData } from './services/demoSeed';
+import { StatusService, gitHead } from './services/status';
+import { CodeLabService } from './services/codelab';
+import { GraphifyService } from './services/graphify';
+import { BrainStore } from './store/BrainStore';
+import { DiskBlobStore, MemoryBlobStore, type BlobStore } from './store/BlobStore';
+import { documentAdapters } from './store/documentAdapters';
+
+export interface AppOptions {
+  env: Env;
+  mode: AppMode;
+  dbPath: string;
+  providers?: Partial<Providers>;
+  now?: () => Date;
+  /** Seed labelled DEMO DATA into an empty database. Only ever allowed in Demo Mode. */
+  seedDemo?: boolean;
+  /** Local git checkout, used to tell whether the Graphify index is stale. */
+  repoDir?: string;
+  /** Where uploaded source files are kept. Omitted: in memory (tests). */
+  blobDir?: string;
+  /** Where videos, renders and thumbnails are kept. Omitted: in memory (tests). */
+  videoDir?: string;
+  /** Skills made in the app. Shipped skills are read from the repository's skills/ folder. */
+  skillsDir?: string;
+  /** Override the shipped skills folder (tests). */
+  repoSkillsDir?: string;
+  /** Graphify's official OAuth sign-in, shared by both modes; tokens live in their own file. */
+  graphifyOAuth?: GraphifyOAuth;
+  /** Keep linked folders up to date in the background. Omitted: folders sync only when asked (tests, Demo Mode). */
+  folderSync?: { exclude: string[] };
+  /** Override where the calendar feeds come from (tests). */
+  calendarFetch?: typeof fetch;
+}
+
+export type App = ReturnType<typeof createApp>;
+
+/** Composition root for one mode: its own database, providers, tools, skills and automations. */
+export function createApp(options: AppOptions) {
+  const { mode } = options;
+  const now = options.now ?? (() => new Date());
+  const store = new BrainStore(options.dbPath, now);
+  const blobs: BlobStore = options.blobDir ? new DiskBlobStore(options.blobDir) : new MemoryBlobStore();
+  store.onOrphanedBlob = (hash) => blobs.delete(hash);
+  const maxUploadBytes = Math.max(1, Number(options.env.FILES_MAX_MB ?? 25)) * 1024 * 1024;
+  const maxVideoBytes = Math.max(1, Number(options.env.VIDEO_MAX_MB ?? 2048)) * 1024 * 1024;
+  const videoBlobs: BlobStore = options.videoDir ? new DiskBlobStore(options.videoDir) : new MemoryBlobStore();
+  const docs = documentAdapters(store);
+  const providers: Providers = { ...createProviders(options.env, mode, { graphifyOAuth: options.graphifyOAuth }), ...options.providers };
+  const video = new VideoService({ store, blobs: videoBlobs, provider: providers.video, approvals: docs.approvals, now, demo: mode === 'demo' });
+  const deps: ToolDeps = {
+    memory: store,
+    content: docs.content,
+    changes: docs.changes,
+    notifications: docs.notifications,
+    model: providers.model,
+    video: providers.video,
+    videoJobs: video,
+    graphify: providers.graphify,
+    github: providers.github,
+    insights: {
+      ...createInsights(
+        () => store.all(),
+        async () => (await docs.approvals.list()).filter((a) => a.status === 'pending').length,
+        now,
+      ),
+      get: async (id) => store.get(id),
+    },
+    brand: async () => library.brandContext(),
+    now,
+  };
+  const registry = new ToolRegistry(deps, docs.approvals, docs.logs);
+  for (const tool of ALL_TOOLS) registry.register(tool);
+  const skills = new SkillLibrary({
+    repoDir: options.repoSkillsDir,
+    localDir: options.skillsDir ?? mkdtempSync(join(tmpdir(), 'sbos-skills-')),
+    state: {
+      get: (name) => store.getDocument<SkillState & { id: string }>('skill_state', name),
+      set: (name, state) => void store.putDocument('skill_state', { id: name, ...state }),
+      delete: (name) => void store.deleteDocument('skill_state', name),
+    },
+  });
+  const automations = new AutomationService(store, registry, now, options.env.AUTOMATIONS_ENABLED === 'true');
+  if (mode === 'demo' && (options.seedDemo ?? true)) seedDemoData(store, now());
+  const localHead = options.repoDir ? gitHead(options.repoDir) : undefined;
+  const status = new StatusService(providers, mode, now, localHead);
+  const graphify = new GraphifyService({ store, graphify: providers.graphify, github: providers.github, localHead, now });
+  const codelab = new CodeLabService({ github: providers.github, graphifyOverview: () => graphify.overview() });
+  const library = new LibraryService({ store, blobs, model: providers.model, now, demo: mode === 'demo' });
+  const youtube = new YouTubeService({
+    model: providers.model,
+    youtube: providers.youtube,
+    saveDraft: (d) => docs.content.save(d),
+    fileText: (id) => library.sourceText(id),
+    project: (id) => {
+      const p = video.getProject(id);
+      return p ? { title: p.title, cues: p.edits.subtitles?.cues ?? [] } : undefined;
+    },
+    brand: () => library.brandContext(),
+    now,
+    demo: mode === 'demo',
+  });
+  const folders = new FolderSyncService({ store, blobs, library, now, maxBytes: maxUploadBytes, exclude: options.folderSync?.exclude ?? [] });
+  if (options.folderSync) folders.start();
+  const calendar = new CalendarService({ feeds: mode === 'demo' ? [] : calendarFeedsFromEnv(options.env), now, fetchImpl: options.calendarFetch });
+  const work = new WorkService({ store, model: providers.model, now, demo: mode === 'demo' });
+  const trading = new TradingService({ store, model: providers.model, now, demo: mode === 'demo' });
+  const commands = new CommandService({ store, registry, skills, status, approvals: docs.approvals, now, demoMode: mode === 'demo' });
+
+  return {
+    mode,
+    demoMode: mode === 'demo',
+    store,
+    blobs,
+    maxUploadBytes,
+    maxVideoBytes,
+    videoBlobs,
+    video,
+    uploadTmpDir: options.videoDir ? `${options.videoDir}-uploads` : undefined,
+    docs,
+    providers,
+    status,
+    graphify,
+    graphifyOAuth: mode === 'live' ? options.graphifyOAuth : undefined,
+    env: options.env,
+    codelab,
+    commands,
+    work,
+    trading,
+    library,
+    folders,
+    calendar,
+    youtube,
+    registry,
+    skills,
+    automations,
+    now,
+    close() {
+      automations.stop();
+      folders.stop();
+      video.stop();
+      store.close();
+    },
+  };
+}

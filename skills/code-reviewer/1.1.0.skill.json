@@ -1,0 +1,83 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "code-reviewer",
+  "version": "1.1.0",
+  "description": "Beoordeelt een voorbereide wijziging op correctheid, tests en risico’s; legt bestaande code uit.",
+  "instructions": "## Doel\nBeoordeelt een voorbereide wijziging op correctheid, tests en risico’s; legt bestaande code uit.\n\n## Werkwijze\nGebruik alleen deze tools: graphify.query, graphify.impact, github.read, github.recent_changes.\n\n## Regels\n- Alleen lezen; wijzigt niets.\n",
+  "allowedTools": [
+    "graphify.query",
+    "graphify.impact",
+    "github.read",
+    "github.recent_changes"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Alleen lezen; wijzigt niets."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "changeSetId": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "findings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "severity": {
+              "type": "string",
+              "enum": [
+                "info",
+                "warn",
+                "error"
+              ]
+            }
+          },
+          "required": [
+            "path",
+            "note",
+            "severity"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "findings"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Review van één bestand",
+      "input": {
+        "path": "apps/api/src/server.ts"
+      },
+      "expectOutputKeys": [
+        "findings"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie als bestand (overgezet uit de ingebouwde TypeScript-skill)."
+}

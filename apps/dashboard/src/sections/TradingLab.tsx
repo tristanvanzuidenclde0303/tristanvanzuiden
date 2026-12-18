@@ -1,0 +1,244 @@
+import { useState, type FormEvent } from 'react';
+import { HYPOTHESIS_OUTCOMES, HYPOTHESIS_OUTCOME_LABELS, type HypothesisOutcome } from '@sbos/types';
+import { Button, Chip, ErrorState, Field, LoadingState, OriginBadge, Panel } from '@sbos/ui';
+import type { SectionProps } from '../App';
+import { api, type TradeWithMetrics } from '../api';
+import { useAction, useApi } from '../useApi';
+import { SectionHeader, formatDate } from '../components/common';
+import { AccountPanel, AnalysisForm, AnalysisView, EvaluationPanel, MetricsView, NewTrade, TradingRules, money } from '../trading/panels';
+
+type Filter = 'open' | 'closed' | 'all';
+
+export function TradingLab({ mode }: SectionProps) {
+  const account = useApi(() => api.tradingAccount(), []);
+  const trades = useApi(() => api.trades(), []);
+  const analyses = useApi(() => api.tradingAnalyses(), []);
+  const paperEval = useApi(() => api.tradingEvaluation('paper'), [trades.data]);
+  const [filter, setFilter] = useState<Filter>('open');
+  const [openId, setOpenId] = useState<string>();
+  const currency = account.data?.currency ?? 'EUR';
+  const list = (trades.data ?? []).filter((t) => filter === 'all' || t.status === filter);
+  const open = trades.data?.find((t) => t.id === openId) ?? list[0];
+  const removeAnalysis = useAction(async (id: string) => (await api.deleteTradingAnalysis(id), analyses.reload()));
+
+  return (
+    <div className="stack">
+      <SectionHeader
+        title="Trading Lab"
+        intro="Marktanalyses, strategieën, scenario’s en risico’s; oefenen met paper trading; een handelslogboek met hypotheses en aannames; en evaluatie van eerdere trades. Bij alles zie je de risico’s, aannames, onzekerheden en wat er ontbreekt."
+      />
+      <TradingRules />
+      <div className="two-col">
+        <div className="stack">
+          <AccountPanel account={account.data} equity={paperEval.data?.equity} onSaved={() => (account.reload(), trades.reload())} />
+          <NewTrade account={account.data} onCreated={() => (trades.reload(), setFilter('open'), setOpenId(undefined))} />
+          <AnalysisForm onCreated={() => analyses.reload()} />
+        </div>
+        <div className="stack">
+          <Panel label="handelslogboek" title="Trades">
+            <div className="chips" role="group" aria-label="Filter">
+              {(['open', 'closed', 'all'] as const).map((f) => (
+                <Button key={f} small variant={filter === f ? 'primary' : 'default'} aria-pressed={filter === f} onClick={() => (setFilter(f), setOpenId(undefined))}>
+                  {f === 'open' ? 'Open' : f === 'closed' ? 'Gesloten' : 'Alles'}
+                </Button>
+              ))}
+            </div>
+            {trades.loading && !trades.data && <LoadingState />}
+            {trades.error && <ErrorState error={trades.error} onRetry={trades.reload} />}
+            {trades.data && list.length === 0 && <p className="muted">{filter === 'open' ? 'Geen open paper trades.' : 'Nog geen trades in deze lijst.'}</p>}
+            <ul className="entity-list">
+              {list.map((t) => (
+                <li key={t.id} className="entity-row">
+                  <button type="button" className="entity-row__btn" aria-current={open?.id === t.id} onClick={() => setOpenId(t.id)}>
+                    <span>
+                      <strong>{t.instrument}</strong> {t.direction} <span className="muted small">{t.strategy ?? ''}</span>
+                    </span>
+                    <span className="chips">
+                      <Chip tone={t.kind === 'paper' ? 'violet' : 'neutral'}>{t.kind === 'paper' ? 'paper' : 'eerder'}</Chip>
+                      {t.metrics.pnl !== undefined ? <Chip tone={t.metrics.pnl >= 0 ? 'mint' : 'rose'}>{money(t.metrics.pnl, currency)}</Chip> : <Chip tone="amber">open</Chip>}
+                      {t.metrics.missing.length > 0 && <Chip tone="amber">{t.metrics.missing.length} ontbreekt</Chip>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          {open && <TradeDetail key={open.id} t={open} currency={currency} onChanged={trades.reload} />}
+          <EvaluationPanel currency={currency} demo={mode === 'demo'} version={(trades.data ?? []).map((t) => t.id + t.updatedAt).join()} />
+          <Panel title="Analyses">
+            {analyses.loading && !analyses.data && <LoadingState />}
+            {analyses.error && <ErrorState error={analyses.error} onRetry={analyses.reload} />}
+            {analyses.data?.length === 0 && <p className="muted">Nog geen analyses.</p>}
+            {removeAnalysis.error && <ErrorState error={removeAnalysis.error} />}
+            <div className="stack">
+              {analyses.data?.map((a) => (
+                <AnalysisView key={a.id} a={a} onDelete={() => void removeAnalysis.run(a.id)} />
+              ))}
+            </div>
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TradeDetail({ t, currency, onChanged }: { t: TradeWithMetrics; currency: string; onChanged: () => void }) {
+  const update = useAction(api.updateTrade);
+  const close = useAction(api.closeTrade);
+  const remove = useAction(api.deleteTrade);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const onClose = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const fees = String(f.get('fees') ?? '').trim();
+    if (await close.run(t.id, { exitPrice: Number(String(f.get('exit')).replace(',', '.')), fees: fees ? Number(fees.replace(',', '.')) : undefined })) onChanged();
+  };
+  const onJournal = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const text = String(new FormData(form).get('journal') ?? '').trim();
+    if (text && (await update.run(t.id, { journal: text }))) {
+      form.reset();
+      onChanged();
+    }
+  };
+  const onReview = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const followed = String(f.get('followed'));
+    const ok = await update.run(t.id, {
+      review: { followedPlan: followed === 'yes' ? true : followed === 'no' ? false : null, lesson: String(f.get('lesson') ?? '').trim() },
+      hypothesis: { outcome: f.get('outcome') as HypothesisOutcome },
+    });
+    if (ok) onChanged();
+  };
+
+  return (
+    <Panel label={t.kind === 'paper' ? 'paper trade · nepgeld' : 'eerdere trade · door jou ingevuld'} title={`${t.instrument} ${t.direction}`}>
+      <div className="stack-s">
+        <div className="chips">
+          <OriginBadge origin={t.origin} detail="koersen door jou ingevuld" />
+          <span className="muted small">
+            geopend {formatDate(t.openedAt)}
+            {t.closedAt && ` · gesloten ${formatDate(t.closedAt)}`}
+          </span>
+        </div>
+        <dl className="run__plan">
+          <dt>Instap × aantal</dt>
+          <dd>
+            {t.entryPrice} × {t.quantity}
+          </dd>
+          <dt>Stop / doel</dt>
+          <dd>
+            {t.stopPrice ?? '—'} / {t.targetPrice ?? '—'}
+          </dd>
+          {t.exitPrice !== undefined && (
+            <>
+              <dt>Slotkoers</dt>
+              <dd>{t.exitPrice}</dd>
+            </>
+          )}
+          <dt>Kosten</dt>
+          <dd>{t.fees === undefined ? 'niet ingevuld' : money(t.fees, currency)}</dd>
+        </dl>
+        <MetricsView m={t.metrics} currency={currency} />
+
+        <h4 className="trading-h">Hypothese ({HYPOTHESIS_OUTCOME_LABELS[t.hypothesis.outcome]})</h4>
+        <p>{t.hypothesis.statement || <span className="muted">Geen hypothese opgeschreven.</span>}</p>
+        <dl className="run__plan">
+          <dt>Aannames</dt>
+          <dd>{t.hypothesis.assumptions.length ? t.hypothesis.assumptions.join('; ') : <span className="muted">geen</span>}</dd>
+          <dt>Fout als</dt>
+          <dd>{t.hypothesis.invalidation || <span className="muted">niet opgeschreven</span>}</dd>
+        </dl>
+
+        {t.status === 'open' && (
+          <form className="form" onSubmit={onClose} aria-label="Paper trade sluiten">
+            <h4 className="trading-h">Paper trade sluiten</h4>
+            <p className="muted small">Typ de koers waartegen je de oefentrade sluit. Er wordt niets verkocht.</p>
+            <div className="trading-grid">
+              <Field label="Slotkoers">{(id) => <input id={id} className="ui-input" name="exit" type="number" min="0" step="any" required />}</Field>
+              <Field label="Kosten (optioneel)">{(id) => <input id={id} className="ui-input" name="fees" type="number" min="0" step="any" defaultValue={t.fees} />}</Field>
+            </div>
+            {close.error && <ErrorState error={close.error} />}
+            <div>
+              <Button type="submit" disabled={close.busy}>Sluiten</Button>
+            </div>
+          </form>
+        )}
+
+        <h4 className="trading-h">Logboek</h4>
+        {t.journal.length === 0 && <p className="muted small">Nog geen notities.</p>}
+        <ol className="trading-journal">
+          {t.journal.map((j) => (
+            <li key={j.at + j.text}>
+              <span className="muted small">{formatDate(j.at)}</span> {j.text}
+            </li>
+          ))}
+        </ol>
+        <form className="row" onSubmit={onJournal}>
+          <label className="visually-hidden" htmlFor={`journal-${t.id}`}>
+            Notitie toevoegen
+          </label>
+          <input id={`journal-${t.id}`} className="ui-input" name="journal" maxLength={4000} placeholder="Wat zie je, wat voel je, wat doe je?" />
+          <Button type="submit" small disabled={update.busy}>
+            Toevoegen
+          </Button>
+        </form>
+
+        {t.status === 'closed' && (
+          <form className="form" onSubmit={onReview} aria-label="Terugblik">
+            <h4 className="trading-h">Terugblik</h4>
+            <div className="trading-grid">
+              <Field label="Plan gevolgd?">
+                {(id) => (
+                  <select id={id} className="ui-input" name="followed" defaultValue={t.review?.followedPlan === true ? 'yes' : t.review?.followedPlan === false ? 'no' : 'unknown'}>
+                    <option value="unknown">weet ik niet</option>
+                    <option value="yes">ja</option>
+                    <option value="no">nee</option>
+                  </select>
+                )}
+              </Field>
+              <Field label="Hypothese">
+                {(id) => (
+                  <select id={id} className="ui-input" name="outcome" defaultValue={t.hypothesis.outcome}>
+                    {HYPOTHESIS_OUTCOMES.map((o) => (
+                      <option key={o} value={o}>
+                        {HYPOTHESIS_OUTCOME_LABELS[o]}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </div>
+            <Field label="Les">{(id) => <textarea id={id} className="ui-textarea" name="lesson" rows={2} maxLength={2000} defaultValue={t.review?.lesson} />}</Field>
+            <div>
+              <Button type="submit" disabled={update.busy}>Terugblik opslaan</Button>
+            </div>
+          </form>
+        )}
+        {update.error && <ErrorState error={update.error} />}
+
+        <div className="row">
+          {!confirmDelete ? (
+            <Button small variant="danger" onClick={() => setConfirmDelete(true)}>
+              Trade verwijderen
+            </Button>
+          ) : (
+            <>
+              <span className="small">Deze trade en het logboek ervan verwijderen?</span>
+              <Button small variant="danger" disabled={remove.busy} onClick={async () => (await remove.run(t.id)) && onChanged()}>
+                Ja, verwijderen
+              </Button>
+              <Button small onClick={() => setConfirmDelete(false)}>
+                Annuleren
+              </Button>
+            </>
+          )}
+        </div>
+        {remove.error && <ErrorState error={remove.error} />}
+      </div>
+    </Panel>
+  );
+}

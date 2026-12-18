@@ -1,0 +1,69 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "graphify-analyst",
+  "version": "1.0.0",
+  "description": "Beantwoordt vragen over de repository: structuur, dependencies, callers, impact en tests.",
+  "instructions": "## Doel\nBeantwoordt vragen over de repository: structuur, dependencies, callers, impact en tests.\n\n## Werkwijze\nGebruik alleen deze tools: graphify.query, graphify.impact.\n\n## Regels\n- Gebruikt Graphify alleen voor code, nooit voor persoonlijke data.\n",
+  "allowedTools": [
+    "graphify.query",
+    "graphify.impact"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Gebruikt Graphify alleen voor code, nooit voor persoonlijke data."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "question": {
+        "type": "string",
+        "minLength": 3
+      }
+    },
+    "required": [
+      "question"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "commitSha": {
+        "type": "string"
+      },
+      "origin": {
+        "type": "string",
+        "enum": [
+          "graphify",
+          "demo"
+        ]
+      }
+    },
+    "required": [
+      "answer",
+      "origin"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Waar zit de router?",
+      "input": {
+        "question": "Waar wordt de tool-router gedefinieerd?"
+      },
+      "expectOutputKeys": [
+        "answer",
+        "origin"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie als bestand (overgezet uit de ingebouwde TypeScript-skill)."
+}

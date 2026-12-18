@@ -1,0 +1,233 @@
+/* Marketing & Social Media Studio: briefs, previews per platform, and the approval steps. */
+
+.studio-brand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px solid rgb(79 227 255 / 0.25);
+  border-radius: var(--radius-s);
+  font-size: 13px;
+}
+.studio-brand--missing {
+  border-color: rgb(255 196 87 / 0.45);
+}
+
+.studio-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.studio-form__wide {
+  grid-column: 1 / -1;
+}
+.studio-form__actions,
+.studio-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+}
+
+.studio-platforms {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studio-platforms legend {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+  padding: 0;
+}
+.studio-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.studio-platform.is-on {
+  border-color: rgb(79 227 255 / 0.55);
+  background: rgb(79 227 255 / 0.08);
+}
+.studio-platform input {
+  accent-color: var(--cyan);
+}
+.studio-platform:focus-within {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.studio-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 14px;
+}
+.studio-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+.studio-card p {
+  margin: 0;
+}
+.studio-card__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.studio-card__head h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* The preview: a neutral post frame, tinted per platform so you see where it goes. */
+.studio-preview {
+  --tint: var(--cyan);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--tint);
+  border-radius: var(--radius-s);
+  background: rgb(255 255 255 / 0.03);
+}
+.studio-preview--instagram { --tint: #e1306c; }
+.studio-preview--tiktok { --tint: #25f4ee; }
+.studio-preview--linkedin { --tint: #3b82c4; }
+.studio-preview--facebook { --tint: #4b7bec; }
+.studio-preview--youtube { --tint: #ff4e45; }
+.studio-preview--newsletter { --tint: var(--mint); }
+.studio-preview figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.studio-preview__account {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+.studio-preview__avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tint);
+  opacity: 0.8;
+}
+.studio-preview__body {
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+  max-height: 340px;
+  overflow: auto;
+}
+
+.studio-confirm {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgb(79 227 255 / 0.3);
+  border-radius: var(--radius-s);
+}
+.studio-confirm .ui-field {
+  min-width: 150px;
+}
+.studio-slot {
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  font-size: 13px;
+  border: 1px solid var(--line);
+}
+.studio-slot--scheduled { border-color: rgb(62 230 167 / 0.45); }
+.studio-slot--awaiting_approval { border-color: rgb(255 196 87 / 0.45); }
+.studio-slot--rejected { border-color: rgb(255 107 138 / 0.45); }
+
+.studio-days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.studio-days h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  text-transform: capitalize;
+}
+
+@media (max-width: 900px) {
+  .studio-form {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .studio-form {
+    grid-template-columns: 1fr;
+  }
+  .studio-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- YouTube Studio ---- */
+.yt-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.yt-stats div {
+  border: 1px solid var(--line, rgba(120, 180, 255, 0.18));
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.yt-stats dt {
+  font-size: 12px;
+  color: var(--muted, #8aa0b8);
+}
+.yt-stats dd {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.yt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  display: block;
+  overflow-x: auto;
+}
+.yt-table th,
+.yt-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line, rgba(120, 180, 255, 0.12));
+  white-space: nowrap;
+}
+.yt-table td:first-child {
+  white-space: normal;
+  min-width: 200px;
+}
+.yt-analysis {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
