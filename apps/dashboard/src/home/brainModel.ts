@@ -22,6 +22,10 @@ export interface RegionLink {
 export interface BrainRegion {
   id: RegionId;
   label: string;
+  /** One short line, shown on hover. */
+  hint: string;
+  /** The module "Open module" goes to. */
+  module: { label: string; href: string };
   /** Where it sits, in plain words. */
   place: string;
   /** Where its label hangs, in brain coordinates. */
@@ -32,11 +36,13 @@ export interface BrainRegion {
 }
 
 export const BRAIN_REGIONS: readonly BrainRegion[] = [
-  { id: 'trading', label: 'Trading', place: 'linker voorkant', anchor: [-0.4, 0.14, 0.88], links: [{ label: 'Trading Lab', href: '#/trading', count: 'trading' }], agents: ['trading'] },
-  { id: 'video', label: 'Video', place: 'rechter voorkant', anchor: [0.4, 0.14, 0.88], links: [{ label: 'Video Studio', href: '#/video', count: 'video' }], agents: ['video'] },
+  { id: 'trading', label: 'Trading', hint: 'Analyses en paper trading, nooit echte orders', module: { label: 'Trading Lab', href: '#/trading' }, place: 'linker voorkant', anchor: [-0.4, 0.14, 0.88], links: [{ label: 'Trading Lab', href: '#/trading', count: 'trading' }], agents: ['trading'] },
+  { id: 'video', label: 'Video', hint: 'Video\'s voorbereiden en bewerken', module: { label: 'Video Studio', href: '#/video' }, place: 'rechter voorkant', anchor: [0.4, 0.14, 0.88], links: [{ label: 'Video Studio', href: '#/video', count: 'video' }], agents: ['video'] },
   {
     id: 'work',
     label: 'Werk en Projecten',
+    hint: 'Taken, projecten en je planning',
+    module: { label: 'Projecten', href: '#/projects' },
     place: 'linkerzijde',
     anchor: [-0.82, 0.12, -0.1],
     links: [
@@ -48,6 +54,8 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
   {
     id: 'marketing',
     label: 'Marketing en Social Media',
+    hint: 'Campagnes, posts en social media',
+    module: { label: 'Marketing Studio', href: '#/marketing' },
     place: 'rechterzijde',
     anchor: [0.82, 0.12, -0.1],
     links: [
@@ -59,6 +67,8 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
   {
     id: 'top',
     label: 'YouTube en Content',
+    hint: 'Je kanaal, onderwerpen en contentkalender',
+    module: { label: 'YouTube Studio', href: '#/youtube' },
     place: 'bovenkant',
     anchor: [0, 0.78, 0.05],
     links: [
@@ -70,6 +80,8 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
   {
     id: 'core',
     label: 'Command Center en Jarvis',
+    hint: 'Geef je digitale team een opdracht',
+    module: { label: 'Command Center', href: '#cmd' },
     place: 'midden',
     anchor: [0, 0.06, 0.06],
     links: [
@@ -81,6 +93,8 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
   {
     id: 'back',
     label: 'Files, Knowledge en Memory',
+    hint: 'Bestanden, kennis en wat je app onthoudt',
+    module: { label: 'Memory en Files', href: '#/memory' },
     place: 'achterkant',
     anchor: [0, 0.18, -1.0],
     links: [
@@ -93,6 +107,8 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
   {
     id: 'bottom',
     label: 'Automations en Goals',
+    hint: 'Achtergrondtaken en je doelen',
+    module: { label: 'Automations', href: '#/automations' },
     place: 'onderkant',
     anchor: [0, -0.62, -0.62],
     links: [

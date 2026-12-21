@@ -57,8 +57,8 @@ describe('Command Center', () => {
   it('shows the plan first: intent, skill, tools, expected result and approval', async () => {
     const { calls } = setup();
     await screen.findByRole('option', { name: 'Project: Website' });
-    fireEvent.change(screen.getByLabelText('Over'), { target: { value: 'p1' } });
-    fireEvent.change(screen.getByLabelText('Opdracht'), { target: { value: 'Welke ideeën horen bij dit project?' } });
+    fireEvent.change(screen.getByLabelText('Over een item'), { target: { value: 'p1' } });
+    fireEvent.change(screen.getByLabelText('Opdracht voor je digitale team'), { target: { value: 'Welke ideeën horen bij dit project?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Plan maken' }));
     expect(await screen.findByRole('heading', { name: 'Ideeën die hierbij horen' })).toBeInTheDocument();
     expect(calls.find((c) => c.url === '/api/command/plan')?.body).toEqual({ text: 'Welke ideeën horen bij dit project?', contextId: 'p1' });
@@ -72,7 +72,7 @@ describe('Command Center', () => {
 
   it('runs after "Uitvoeren", follows progress and shows the result with its source', async () => {
     const { navigate } = setup();
-    fireEvent.change(await screen.findByLabelText('Opdracht'), { target: { value: 'Welke ideeën horen bij Website?' } });
+    fireEvent.change(await screen.findByLabelText('Opdracht voor je digitale team'), { target: { value: 'Welke ideeën horen bij Website?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Plan maken' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Uitvoeren' }));
     expect(await screen.findByText('1 idee hoort bij "Website".', {}, { timeout: 3000 })).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe('Command Center', () => {
 
   it('explains why a command cannot run, and offers no run button', async () => {
     setup(true);
-    fireEvent.change(await screen.findByLabelText('Opdracht'), { target: { value: 'Maak een plan voor sync' } });
+    fireEvent.change(await screen.findByLabelText('Opdracht voor je digitale team'), { target: { value: 'Maak een plan voor sync' } });
     fireEvent.click(screen.getByRole('button', { name: 'Plan maken' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Het taalmodel is niet geconfigureerd.');
     expect(screen.queryByRole('button', { name: 'Uitvoeren' })).toBeNull();

@@ -66,10 +66,12 @@ describe('interactive brain', () => {
     const areas = screen.getByRole('list', { name: 'Hersengebieden' });
     fireEvent.click(within(areas).getByRole('button', { name: 'Werk en Projecten' }));
     const panel = screen.getByRole('region', { name: 'Werk en Projecten' });
-    expect(within(panel).getByText('linkerzijde')).toBeInTheDocument();
+    // compact: status, the next step, and one button to the module
+    expect(within(panel).getByRole('link', { name: 'Open Projecten' })).toHaveAttribute('href', '#/projects');
+    expect(panel.querySelector('.region-panel__status')).not.toBeNull();
+    expect(panel.querySelector('.region-panel__next')?.textContent).not.toBe('');
     expect(within(panel).getByRole('link', { name: /^Werk/ })).toHaveAttribute('href', '#/brain?tag=werk');
     expect(within(panel).getByRole('link', { name: /^Werk/ })).toHaveTextContent('1');
-    expect(within(panel).getByRole('link', { name: /^Projecten/ })).toHaveTextContent('–');
     expect(screen.getByRole('heading', { name: 'Werk en Projecten' })).toHaveFocus();
     fireEvent.keyDown(panel, { key: 'Escape' });
     expect(screen.queryByRole('region', { name: 'Werk en Projecten' })).toBeNull();
@@ -83,7 +85,7 @@ describe('interactive brain', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Opdracht typen' }));
     expect(onCommand).toHaveBeenCalledTimes(1);
     fireEvent.click(within(areas).getByRole('button', { name: 'Command Center en Jarvis' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Jarvis: praten/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Praten met Jarvis' }));
     expect(onVoice).toHaveBeenCalledTimes(1);
   });
 

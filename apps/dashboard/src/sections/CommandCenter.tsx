@@ -1,25 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { AgendaCard } from '../home/AgendaCard';
-import { ENTITY_LABELS, type CommandRun, type ConnectionStatus, type ToolCallStatus } from '@sbos/types';
-import { Button, ConnectionBadge, ErrorState, LoadingState, RiskBadge, StaleNotice } from '@sbos/ui';
+import { ENTITY_LABELS, type CommandRun } from '@sbos/types';
+import { Button, ErrorState } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api } from '../api';
 import { useAction, useApi } from '../useApi';
 import { PushToTalk } from '../voice/PushToTalk';
-import { CommandRunView, RUN_LABEL } from '../components/CommandRunView';
+import { CommandRunView } from '../components/CommandRunView';
 import { BrainCore, type BrainState } from '../home/BrainCore';
 import { buildAreas } from '../home/areas';
 import '../home/home.css';
+import '../home/brainview.css';
 
 /** Four short examples under the command bar; one click puts it in the field. */
 const EXAMPLES = ['Maak mijn planning voor vandaag', 'Welke taken zijn het belangrijkst?', 'Maak vijf marketingideeën', 'Schrijf drie Instagram-posts', 'Zet deze lange video om in drie korte video-ideeën', 'Maak een paper-tradingplan'];
 
 export const PROVIDER_LABEL = { model: 'Anthropic', graphify: 'Graphify', github: 'GitHub', video: 'Video', youtube: 'YouTube' } as const;
-const PROVIDER_ORDER = ['model', 'github', 'graphify', 'video'] as const;
 
-const LOG_LABEL: Record<ToolCallStatus, string> = { ok: 'gedaan', error: 'fout', pending_approval: 'wacht op jou', blocked: 'geblokkeerd' };
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 
 export function CommandCenter({ mode, status, navigate, offline }: SectionProps) {
   const briefing = useApi(() => api.briefing(), [mode], 30_000);
@@ -27,8 +24,6 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
   const drafts = useApi(() => api.drafts(), [mode], 60_000);
   const videos = useApi(() => api.videoProjects(), [mode], 60_000);
   const approvals = useApi(() => api.approvals('pending'), [mode], 10_000);
-  const logs = useApi(() => api.logs(5), [mode], 8000);
-  const recent = useApi(() => api.runs(4), [mode]);
   // Agents and their status light up the brain's areas (from the real task queue).
   const agents = useApi(() => api.agents(), [mode], 5000);
   const [text, setText] = useState('');
@@ -46,8 +41,6 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
     briefing.reload();
     items.reload();
     approvals.reload();
-    logs.reload();
-    recent.reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -78,7 +71,6 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
     const res = await plan.run(text.trim(), contextId || undefined);
     if (res) {
       setRun(res);
-      recent.reload();
     }
   };
 
@@ -142,86 +134,75 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
 
   const areas = buildAreas({ items: items.data, todayCount: briefing.data?.focus.length, drafts: drafts.data, videos: videos.data });
   const allGoals = items.data?.filter((e) => e.kind === 'goal' && e.status !== 'done' && e.status !== 'archived');
-  const goals = allGoals?.slice(0, 5);
   const counts: Record<string, number | undefined> = { ...Object.fromEntries(areas.map((a) => [a.id, a.count])), goals: allGoals?.length };
-  const focusCommand = () => {
-    input.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    input.current?.focus({ preventScroll: true });
-  };
-  const focusVoice = () => {
-    const mic = document.querySelector<HTMLElement>('.home__dock .ptt__mic');
-    (mic ?? input.current)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    (mic ?? input.current)?.focus({ preventScroll: true });
-  };
-  const providers = PROVIDER_ORDER.map((id) => status.data?.providers.find((p) => p.provider === id)).filter((p): p is ConnectionStatus => !!p);
+  const focusCommand = () => input.current?.focus();
+  const focusVoice = () => (document.querySelector<HTMLElement>('.bv-command .ptt__mic') ?? input.current)?.focus();
+  const agentList = Array.isArray(agents.data) ? agents.data : undefined;
+
+  // ---- "Wat vraagt vandaag aandacht?": at most three things, from real data only ----
+  const attention: { key: string; text: string; tone: 'rose' | 'teal' | 'gold' | 'silver'; go: () => void }[] = [];
+  for (const a of (agentList ?? []).filter((x) => x.status === 'error')) attention.push({ key: `err-${a.id}`, text: `${a.name} gaf een fout`, tone: 'rose', go: () => navigate('queue') });
+  for (const p of failing) attention.push({ key: `p-${p.provider}`, text: `${PROVIDER_LABEL[p.provider]} geeft een fout`, tone: 'rose', go: () => navigate('settings') });
+  if (pendingCount > 0) attention.push({ key: 'approvals', text: pendingCount === 1 ? '1 verzoek wacht op je goedkeuring' : `${pendingCount} verzoeken wachten op je goedkeuring`, tone: 'teal', go: () => navigate('approvals') });
+  for (const e of briefing.data?.dueSoon ?? []) attention.push({ key: `due-${e.id}`, text: `Deadline: ${e.title}`, tone: 'gold', go: () => navigate('brain', e.id) });
+  for (const e of briefing.data?.focus ?? []) if (!attention.some((x) => x.key === `due-${e.id}`)) attention.push({ key: `focus-${e.id}`, text: e.title, tone: 'silver', go: () => navigate('brain', e.id) });
+  const shown = attention.slice(0, 3);
+  const showResult = !!(plan.error || start.error || queue.error || run || queued);
 
   return (
-    <div className="home">
-      <h1 className="sr-only">Command Center</h1>
+    <div className="bv">
+      <h1 className="sr-only">Brain View</h1>
+      <BrainCore state={brain} detail={detail} counts={counts} agents={agentList} onCommand={focusCommand} onVoice={focusVoice} />
 
-      <div className="home__center">
-        <BrainCore state={brain} detail={detail} counts={counts} agents={Array.isArray(agents.data) ? agents.data : undefined} onCommand={focusCommand} onVoice={focusVoice} />
-      </div>
-
-      <section className="home__dock glass" aria-label="Commandobalk">
-        <form className="dock__form" onSubmit={onSubmit}>
-          <label className="sr-only" htmlFor="cmd">
-            Opdracht
-          </label>
-          <input
-            id="cmd"
-            ref={input}
-            className="ui-input dock__input"
-            placeholder="Wat wil je doen?"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            autoComplete="off"
-            aria-describedby="cmd-help"
-          />
-          <Button type="submit" variant="primary" disabled={plan.busy || !text.trim()}>
-            {plan.busy ? 'Plannen…' : 'Plan maken'}
-          </Button>
-          <Button onClick={newCommand}>Nieuwe opdracht</Button>
-        </form>
-        <div className="dock__meta">
-          <div className="dock__context">
-            <label htmlFor="cmd-context" className="small muted">
-              Over
-            </label>
-            <select id="cmd-context" className="ui-select" value={contextId} onChange={(e) => setContextId(e.target.value)}>
-              <option value="">geen item (of noem de naam)</option>
-              {items.data?.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {ENTITY_LABELS[e.kind]}: {e.title}
-                </option>
-              ))}
-            </select>
-          </div>
-          <ul className="dock__examples" aria-label="Voorbeelden">
-            {EXAMPLES.map((x) => (
-              <li key={x}>
-                <button type="button" className="example" onClick={() => pickExample(x)}>
-                  {x}
+      <section className="bv-zone bv-zone--attention" aria-labelledby="bv-attention">
+        <h2 id="bv-attention" className="bv-zone__title">
+          Wat vraagt vandaag aandacht?
+        </h2>
+        {briefing.error && !briefing.data ? (
+          <p className="bv-zone__empty">Kon je dag niet laden.</p>
+        ) : !briefing.data ? (
+          <p className="bv-zone__empty">Laden…</p>
+        ) : shown.length === 0 ? (
+          <p className="bv-zone__empty">Niets dringends.</p>
+        ) : (
+          <ul className="bv-zone__list">
+            {shown.map((a) => (
+              <li key={a.key}>
+                <button type="button" className="bv-item" onClick={a.go}>
+                  <span className={`sig-dot sig--${a.tone}`} aria-hidden="true" />
+                  <span className="bv-item__text">{a.text}</span>
                 </button>
               </li>
             ))}
           </ul>
-        </div>
-        <p id="cmd-help" className="muted small">
-          Je ziet eerst wat er gaat gebeuren. Pas na "Uitvoeren" wordt er iets gedaan.
-        </p>
-        {mode && <PushToTalk key={mode} mode={mode} compact onCommandDone={refreshAll} onBusyChange={setVoiceBusy} />}
+        )}
+        {attention.length > 3 && (
+          <button type="button" className="bv-zone__more" onClick={() => navigate('company')}>
+            Nog {attention.length - 3} in Overview
+          </button>
+        )}
       </section>
 
-      {(plan.error || start.error || queue.error || run || queued) && (
-        <div className="home__result">
+      <section className="bv-zone bv-zone--team" aria-label="Je digitale team">
+        <button type="button" className="bv-stat" onClick={() => navigate('agents')}>
+          <span className={`bv-stat__num ${workingAgents.length ? 'is-gold' : ''}`}>{agentList ? workingAgents.length : '–'}</span>
+          <span className="bv-stat__label">Agents actief</span>
+        </button>
+        <button type="button" className="bv-stat" onClick={() => navigate('approvals')}>
+          <span className={`bv-stat__num ${pendingCount ? 'is-teal' : ''}`}>{approvals.data ? pendingCount : '–'}</span>
+          <span className="bv-stat__label">Goedkeuringen nodig</span>
+        </button>
+      </section>
+
+      {showResult && (
+        <div className="bv-result" role="region" aria-label="Je opdracht">
           {plan.error && <ErrorState error={plan.error} />}
           {start.error && <ErrorState error={start.error} />}
           {queue.error && <ErrorState error={queue.error} />}
           {queued && !run && (
-            <div className="glass home__run queued-note" role="status">
+            <div className="queued-note" role="status">
               <p>
-                Jarvis heeft <strong>{queued.title}</strong> in de wachtrij gezet. De agent begint zodra hij aan de beurt is; acties die goedkeuring nodig hebben, wachten op jou.
+                Jarvis heeft <strong>{queued.title}</strong> in de wachtrij gezet. Acties die goedkeuring nodig hebben, wachten op jou.
               </p>
               <div className="inline-actions">
                 <Button small variant="primary" onClick={() => navigate('queue', queued.id)}>
@@ -233,125 +214,56 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
               </div>
             </div>
           )}
-          {run && (
-            <div className="glass home__run">
-              <CommandRunView run={run} busy={start.busy || queue.busy} onRun={() => void execute()} onQueue={() => void toQueue()} onDismiss={() => setRun(null)} navigate={navigate} />
-            </div>
-          )}
+          {run && <CommandRunView run={run} busy={start.busy || queue.busy} onRun={() => void execute()} onQueue={() => void toQueue()} onDismiss={() => setRun(null)} navigate={navigate} />}
         </div>
       )}
 
-      <nav className="home__areas glass" aria-label="Gebieden">
-        <h2 className="home__heading">Gebieden</h2>
-        {items.error && !items.data && <ErrorState error={items.error} onRetry={items.reload} />}
-        <ul className="areas">
-          {areas.map((a) => (
-            <li key={a.id}>
-              <a className="area" href={a.href}>
-                <span className="area__text">
-                  <span className="area__label">{a.label}</span>
-                  {a.hint && <span className="area__hint">{a.hint}</span>}
-                </span>
-                <span className="area__count mono" aria-label={a.count === undefined ? 'aantal onbekend' : `${a.count} ${a.count === 1 ? 'item' : 'items'}`}>
-                  {a.count ?? '–'}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <aside className="home__side" aria-label="Overzicht">
-        <AgendaCard />
-
-        <section className="glass side-card" aria-labelledby="goals-title">
-          <h2 id="goals-title" className="home__heading">
-            Doelen
-          </h2>
-          {items.loading && <LoadingState />}
-          {goals?.length === 0 && <p className="muted small">Nog geen doelen. Maak er een in Second Brain met type Doel.</p>}
-          <ul className="side-list">
-            {goals?.map((g) => (
-              <li key={g.id}>
-                <a href={`#/brain/${encodeURIComponent(g.id)}`}>{g.title}</a>
-              </li>
+      <section className="bv-command" aria-label="Commandobalk">
+        <form className="bv-command__form" onSubmit={onSubmit}>
+          <label className="sr-only" htmlFor="cmd">
+            Opdracht voor je digitale team
+          </label>
+          <input
+            id="cmd"
+            ref={input}
+            className="bv-command__input"
+            placeholder="Wat wil je dat je digitale team doet?"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            autoComplete="off"
+            aria-describedby="cmd-help"
+            list="cmd-examples"
+          />
+          <datalist id="cmd-examples">
+            {EXAMPLES.map((x) => (
+              <option key={x} value={x} />
             ))}
-          </ul>
-        </section>
-
-        <section className="glass side-card" aria-labelledby="approvals-title">
-          <h2 id="approvals-title" className="home__heading">
-            Goedkeuringen <span className={`side-count ${pendingCount ? 'is-pending' : ''}`}>{approvals.data ? pendingCount : '–'}</span>
-          </h2>
-          {approvals.error && !approvals.data && <ErrorState error={approvals.error} onRetry={approvals.reload} />}
-          {approvals.data?.length === 0 && <p className="muted small">Niets wacht op je goedkeuring.</p>}
-          <ul className="side-list">
-            {approvals.data?.slice(0, 3).map((a) => (
-              <li key={a.id} className="side-list__row">
-                <span>{a.summary}</span>
-                <RiskBadge risk={a.risk} />
-              </li>
-            ))}
-          </ul>
-          {pendingCount > 0 && (
-            <Button small onClick={() => navigate('approvals')}>
-              Naar Approval Center
-            </Button>
-          )}
-        </section>
-
-        <section className="glass side-card" aria-labelledby="activity-title">
-          <h2 id="activity-title" className="home__heading">
-            Recente activiteit
-          </h2>
-          {logs.loading && recent.loading && <LoadingState />}
-          {recent.data?.length === 0 && logs.data?.length === 0 && <p className="muted small">Nog geen activiteit. Je opdrachten en tool-acties verschijnen hier.</p>}
-          <ul className="side-list">
-            {recent.data?.map((r) => (
-              <li key={r.id} className="side-list__row">
-                <button type="button" className="link-button" onClick={() => setRun(r)}>
-                  {r.text}
-                </button>
-                <span className="muted small">{RUN_LABEL[r.status]}</span>
-              </li>
-            ))}
-            {logs.data?.map((l) => (
-              <li key={l.id} className={`side-list__row trail-row trail-row--${l.status}`}>
-                <span className="mono small">
-                  {time(l.at)} · {l.tool}
-                </span>
-                <span className="small">{LOG_LABEL[l.status]}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="glass side-card" aria-labelledby="systems-title">
-          <h2 id="systems-title" className="home__heading">
-            Verbindingen
-          </h2>
-          {status.loading && <LoadingState label="Verbindingen controleren" />}
-          {status.error && !status.data && <ErrorState error={status.error} onRetry={status.reload} />}
-          {status.stale && <StaleNotice updatedAt={status.updatedAt} onRetry={status.reload} />}
-          <ul className="side-list">
-            {providers.map((p) => (
-              <li key={p.provider} className="system">
-                <span className="side-list__row">
-                  <span>{PROVIDER_LABEL[p.provider]}</span>
-                  <ConnectionBadge state={p.state} stale={p.stale} />
-                </span>
-                <span className="system__detail">{p.detail}</span>
-              </li>
-            ))}
-          </ul>
-          {providers.some((p) => p.state === 'not_configured') && (
-            <button type="button" className="link-button small" onClick={() => navigate('settings')}>
-              Instellen in Settings
+          </datalist>
+          {mode && <PushToTalk key={mode} mode={mode} compact onCommandDone={refreshAll} onBusyChange={setVoiceBusy} />}
+          <button type="submit" className="bv-command__go" disabled={plan.busy || !text.trim()}>
+            {plan.busy ? 'Plannen…' : 'Plan maken'}
+          </button>
+        </form>
+        <div className="bv-command__meta">
+          <span id="cmd-help">Je ziet eerst het plan; er gebeurt pas iets na "Uitvoeren".</span>
+          <label className="bv-command__context">
+            <span className="sr-only">Over een item</span>
+            <select className="ui-select" value={contextId} onChange={(e) => setContextId(e.target.value)} aria-label="Over een item">
+              <option value="">over: geen item</option>
+              {items.data?.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {ENTITY_LABELS[e.kind]}: {e.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(run || queued || text) && (
+            <button type="button" className="link-btn" onClick={newCommand}>
+              Nieuwe opdracht
             </button>
           )}
-        </section>
-      </aside>
-
+        </div>
+      </section>
     </div>
   );
 }

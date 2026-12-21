@@ -7,8 +7,8 @@
   "scope": "/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
-  "background_color": "#03050b",
-  "theme_color": "#03050b",
+  "background_color": "#05040a",
+  "theme_color": "#05040a",
   "lang": "nl",
   "categories": ["productivity"],
   "icons": [

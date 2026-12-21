@@ -64,38 +64,42 @@ function setup({ approvals = [], plan, entities = items }: Options = {}, props: 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('home page', () => {
+  const openArea = (label: string) => {
+    fireEvent.click(within(screen.getByRole('list', { name: 'Hersengebieden' })).getByRole('button', { name: label }));
+    return screen.getByRole('region', { name: label });
+  };
+
   it('counts only your own open items per area, and links each area to its filtered list', async () => {
     setup();
-    const nav = screen.getByRole('navigation', { name: 'Gebieden' });
-    const row = (name: string) => within(nav).getByRole('link', { name: new RegExp(`^${name}`) });
-    await waitFor(() => expect(row('Inbox')).toHaveTextContent('1'));
-    expect(row('Inbox')).toHaveAttribute('href', '#/brain?kind=inbox');
-    expect(row('YouTube')).toHaveTextContent('1');
-    expect(row('YouTube')).toHaveAttribute('href', '#/brain?tag=youtube');
-    expect(row('Trading')).toHaveTextContent('1');
-    expect(row('Werk')).toHaveTextContent('0');
-    expect(row('Content')).toHaveTextContent('1');
-    expect(row('Bestanden')).toHaveTextContent('1');
-    expect(screen.getByRole('link', { name: '1000 abonnees' })).toHaveAttribute('href', '#/brain/g1');
+    const trading = openArea('Trading');
+    await waitFor(() => expect(trading.querySelector('.region-panel__next')).toHaveTextContent('1 open in Trading Lab'));
+    expect(within(trading).getByRole('link', { name: 'Open Trading Lab' })).toHaveAttribute('href', '#/trading');
+    const top = openArea('YouTube en Content');
+    expect(top.querySelector('.region-panel__next')).toHaveTextContent('1 open in YouTube Studio');
+    expect(within(top).getByRole('link', { name: /^Content Studio/ })).toHaveTextContent('1');
+    expect(within(openArea('Werk en Projecten')).getByRole('link', { name: /^Werk/ })).toHaveTextContent('0');
+    const files = openArea('Files, Knowledge en Memory');
+    expect(within(files).getByRole('link', { name: /^Files/ })).toHaveAttribute('href', '#/brain?kind=source');
+    expect(within(files).getByRole('link', { name: /^Files/ })).toHaveTextContent('1');
+    expect(within(openArea('Automations en Goals')).getByRole('link', { name: /^Goals/ })).toHaveTextContent('1');
   });
 
   it('shows no numbers it does not have: unknown counts are a dash, not a zero', async () => {
     setup({ entities: 'fail' });
-    const nav = screen.getByRole('navigation', { name: 'Gebieden' });
-    expect(await within(nav).findByRole('alert')).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: /^Inbox/ })).toHaveTextContent('–');
+    // wait until the failed load is in, then look
+    await waitFor(() => expect(screen.getByRole('heading', { name: /Klaar|Aandacht nodig/ })).toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(openArea('Werk en Projecten')).getByRole('link', { name: /^Werk/ })).toHaveTextContent('–');
   });
 
-  it('names Anthropic, GitHub, Graphify and video with their real state, and points to Settings', async () => {
-    setup();
-    const systems = screen.getByRole('heading', { name: 'Verbindingen' }).closest('section')!;
-    expect(within(systems).getByText('Anthropic')).toBeInTheDocument();
-    expect(within(systems).getAllByText('niet geconfigureerd')).toHaveLength(2);
-    expect(within(systems).getByText('verbonden')).toBeInTheDocument();
-    expect(within(systems).getByText('Graphify is niet bereikbaar.')).toBeInTheDocument();
-    expect(within(systems).getByRole('button', { name: 'Instellen in Settings' })).toBeInTheDocument();
-    // a failing connector needs attention
+  it('a failing connection (Anthropic, GitHub, Graphify, video) asks for attention and points to Settings', async () => {
+    const { navigate } = setup();
+    const zone = screen.getByRole('region', { name: 'Wat vraagt vandaag aandacht?' });
+    fireEvent.click(await within(zone).findByRole('button', { name: 'Graphify geeft een fout' }));
+    expect(navigate).toHaveBeenCalledWith('settings');
     expect(await screen.findByRole('heading', { name: 'Aandacht nodig' })).toBeInTheDocument();
+    // connections that are only not set up yet are no reason for alarm on the homepage
+    expect(within(zone).queryByText(/Anthropic/)).toBeNull();
   });
 
   it('the brain is "Klaar" when nothing waits, and asks for attention when an approval is open', async () => {
@@ -104,16 +108,19 @@ describe('home page', () => {
     expect(await screen.findByRole('heading', { name: 'Klaar' })).toBeInTheDocument();
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
-    setup({ approvals: [{ id: 'a1', summary: 'Pull request openen', risk: 'high', status: 'pending' }] }, { providerList: ok });
+    const { navigate } = setup({ approvals: [{ id: 'a1', summary: 'Pull request openen', risk: 'high', status: 'pending' }] }, { providerList: ok });
     expect(await screen.findByRole('heading', { name: 'Aandacht nodig' })).toBeInTheDocument();
     expect(screen.getByText('1 verzoek wacht op je goedkeuring.')).toBeInTheDocument();
-    expect(screen.getByText('Pull request openen')).toBeInTheDocument();
+    const team = screen.getByRole('region', { name: 'Je digitale team' });
+    await waitFor(() => expect(within(team).getByRole('button', { name: /Goedkeuringen nodig/ })).toHaveTextContent('1'));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Wat vraagt vandaag aandacht?' })).getByRole('button', { name: '1 verzoek wacht op je goedkeuring' }));
+    expect(navigate).toHaveBeenCalledWith('approvals');
   });
 
   it('shows "Bezig" while a command is being planned', async () => {
     let finish: (v: unknown) => void = () => {};
     setup({ plan: new Promise((r) => (finish = r)) }, { providerList: [] });
-    fireEvent.change(screen.getByLabelText('Opdracht'), { target: { value: 'Wat moet ik vandaag doen?' } });
+    fireEvent.change(screen.getByLabelText('Opdracht voor je digitale team'), { target: { value: 'Wat moet ik vandaag doen?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Plan maken' }));
     expect(await screen.findByRole('heading', { name: 'Bezig' })).toBeInTheDocument();
     expect(screen.getByText('Plan maken…')).toBeInTheDocument();
@@ -126,12 +133,13 @@ describe('home page', () => {
     expect(await screen.findByRole('heading', { name: 'Offline' })).toBeInTheDocument();
   });
 
-  it('an example fills the command bar; "Nieuwe opdracht" empties it and puts the cursor back', async () => {
+  it('the command bar suggests examples; "Nieuwe opdracht" empties it and puts the cursor back', async () => {
     setup();
-    const field = screen.getByLabelText('Opdracht');
-    fireEvent.click(screen.getByRole('button', { name: 'Maak mijn planning voor vandaag' }));
-    expect(field).toHaveValue('Maak mijn planning voor vandaag');
-    expect(field).toHaveFocus();
+    const field = screen.getByLabelText('Opdracht voor je digitale team');
+    expect(field).toHaveAttribute('placeholder', 'Wat wil je dat je digitale team doet?');
+    const examples = document.getElementById(field.getAttribute('list')!)!;
+    expect([...examples.querySelectorAll('option')].map((o) => o.value)).toContain('Maak mijn planning voor vandaag');
+    fireEvent.change(field, { target: { value: 'Maak mijn planning voor vandaag' } });
     fireEvent.click(screen.getByRole('button', { name: 'Nieuwe opdracht' }));
     expect(field).toHaveValue('');
     expect(field).toHaveFocus();

@@ -1,25 +1,26 @@
-/* Second Brain OS — command-center theme. One accent family (cyan → blue → violet),
-   amber reserved for "needs your approval", rose for errors, mint for healthy. */
+/* Second Brain OS — "Obsidian Iris". Four active colours on a violet-black base:
+   iris violet (dominant), turquoise (secondary, healthy, "you point here"), gold (activity, attention),
+   rose (errors and risk only). Text is silver-white. The variable names are older than the palette. */
 :root {
-  --void: #03050b;
-  --panel: #070c17;
-  --panel-raised: #0b1322;
-  --line: #15243a;
-  --line-bright: #23405f;
-  --cyan: #4fe3ff;
-  --blue: #3d7bff;
-  --violet: #9b6bff;
-  --text: #d6e6f5;
-  --muted: #7891ad;
-  --faint: #6a83a0; /* text colour: 5.0:1 on panels (WCAG AA) */
-  --amber: #ffb454;
+  --void: #05040a;
+  --panel: #0c0a14;
+  --panel-raised: #13101e;
+  --line: #221c34;
+  --line-bright: #3b3158;
+  --cyan: #9d7cff;
+  --blue: #6e4cf0;
+  --violet: #b49cff;
+  --text: #ece9f5;
+  --muted: #a39db8;
+  --faint: #8e88a6; /* text colour: 5.0:1 on panels (WCAG AA) */
+  --amber: #f5c451;
   --rose: #ff5c7a;
-  --mint: #5cf2b4;
+  --mint: #2ee6d6;
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --radius-s: 4px;
   --radius-m: 8px;
-  --glow-cyan: 0 0 18px rgb(79 227 255 / 0.35);
+  --glow-cyan: 0 0 18px rgb(157 124 255 / 0.35);
   color-scheme: dark;
 }
 
@@ -36,7 +37,7 @@ body,
 body {
   margin: 0;
   background:
-    radial-gradient(ellipse 60% 50% at 50% 38%, rgb(61 123 255 / 0.1), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 50% 38%, rgb(110 76 240 / 0.1), transparent 70%),
     linear-gradient(var(--void), var(--void));
   color: var(--text);
   font: 15px/1.5 var(--font-sans);
@@ -49,8 +50,8 @@ body::before {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgb(79 227 255 / 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(79 227 255 / 0.025) 1px, transparent 1px);
+    linear-gradient(rgb(157 124 255 / 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(157 124 255 / 0.025) 1px, transparent 1px);
   background-size: 48px 48px;
 }
 
@@ -59,7 +60,7 @@ body::before {
   outline-offset: 2px;
 }
 ::selection {
-  background: rgb(79 227 255 / 0.3);
+  background: rgb(157 124 255 / 0.3);
 }
 .sr-only {
   position: absolute;
@@ -160,7 +161,7 @@ p {
 }
 .ui-chip--cyan {
   color: var(--cyan);
-  border-color: rgb(79 227 255 / 0.4);
+  border-color: rgb(157 124 255 / 0.4);
 }
 .ui-chip--violet {
   color: var(--violet);
@@ -168,7 +169,7 @@ p {
 }
 .ui-chip--amber {
   color: var(--amber);
-  border-color: rgb(255 180 84 / 0.45);
+  border-color: rgb(245 196 81 / 0.45);
 }
 .ui-chip--rose {
   color: var(--rose);
@@ -176,11 +177,11 @@ p {
 }
 .ui-chip--mint {
   color: var(--mint);
-  border-color: rgb(92 242 180 / 0.4);
+  border-color: rgb(46 230 214 / 0.4);
 }
 .ui-chip--blue {
   color: #8fb3ff;
-  border-color: rgb(61 123 255 / 0.5);
+  border-color: rgb(110 76 240 / 0.5);
 }
 
 .ui-dot {
@@ -216,12 +217,12 @@ p {
   cursor: not-allowed;
 }
 .ui-btn--primary {
-  background: linear-gradient(90deg, rgb(79 227 255 / 0.16), rgb(155 107 255 / 0.16));
-  border-color: rgb(79 227 255 / 0.55);
+  background: linear-gradient(90deg, rgb(157 124 255 / 0.16), rgb(155 107 255 / 0.16));
+  border-color: rgb(157 124 255 / 0.55);
   color: var(--cyan);
 }
 .ui-btn--approve {
-  border-color: rgb(92 242 180 / 0.55);
+  border-color: rgb(46 230 214 / 0.55);
   color: var(--mint);
 }
 .ui-btn--danger {
@@ -324,9 +325,9 @@ p {
   align-items: center;
   gap: 10px;
   padding: 8px 14px;
-  border: 1px solid rgb(255 180 84 / 0.45);
+  border: 1px solid rgb(245 196 81 / 0.45);
   border-radius: var(--radius-s);
-  background: rgb(255 180 84 / 0.06);
+  background: rgb(245 196 81 / 0.06);
   color: var(--amber);
   font: 12px var(--font-mono);
 }
@@ -337,7 +338,7 @@ p {
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  border: 1px solid var(--line-strong, rgb(79 227 255 / 0.35));
+  border: 1px solid var(--line-strong, rgb(157 124 255 / 0.35));
   border-radius: var(--radius-s);
   background: transparent;
   color: var(--mint);
@@ -347,8 +348,8 @@ p {
 }
 .ui-mode--demo {
   color: var(--amber);
-  border-color: rgb(255 180 84 / 0.55);
-  background: rgb(255 180 84 / 0.08);
+  border-color: rgb(245 196 81 / 0.55);
+  background: rgb(245 196 81 / 0.08);
 }
 .ui-mode:focus-visible {
   outline: 2px solid var(--cyan);
@@ -372,7 +373,7 @@ p {
   cursor: pointer;
 }
 .ui-graph__leader {
-  stroke: rgb(159 182 207 / 0.35);
+  stroke: rgb(176 170 196 / 0.35);
   stroke-width: 1;
 }
 .ui-graph__count {
@@ -400,7 +401,7 @@ p {
   font: 300 34px/1 var(--font-mono);
   letter-spacing: 0.04em;
   color: var(--text);
-  text-shadow: 0 0 24px rgb(79 227 255 / 0.35);
+  text-shadow: 0 0 24px rgb(157 124 255 / 0.35);
   font-variant-numeric: tabular-nums;
 }
 .ui-clock__date {
@@ -416,15 +417,15 @@ p {
 }
 .ui-graph__ring {
   fill: none;
-  stroke: rgb(79 227 255 / 0.3);
+  stroke: rgb(157 124 255 / 0.3);
   stroke-width: 1;
   stroke-dasharray: 3 6;
 }
 .ui-graph__tick {
-  stroke: rgb(79 227 255 / 0.4);
+  stroke: rgb(157 124 255 / 0.4);
 }
 .ui-graph__edge {
-  stroke: rgb(79 227 255 / 0.45);
+  stroke: rgb(157 124 255 / 0.45);
   stroke-width: 1.2;
 }
 .ui-graph__node {

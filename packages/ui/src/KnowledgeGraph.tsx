@@ -32,9 +32,9 @@ const RING: Record<EntityKind, number> = {
 };
 const COLOR: Record<EntityKind, string> = {
   goal: '#ffffff',
-  project: '#4fe3ff',
+  project: '#9d7cff',
   decision: '#ffb454',
-  task: '#3d7bff',
+  task: '#6e4cf0',
   idea: '#9b6bff',
   content_concept: '#c79bff',
   note: '#7891ad',
@@ -113,12 +113,12 @@ export function KnowledgeGraph({
       <title id={titleId}>{`Kennisgraaf met ${nodes.length} items en ${edges.length} relaties`}</title>
       <defs>
         <radialGradient id="kg-core" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#4fe3ff" stopOpacity="0.9" />
-          <stop offset="55%" stopColor="#3d7bff" stopOpacity="0.35" />
+          <stop offset="0%" stopColor="#9d7cff" stopOpacity="0.9" />
+          <stop offset="55%" stopColor="#6e4cf0" stopOpacity="0.35" />
           <stop offset="100%" stopColor="#9b6bff" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="kg-halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#3d7bff" stopOpacity="0.14" />
+          <stop offset="0%" stopColor="#6e4cf0" stopOpacity="0.14" />
           <stop offset="70%" stopColor="#9b6bff" stopOpacity="0.04" />
           <stop offset="100%" stopColor="#9b6bff" stopOpacity="0" />
         </radialGradient>

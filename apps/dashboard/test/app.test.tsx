@@ -43,46 +43,53 @@ describe('App shell', () => {
     const nav = screen.getByRole('navigation', { name: 'Hoofdnavigatie' });
     const links = nav.querySelectorAll('a');
     expect([...links].map((a) => a.textContent?.replace(/\d+$/, '').trim().slice(1))).toEqual([
-      'Command Center',
-      'Overzicht',
+      'Brain View',
+      'Overview',
       'Agents',
       'Task Queue',
-      'Marketing Studio',
-      'Content Studio',
-      'Video Studio',
-      'YouTube Studio',
-      'Social Media Studio',
-      'Trading Lab',
-      'Code Lab',
-      'Second Brain',
-      'Memory en Files',
+      'Marketing',
+      'Content',
+      'Video',
+      'YouTube',
+      'Social Media',
+      'Trading',
+      'Code',
       'Research',
-      'Projects',
+      'Memory',
+      'Files',
       'Skills',
-      'Tools',
       'Automations',
-      'Approval Center',
-      'Kosten',
+      'Approvals',
       'Settings',
+      'Second Brain',
+      'Projects',
+      'Tools',
+      'Kosten',
     ]);
-    expect([...nav.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-labelledby'))).toEqual(['rail-g-company', 'rail-g-studios', 'rail-g-labs', 'rail-g-knowledge', 'rail-g-system']);
+    expect(nav.querySelectorAll('ul.rail__group')).toHaveLength(6);
+    // Memory and Files open their own tab of the same page
+    expect(screen.getByRole('link', { name: 'Memory' })).toHaveAttribute('href', '#/memory/memories');
+    expect(screen.getByRole('link', { name: 'Files' })).toHaveAttribute('href', '#/memory/files');
     await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent('DEMO DATA'));
     expect(await screen.findByRole('heading', { name: 'Klaar', level: 2 })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Gebieden' })).toHaveTextContent('Trading');
+    // the areas live on the brain itself
+    expect(screen.getByRole('list', { name: 'Hersengebieden' })).toHaveTextContent('Trading');
   });
 
-  it('the sidebar is slim by default, expands and remembers it; on a phone it is a slide-out menu', async () => {
+  it('the sidebar is slim by default, opens on click and closes again; on a phone it is a slide-out menu', async () => {
     mockFetch(defaultHandler);
-    localStorage.removeItem('sbos.rail.expanded');
     render(<App />);
     const nav = screen.getByRole('navigation', { name: 'Hoofdnavigatie' });
     expect(nav).not.toHaveClass('is-expanded');
     // slim: every link still has its name (for screen readers) and a tooltip
-    expect(screen.getByRole('link', { name: /Trading Lab/ })).toHaveAttribute('title', 'Trading Lab');
+    expect(screen.getByRole('link', { name: 'Trading' })).toHaveAttribute('title', 'Trading');
     fireEvent.click(screen.getByRole('button', { name: 'Menu uitklappen' }));
     expect(nav).toHaveClass('is-expanded');
-    expect(localStorage.getItem('sbos.rail.expanded')).toBe('1');
     fireEvent.click(screen.getByRole('button', { name: 'Menu inklappen' }));
+    expect(nav).not.toHaveClass('is-expanded');
+    // it floats over the page, so it closes with Escape
+    fireEvent.click(screen.getByRole('button', { name: 'Menu uitklappen' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(nav).not.toHaveClass('is-expanded');
     // phone menu: opens, closes with Escape and gives focus back to the menu button
     const menu = screen.getByRole('button', { name: 'Menu openen' });
@@ -118,8 +125,10 @@ describe('Live Mode', () => {
     });
     render(<App />);
     expect(await screen.findByRole('button', { name: /Modus: Live/ })).toHaveTextContent('LIVE');
-    expect(await screen.findByText('model: niet geconfigureerd')).toBeInTheDocument();
-    expect(screen.getByText('graphify: niet geconfigureerd')).toBeInTheDocument();
+    // the connections sit behind the system status button
+    fireEvent.click(screen.getByRole('button', { name: /^Systeemstatus/ }));
+    expect(await screen.findByText('Anthropic: niet geconfigureerd')).toBeInTheDocument();
+    expect(screen.getByText('Graphify: niet geconfigureerd')).toBeInTheDocument();
     expect(screen.queryByText(/mock/)).not.toBeInTheDocument();
     expect(screen.queryByText('DEMO DATA')).not.toBeInTheDocument();
   });
@@ -131,15 +140,17 @@ describe('Live Mode', () => {
     expect(screen.queryByRole('button', { name: /Ingedrukt houden/ })).not.toBeInTheDocument();
   });
 
-  it('marks Graphify stale in the status bar', async () => {
+  it('marks Graphify stale in system status, and flags the button', async () => {
     mockFetch((url) => {
       if (url.startsWith('/api/health')) return liveHealth;
       if (url.startsWith('/api/status')) return { mode: 'live', providers: providerStatus('connected').map((p) => (p.provider === 'graphify' ? { ...p, stale: true } : p)) };
       return defaultHandler(url);
     });
     render(<App />);
-    expect(await screen.findByText('graphify: verouderd')).toBeInTheDocument();
-    expect(screen.getByText('model: verbonden')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Systeemstatus (let op)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Systeemstatus/ }));
+    expect(await screen.findByText('Graphify: verouderd')).toBeInTheDocument();
+    expect(screen.getByText('Anthropic: verbonden')).toBeInTheDocument();
   });
 });
 
@@ -147,7 +158,7 @@ describe('keyboard shortcuts', () => {
   it('? opens the overview; Esc closes it and gives focus back', async () => {
     mockFetch(defaultHandler);
     render(<App />);
-    const opener = screen.getByRole('link', { name: /Second Brain/ });
+    const opener = screen.getByRole('link', { name: 'Second Brain' });
     opener.focus();
     fireEvent.keyDown(window, { key: '?' });
     const dialog = await screen.findByRole('dialog', { name: 'Sneltoetsen' });
@@ -170,7 +181,7 @@ describe('keyboard shortcuts', () => {
       window.location.hash = '#/command';
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    const input = await screen.findByLabelText('Opdracht');
+    const input = await screen.findByLabelText('Opdracht voor je digitale team');
     fireEvent.keyDown(input, { key: 'g' });
     fireEvent.keyDown(input, { key: 'b' });
     expect(window.location.hash).toBe('#/command');

@@ -11,7 +11,7 @@
 }
 
 .company {
-  --glass-bg: linear-gradient(180deg, rgb(200 215 235 / 0.05), rgb(200 215 235 / 0.015));
+  --glass-bg: linear-gradient(180deg, rgb(225 220 240 / 0.05), rgb(225 220 240 / 0.015));
   --glass-line: rgb(201 209 220 / 0.14);
   display: grid;
   gap: 18px;

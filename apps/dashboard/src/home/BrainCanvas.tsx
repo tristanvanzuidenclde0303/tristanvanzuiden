@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { BRAIN_REGIONS, buildBrain, type BrainRegion, type RegionId, type Vec3 } from './brainModel';
 import type { AgentState } from '@sbos/types';
 import type { BrainState } from './BrainCore';
-import { AGENT_STATUS } from '../company/labels';
 
 /** What an area shows while its agents work: violet = working, gold = waits for you, rose = error. */
 type Activity = 'working' | 'waiting' | 'error';
@@ -95,7 +94,20 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
   }, [state, active, hovered, activity]);
 
   useEffect(() => {
-    if (region) panelHeading.current?.focus();
+    if (!region) return;
+    panelHeading.current?.focus();
+    // Turn the brain calmly so the chosen area faces you.
+    const v = view.current;
+    auto.current = false;
+    if (region.id === 'core') {
+      target.current = { yaw: v.yaw, pitch: 0.12, zoom: 1.12 };
+      return;
+    }
+    const [x, y, z] = region.anchor;
+    let yaw = Math.atan2(-x, z);
+    yaw += Math.round((v.yaw - yaw) / (Math.PI * 2)) * Math.PI * 2; // the short way round
+    const pitch = clamp(Math.atan2(y, Math.hypot(x, z)) * 0.8, -0.9, 0.9);
+    target.current = { yaw, pitch, zoom: 1.12 };
   }, [region]);
 
   // ---- drawing ----
@@ -105,16 +117,16 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
     const ctx = el?.getContext?.('2d');
     if (!el || !box || !ctx) return; // no canvas (tests, very old browsers): the area buttons still work
     const { nodes, edges } = brain();
+    // Palette: iris violet body, silver-white core and synapses, turquoise where you point, gold for agents at work, rose for errors.
     const glow = {
-      blue: sprite('rgba(110,170,255,1)'),
-      amber: sprite('rgba(255,180,84,1)'),
+      body: sprite('rgba(150,118,255,1)'),
+      spark: sprite('rgba(226,220,255,1)'),
       teal: sprite('rgba(46,230,214,1)'),
-      core: sprite('rgba(79,227,255,1)'),
-      violet: sprite('rgba(155,107,255,1)'),
+      core: sprite('rgba(236,232,255,1)'),
       gold: sprite('rgba(245,196,81,1)'),
       rose: sprite('rgba(255,92,122,1)'),
     };
-    const actGlow = { working: glow.violet, waiting: glow.gold, error: glow.rose } as const;
+    const actGlow = { working: glow.gold, waiting: glow.teal, error: glow.rose } as const;
     const sx = new Float32Array(nodes.length);
     const sy = new Float32Array(nodes.length);
     const sz = new Float32Array(nodes.length);
@@ -223,8 +235,8 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
             any = true;
           }
           if (!any) continue;
-          const alpha = [0.07, 0.15, 0.26][band];
-          ctx.strokeStyle = litPass ? `rgba(46,230,214,${alpha * 2.4})` : `rgba(120,175,255,${alpha})`;
+          const alpha = [0.05, 0.12, 0.22][band];
+          ctx.strokeStyle = litPass ? `rgba(46,230,214,${alpha * 2.4})` : `rgba(150,118,255,${alpha})`;
           ctx.stroke();
         }
       }
@@ -238,22 +250,24 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         const isLit = !!lit && n.region === lit;
         const act = acts[n.region];
         const base = ss[i] / CAMERA / 60;
-        const img = isLit ? glow.teal : act ? actGlow[act] : n.part === 'core' ? glow.core : n.spark ? glow.amber : glow.blue;
+        const img = isLit ? glow.teal : act ? actGlow[act] : n.part === 'core' ? glow.core : n.spark ? glow.spark : glow.body;
         if (!img) continue;
-        const size = (n.spark || isLit ? 16 : act ? 10 : 7) * base * (0.55 + depth * 0.6) * (n.part === 'core' ? 1.2 : 1);
-        ctx.globalAlpha = Math.max(0.12, Math.min(1, 0.25 + depth * 0.85)) * (isLit ? 1 : act ? 0.8 * breath : n.spark ? 0.95 : 0.7);
+        const size = (isLit ? 13 : n.spark ? 9 : act ? 10 : 6.5) * base * (0.5 + depth * 0.65) * (n.part === 'core' ? 1.25 : 1);
+        ctx.globalAlpha = Math.max(0.08, Math.min(1, 0.15 + depth * 0.9)) * (isLit ? 1 : act ? 0.85 * breath : n.spark ? 0.55 : n.part === 'core' ? 0.85 : 0.62);
         ctx.drawImage(img, sx[i] - size / 2, sy[i] - size / 2, size, size);
       }
 
       // signals travelling along links
       if (!still) {
+        const busy = stateRef.current === 'busy';
         for (const p of pulses) {
           const [a, b] = edges[p.e];
           const x = sx[a] + (sx[b] - sx[a]) * p.t;
           const y = sy[a] + (sy[b] - sy[a]) * p.t;
           const size = 10 * (ss[a] / CAMERA / 60);
-          ctx.globalAlpha = 0.9;
-          if (glow.amber) ctx.drawImage(glow.amber, x - size / 2, y - size / 2, size, size);
+          ctx.globalAlpha = busy ? 0.95 : 0.6;
+          const pg = busy ? glow.gold : glow.spark;
+          if (pg) ctx.drawImage(pg, x - size / 2, y - size / 2, size, size);
         }
       }
       ctx.globalAlpha = 1;
@@ -451,6 +465,8 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
                   hotspots.current[r.id] = b;
                 }}
                 className={`hotspot hotspot--${r.id} ${active === r.id ? 'is-open' : ''} ${hovered === r.id ? 'is-hover' : ''} ${activity[r.id] ? `hotspot--act-${activity[r.id]}` : ''}`}
+                aria-label={`${r.label}${activity[r.id] === 'working' ? ', agent aan het werk' : activity[r.id] === 'waiting' ? ', wacht op jou' : activity[r.id] === 'error' ? ', fout' : ''}`}
+                aria-describedby={`hint-${r.id}`}
                 aria-expanded={active === r.id}
                 aria-controls="brain-region-panel"
                 onClick={() => setActive(active === r.id ? null : r.id)}
@@ -472,8 +488,12 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
                 }}
               >
                 <span className="hotspot__dot" aria-hidden="true" />
-                <span className="hotspot__label">{r.label}</span>
-                {activity[r.id] && <span className="sr-only">{activity[r.id] === 'working' ? ' (agent aan het werk)' : activity[r.id] === 'waiting' ? ' (wacht op jou)' : ' (fout)'}</span>}
+                <span className="hotspot__tip">
+                  <span className="hotspot__label">{r.label}</span>
+                  <span id={`hint-${r.id}`} className="hotspot__hint">
+                    {r.hint}
+                  </span>
+                </span>
               </button>
             </li>
           ))}
@@ -490,15 +510,30 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         <button type="button" className="brain3d__ctl" onClick={() => zoomBy(0.8)} aria-label="Uitzoomen" title="Uitzoomen (−)">
           −
         </button>
-        <button type="button" className="brain3d__ctl brain3d__ctl--wide" onClick={reset} title="Terug naar beginstand (0)">
+        <button type="button" className="brain3d__ctl brain3d__ctl--wide" onClick={() => (setActive(null), reset())} title="Terug naar beginstand (0). Sleep om te draaien, scroll of knijp om te zoomen.">
           Reset
         </button>
       </div>
-      <p className="brain3d__hint small">Sleep om te draaien · scroll of knijp om te zoomen · klik op een gebied</p>
 
       {region && <RegionPanel region={region} counts={counts} agents={agents} headingRef={panelHeading} onClose={close} onCommand={onCommand} onVoice={onVoice} />}
     </div>
   );
+}
+
+/** Status and next step for one area, from the agents' real state and your own counts only. */
+export function regionStatus(region: BrainRegion, agents: AgentState[] | undefined, counts: Record<string, number | undefined>): { status: string; tone: 'gold' | 'teal' | 'rose' | 'silver'; next: string } {
+  const mine = (agents ?? []).filter((a) => region.agents.includes(a.id));
+  const failing = mine.find((a) => a.status === 'error');
+  const waiting = mine.find((a) => a.status === 'waiting');
+  const working = mine.find((a) => a.status === 'working');
+  const counted = region.links.filter((l) => l.count && counts[l.count] !== undefined);
+  const open = counted.reduce((n, l) => n + (counts[l.count!] ?? 0), 0);
+  if (failing) return { status: `${failing.name} gaf een fout`, tone: 'rose', next: 'Bekijk de taak in Task Queue en probeer opnieuw.' };
+  if (waiting) return { status: `${waiting.name} wacht op jou`, tone: 'teal', next: 'Keur het verzoek goed of af in Approvals.' };
+  if (working) return { status: `${working.name} is aan het werk`, tone: 'gold', next: working.activeJob ? `Bezig met: ${working.activeJob.step ?? working.activeJob.title}` : 'Volg de voortgang in Task Queue.' };
+  if (!agents) return { status: 'Status laden…', tone: 'silver', next: `Open ${region.module.label} om verder te gaan.` };
+  if (counted.length && open > 0) return { status: 'Rustig', tone: 'silver', next: counted.map((l) => `${counts[l.count!]} open in ${l.label}`).join(', ') + '.' };
+  return { status: 'Rustig', tone: 'silver', next: region.id === 'core' ? 'Typ hieronder wat je digitale team moet doen.' : `Niets open. Begin in ${region.module.label}.` };
 }
 
 function RegionPanel({
@@ -518,10 +553,12 @@ function RegionPanel({
   onCommand: () => void;
   onVoice: () => void;
 }) {
+  const st = regionStatus(region, agents, counts);
+  const extra = region.links.filter((l) => l.href !== region.module.href);
   return (
     <section
       id="brain-region-panel"
-      className="region-panel glass"
+      className="region-panel"
       aria-labelledby="region-title"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -531,68 +568,61 @@ function RegionPanel({
       }}
     >
       <header className="region-panel__head">
-        <div>
-          <h2 id="region-title" ref={headingRef} tabIndex={-1} className="region-panel__title">
-            {region.label}
-          </h2>
-          <p className="region-panel__place small">{region.place}</p>
-        </div>
-        <button type="button" className="region-panel__close" onClick={onClose} aria-label="Gebied sluiten">
+        <h2 id="region-title" ref={headingRef} tabIndex={-1} className="region-panel__title">
+          {region.label}
+        </h2>
+        <button type="button" className="region-panel__close" onClick={onClose} aria-label="Paneel sluiten">
           ×
         </button>
       </header>
-      <ul className="region-panel__agents" aria-label="Agents in dit gebied">
-        {region.agents.map((id) => {
-          const a = agents?.find((x) => x.id === id);
-          const s = a ? AGENT_STATUS[a.status] : undefined;
-          return (
-            <li key={id}>
-              <a className={`region-agent sig--${s?.signal ?? 'silver'}`} href={`#/agents/${id}`}>
-                <span className="sig-dot" aria-hidden="true" />
-                <span className="region-agent__name">{a?.name ?? id}</span>
-                <span className="region-agent__status small">{s?.label ?? '…'}</span>
-                {a?.activeJob && <span className="region-agent__job small">{a.activeJob.step ?? a.activeJob.title}</span>}
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-      <ul className="region-panel__links">
-        {region.links.map((l) => {
-          const count = l.count ? counts[l.count] : undefined;
-          const body = (
-            <>
-              <span>{l.label}</span>
-              {l.count && (
-                <span className="region-panel__count mono" aria-label={count === undefined ? 'aantal onbekend' : `${count} open`}>
-                  {count ?? '–'}
-                </span>
-              )}
-            </>
-          );
-          return (
-            <li key={l.label}>
-              {l.href ? (
-                <a className="region-link" href={l.href}>
-                  {body}
+      <p className={`region-panel__status sig-text--${st.tone}`}>
+        <span className={`sig-dot sig--${st.tone}`} aria-hidden="true" /> {st.status}
+      </p>
+      <p className="region-panel__next">{st.next}</p>
+      <div className="region-panel__actions">
+        {region.module.href.startsWith('#/') ? (
+          <a className="region-panel__open" href={region.module.href}>
+            Open {region.module.label}
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="region-panel__open"
+            onClick={() => {
+              onClose();
+              onCommand();
+            }}
+          >
+            Opdracht typen
+          </button>
+        )}
+        {region.id === 'core' && (
+          <button
+            type="button"
+            className="region-panel__more"
+            onClick={() => {
+              onClose();
+              onVoice();
+            }}
+          >
+            Praten met Jarvis
+          </button>
+        )}
+      </div>
+      {extra.filter((l) => l.href).length > 0 && (
+        <ul className="region-panel__links" aria-label="Ook in dit gebied">
+          {extra
+            .filter((l) => l.href)
+            .map((l) => (
+              <li key={l.label}>
+                <a className="region-panel__more" href={l.href}>
+                  {l.label}
+                  {l.count ? <span className="mono"> {counts[l.count] ?? '–'}</span> : null}
                 </a>
-              ) : (
-                <button
-                  type="button"
-                  className="region-link"
-                  onClick={() => {
-                    onClose();
-                    if (l.action === 'voice') onVoice();
-                    else onCommand();
-                  }}
-                >
-                  {body}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+              </li>
+            ))}
+        </ul>
+      )}
     </section>
   );
 }

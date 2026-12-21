@@ -5,6 +5,7 @@ import { api } from '../api';
 import { useApi } from '../useApi';
 import { SectionHeader } from '../components/common';
 import { AgentTile, Progress } from './AgentCard';
+import { AgendaCard } from '../home/AgendaCard';
 import { JOB_STATUS, PRIORITY, usageLine, usd, when } from './labels';
 import '../home/home.css';
 import './company.css';
@@ -45,7 +46,7 @@ export function CompanyOverview({ mode, status, navigate }: SectionProps) {
         actions={
           <>
             <Button variant="primary" onClick={() => navigate('command')}>
-              Opdracht aan Jarvis
+              Naar Brain View
             </Button>
             <Button onClick={() => navigate('queue')}>Task Queue</Button>
           </>
@@ -225,6 +226,7 @@ export function CompanyOverview({ mode, status, navigate }: SectionProps) {
                 </ul>
               )}
             </section>
+            <AgendaCard />
           </div>
         </>
       )}

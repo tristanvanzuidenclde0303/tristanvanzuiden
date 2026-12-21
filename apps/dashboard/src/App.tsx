@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
-import type { AppMode, SystemStatus } from '@sbos/types';
-import { Button, Clock, DemoBanner, ModeBadge, StatusDot, connectionLabel, connectionTone } from '@sbos/ui';
+import type { AppMode, SystemStatus as SystemStatusData } from '@sbos/types';
+import { Button, DemoBanner } from '@sbos/ui';
+import { LiveState, SystemStatus } from './components/SystemStatus';
 import { api, type Health } from './api';
 import { useApi, type ApiState } from './useApi';
 import { useOnline, useUpdateAvailable } from './updates';
@@ -26,7 +27,6 @@ import { CompanyOverview } from './company/CompanyOverview';
 import { AgentsPage } from './company/AgentsPage';
 import { TaskQueue } from './company/TaskQueue';
 import { COSTS_CHANGED, Costs } from './company/Costs';
-import { KILL_CHANGED } from './trading/safety';
 import { Research } from './sections/Research';
 import { ToolRegistry } from './company/ToolRegistry';
 
@@ -34,7 +34,7 @@ export interface SectionProps {
   health: Health | undefined;
   /** Current mode; undefined until the API answered. */
   mode: AppMode | undefined;
-  status: ApiState<SystemStatus>;
+  status: ApiState<SystemStatusData>;
   /** Go to a section; itemId opens that item where the section supports it (#/brain/<id>). */
   navigate: (id: SectionId, itemId?: string) => void;
   /** True when the API cannot be reached or the browser is offline. */
@@ -42,48 +42,69 @@ export interface SectionProps {
 }
 
 const SECTIONS = [
-  { id: 'command', label: 'Command Center', glyph: '◎', group: 'company', Component: CommandCenter },
-  { id: 'company', label: 'Overzicht', glyph: '▦', group: 'company', Component: CompanyOverview },
-  { id: 'agents', label: 'Agents', glyph: '◉', group: 'company', Component: AgentsPage },
-  { id: 'queue', label: 'Task Queue', glyph: '☰', group: 'company', Component: TaskQueue },
-  { id: 'marketing', label: 'Marketing Studio', glyph: '◈', group: 'studios', Component: MarketingStudio },
-  { id: 'content', label: 'Content Studio', glyph: '✎', group: 'studios', Component: ContentStudio },
-  { id: 'video', label: 'Video Studio', glyph: '▷', group: 'studios', Component: VideoStudio },
-  { id: 'youtube', label: 'YouTube Studio', glyph: '▶', group: 'studios', Component: YouTubeStudio },
-  { id: 'social', label: 'Social Media Studio', glyph: '❖', group: 'studios', Component: SocialStudio },
-  { id: 'trading', label: 'Trading Lab', glyph: '◬', group: 'labs', Component: TradingLab },
-  { id: 'code', label: 'Code Lab', glyph: '⌥', group: 'labs', Component: CodeLab },
-  { id: 'brain', label: 'Second Brain', glyph: '◇', group: 'knowledge', Component: SecondBrain },
-  { id: 'memory', label: 'Memory en Files', glyph: '⛁', group: 'knowledge', Component: Memory },
-  { id: 'research', label: 'Research', glyph: '⌕', group: 'knowledge', Component: Research },
-  { id: 'projects', label: 'Projects', glyph: '▤', group: 'knowledge', Component: Projects },
-  { id: 'skills', label: 'Skills', glyph: '✦', group: 'system', Component: Skills },
-  { id: 'tools', label: 'Tools', glyph: '⚒', group: 'system', Component: ToolRegistry },
-  { id: 'automations', label: 'Automations', glyph: '↻', group: 'system', Component: Automations },
-  { id: 'approvals', label: 'Approval Center', glyph: '✓', group: 'system', Component: ApprovalCenter },
-  { id: 'costs', label: 'Kosten', glyph: '¤', group: 'system', Component: Costs },
-  { id: 'settings', label: 'Settings', glyph: '⚙', group: 'system', Component: Settings },
-] as const satisfies readonly { id: string; label: string; glyph: string; group: string; Component: ComponentType<SectionProps> }[];
+  { id: 'command', label: 'Brain View', glyph: '◎', Component: CommandCenter },
+  { id: 'company', label: 'Overview', glyph: '▦', Component: CompanyOverview },
+  { id: 'agents', label: 'Agents', glyph: '◉', Component: AgentsPage },
+  { id: 'queue', label: 'Task Queue', glyph: '☰', Component: TaskQueue },
+  { id: 'marketing', label: 'Marketing', glyph: '◈', Component: MarketingStudio },
+  { id: 'content', label: 'Content', glyph: '✎', Component: ContentStudio },
+  { id: 'video', label: 'Video', glyph: '▷', Component: VideoStudio },
+  { id: 'youtube', label: 'YouTube', glyph: '▶', Component: YouTubeStudio },
+  { id: 'social', label: 'Social Media', glyph: '❖', Component: SocialStudio },
+  { id: 'trading', label: 'Trading', glyph: '◬', Component: TradingLab },
+  { id: 'code', label: 'Code', glyph: '⌥', Component: CodeLab },
+  { id: 'research', label: 'Research', glyph: '⌕', Component: Research },
+  { id: 'memory', label: 'Memory', glyph: '⛁', Component: Memory },
+  { id: 'skills', label: 'Skills', glyph: '✦', Component: Skills },
+  { id: 'automations', label: 'Automations', glyph: '↻', Component: Automations },
+  { id: 'approvals', label: 'Approvals', glyph: '✓', Component: ApprovalCenter },
+  { id: 'settings', label: 'Settings', glyph: '⚙', Component: Settings },
+  { id: 'brain', label: 'Second Brain', glyph: '◇', Component: SecondBrain },
+  { id: 'projects', label: 'Projects', glyph: '▤', Component: Projects },
+  { id: 'tools', label: 'Tools', glyph: '⚒', Component: ToolRegistry },
+  { id: 'costs', label: 'Kosten', glyph: '¤', Component: Costs },
+] as const satisfies readonly { id: string; label: string; glyph: string; Component: ComponentType<SectionProps> }[];
 
-/** Sidebar groups, in order. */
-const GROUPS = [
-  { id: 'company', label: 'Company' },
-  { id: 'studios', label: "Studio's" },
-  { id: 'labs', label: 'Labs' },
-  { id: 'knowledge', label: 'Kennis' },
-  { id: 'system', label: 'Systeem' },
-] as const;
+/** The sidebar, in the order you asked for; groups are separated by a thin line. "Files" is the files tab of Memory. */
+const NAV: { label: string; glyph: string; href: string; section: string; tab?: string }[][] = [
+  [
+    { label: 'Brain View', glyph: '◎', href: '#/command', section: 'command' },
+    { label: 'Overview', glyph: '▦', href: '#/company', section: 'company' },
+    { label: 'Agents', glyph: '◉', href: '#/agents', section: 'agents' },
+    { label: 'Task Queue', glyph: '☰', href: '#/queue', section: 'queue' },
+  ],
+  [
+    { label: 'Marketing', glyph: '◈', href: '#/marketing', section: 'marketing' },
+    { label: 'Content', glyph: '✎', href: '#/content', section: 'content' },
+    { label: 'Video', glyph: '▷', href: '#/video', section: 'video' },
+    { label: 'YouTube', glyph: '▶', href: '#/youtube', section: 'youtube' },
+    { label: 'Social Media', glyph: '❖', href: '#/social', section: 'social' },
+  ],
+  [
+    { label: 'Trading', glyph: '◬', href: '#/trading', section: 'trading' },
+    { label: 'Code', glyph: '⌥', href: '#/code', section: 'code' },
+    { label: 'Research', glyph: '⌕', href: '#/research', section: 'research' },
+  ],
+  [
+    { label: 'Memory', glyph: '⛁', href: '#/memory/memories', section: 'memory', tab: 'memories' },
+    { label: 'Files', glyph: '▣', href: '#/memory/files', section: 'memory', tab: 'files' },
+  ],
+  [
+    { label: 'Skills', glyph: '✦', href: '#/skills', section: 'skills' },
+    { label: 'Automations', glyph: '↻', href: '#/automations', section: 'automations' },
+    { label: 'Approvals', glyph: '✓', href: '#/approvals', section: 'approvals' },
+    { label: 'Settings', glyph: '⚙', href: '#/settings', section: 'settings' },
+  ],
+  [
+    { label: 'Second Brain', glyph: '◇', href: '#/brain', section: 'brain' },
+    { label: 'Projects', glyph: '▤', href: '#/projects', section: 'projects' },
+    { label: 'Tools', glyph: '⚒', href: '#/tools', section: 'tools' },
+    { label: 'Kosten', glyph: '¤', href: '#/costs', section: 'costs' },
+  ],
+];
 
 export type SectionId = (typeof SECTIONS)[number]['id'];
 
-const RAIL_KEY = 'sbos.rail.expanded';
-const readRail = () => {
-  try {
-    return localStorage.getItem(RAIL_KEY) === '1';
-  } catch {
-    return false;
-  }
-};
 
 function readHash(): SectionId {
   const id = hashParts().path[0];
@@ -132,30 +153,9 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Trading kill switch: one click stops every trading action; switching it off happens in Trading Lab, with confirmation.
-  const guard = useApi(() => api.tradingGuard(), [mode], 30_000);
-  const guardOk = !!guard.data?.kill && !!guard.data.policy;
-  const killOn = guardOk && !!guard.data?.kill.on;
-  const [killing, setKilling] = useState(false);
-  const stopTrading = async () => {
-    setKilling(true);
-    try {
-      await api.setKillSwitch({ on: true, reason: 'Via de statusbalk' });
-    } finally {
-      setKilling(false);
-      guard.reload();
-      window.dispatchEvent(new Event(KILL_CHANGED));
-    }
-  };
-  useEffect(() => {
-    const on = () => guard.reload();
-    window.addEventListener(KILL_CHANGED, on);
-    return () => window.removeEventListener(KILL_CHANGED, on);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Sidebar: slim by default and expandable on a computer; a slide-out menu on a phone.
-  const [railExpanded, setRailExpanded] = useState(readRail);
+  const [railExpanded, setRailExpanded] = useState(false);
+  const [, setHashTick] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const rail = useRef<HTMLElement>(null);
@@ -168,15 +168,19 @@ export function App() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const toggleRail = () =>
-    setRailExpanded((v) => {
-      try {
-        localStorage.setItem(RAIL_KEY, v ? '0' : '1');
-      } catch {
-        /* private mode: just not remembered */
-      }
-      return !v;
-    });
+  const toggleRail = () => setRailExpanded((v) => !v);
+  // The open sidebar floats over the page: Escape or a click outside closes it.
+  useEffect(() => {
+    if (!railExpanded) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setRailExpanded(false);
+    const onDown = (e: PointerEvent) => !rail.current?.contains(e.target as Node) && setRailExpanded(false);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+    };
+  }, [railExpanded]);
   const closeDrawer = (returnFocus = true) => {
     setDrawerOpen(false);
     if (returnFocus) menuButton.current?.focus();
@@ -197,7 +201,9 @@ export function App() {
   useEffect(() => {
     const onHash = () => {
       setCurrent(readHash());
+      setHashTick((n) => n + 1);
       setDrawerOpen(false);
+      setRailExpanded(false);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -211,9 +217,10 @@ export function App() {
   const pendingCount = pending.data?.length ?? 0;
   const micOpen = useMicOpen();
   const shortcuts = useShortcuts(navigate as (s: string) => void, current);
+  const memoryTab = current === 'memory' ? hashParts().path[1] : undefined;
 
   return (
-    <div className={`shell ${railExpanded ? 'shell--rail-expanded' : ''} ${drawerOpen ? 'shell--drawer-open' : ''}`}>
+    <div className={`shell ${current === 'command' ? 'shell--brain' : ''} ${railExpanded ? 'shell--rail-expanded' : ''} ${drawerOpen ? 'shell--drawer-open' : ''}`}>
       <a className="skip-link" href="#main">
         Naar inhoud
       </a>
@@ -230,64 +237,34 @@ export function App() {
           >
             <span aria-hidden="true" />
           </button>
-          <span className="statusbar__mark" aria-hidden="true" />
-          <div>
-            <div className="statusbar__name">Second Brain OS</div>
-            <div className="statusbar__sub mono">persoonlijke werkplek</div>
-          </div>
+          <a className="statusbar__home" href="#/command" aria-label="Second Brain OS, naar Brain View">
+            <span className="statusbar__mark" aria-hidden="true" />
+            <span className="statusbar__name">Second Brain OS</span>
+          </a>
         </div>
-        <Clock />
-        <div className="statusbar__signals" aria-label="Systeemstatus">
-          {health.error ? (
-            <StatusDot tone={starting ? 'amber' : 'rose'} label={starting ? 'API start op…' : 'API offline'} />
-          ) : health.data ? (
-            <>
-              <ModeBadge mode={health.data.mode} onClick={() => navigate('settings')} />
-              <StatusDot tone={health.stale ? 'amber' : 'mint'} label={health.stale ? 'API: verbinding weggevallen' : 'API online'} />
-              {status.data?.providers
-                .filter((p) => p.provider !== 'video')
-                .map((p) => (
-                  <StatusDot key={p.provider} tone={connectionTone(p.state, p.stale)} label={`${p.provider}: ${connectionLabel(p.state, p.stale)}`} />
-                ))}
-            </>
-          ) : (
-            <StatusDot tone="neutral" label="verbinden…" />
-          )}
+        <div className="statusbar__signals">
           {micOpen && (
             <span className="statusbar__mic" role="status">
               <span className="ptt__rec" aria-hidden="true" /> Microfoon aan
             </span>
           )}
-          {budgetLevel >= 50 && (
-            <button type="button" className={`statusbar__budget statusbar__budget--${budgetLevel}`} onClick={() => navigate('costs')}>
-              {budgetLevel === 100 ? 'Budget op' : `${budgetLevel}% van budget`}
-            </button>
-          )}
-          {usage.data?.settings && (
-            <button
-              type="button"
-              className={`statusbar__pause ${paused ? 'is-paused' : ''}`}
-              onClick={() => void togglePause()}
-              disabled={pausing}
-              aria-pressed={paused}
-              title={paused ? 'Alles hervatten' : 'Alles pauzeren: geen modelaanroepen, geen nieuwe opdrachten en geen automations'}
-            >
-              {paused ? '▶ Hervatten' : '❚❚ Pauze'}
-            </button>
-          )}
-          {guardOk &&
-            (killOn ? (
-              <button type="button" className="statusbar__kill is-on" onClick={() => navigate('trading')} title="De kill switch staat aan. Uitzetten kan in Trading Lab, met bevestiging.">
-                ■ Trading gestopt
-              </button>
-            ) : (
-              <button type="button" className="statusbar__kill" onClick={() => void stopTrading()} disabled={killing} title="Kill switch: stopt meteen alle trading-acties, ook paper trading. Uitzetten kan alleen in Trading Lab, met bevestiging.">
-                ■ Stop trading
-              </button>
-            ))}
+          <LiveState health={health} starting={starting} />
           <button type="button" className={`statusbar__approvals ${pendingCount ? 'has-pending' : ''}`} onClick={() => navigate('approvals')}>
-            {pendingCount} wacht op goedkeuring
+            {pendingCount} <span className="statusbar__approvals-word">{pendingCount === 1 ? 'goedkeuring' : 'goedkeuringen'}</span>
           </button>
+          <SystemStatus
+            status={status}
+            health={health.data}
+            paused={paused}
+            pausing={pausing}
+            budgetLevel={budgetLevel}
+            canPause={!!usage.data?.settings}
+            onTogglePause={() => void togglePause()}
+            navigate={navigate}
+          />
+          <a className="statusbar__icon" href="#/settings" aria-label="Settings" title="Settings">
+            ⚙
+          </a>
         </div>
       </header>
 
@@ -303,25 +280,23 @@ export function App() {
         >
           <span className="rail__toggle-icon" aria-hidden="true" />
         </button>
-        {GROUPS.map((g) => (
-          <div key={g.id} className="rail__group" role="group" aria-labelledby={`rail-g-${g.id}`}>
-            <div id={`rail-g-${g.id}`} className="rail__group-label">
-              {g.label}
-            </div>
-            <ul>
-              {SECTIONS.filter((s) => s.group === g.id).map((s) => (
-                <li key={s.id}>
-                  <a href={`#/${s.id}`} aria-current={s.id === current ? 'page' : undefined} className="rail__link" title={railExpanded || drawerOpen ? undefined : s.label}>
+        {NAV.map((group, gi) => (
+          <ul key={gi} className="rail__group">
+            {group.map((n) => {
+              const here = n.section === current && (!n.tab || (memoryTab ?? 'files') === n.tab);
+              return (
+                <li key={n.label}>
+                  <a href={n.href} aria-current={here ? 'page' : undefined} className="rail__link" title={railExpanded || drawerOpen ? undefined : n.label}>
                     <span className="rail__glyph" aria-hidden="true">
-                      {s.glyph}
+                      {n.glyph}
                     </span>
-                    <span className="rail__label">{s.label}</span>
-                    {s.id === 'approvals' && pendingCount > 0 && <span className="rail__badge">{pendingCount}</span>}
+                    <span className="rail__label">{n.label}</span>
+                    {n.section === 'approvals' && pendingCount > 0 && <span className="rail__badge">{pendingCount}</span>}
                   </a>
                 </li>
-              ))}
-            </ul>
-          </div>
+              );
+            })}
+          </ul>
         ))}
         <button type="button" className="rail__shortcuts link-btn small" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}>
           <span className="rail__label">Sneltoetsen</span> <kbd>?</kbd>

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { hashParts } from '../hashItem';
+import { useEffect, useState } from 'react';
 import type { DataOrigin } from '@sbos/types';
 import { Button, Chip, EmptyState, ErrorState, LoadingState, Panel } from '@sbos/ui';
 import { api } from '../api';
@@ -21,8 +22,19 @@ type TabId = (typeof TABS)[number]['id'];
 const ORIGINS: DataOrigin[] = ['user', 'memory', 'model', 'graphify', 'github', 'external', 'automation', 'demo'];
 
 /** Memory and files: your files in categories, questions answered from them with sources, saved memories, and data management. */
+const tabFromHash = (): TabId => {
+  const t = hashParts().path[1];
+  return TABS.some((x) => x.id === t) ? (t as TabId) : 'files';
+};
+
 export function Memory() {
-  const [tab, setTab] = useState<TabId>('files');
+  const [tab, setTab] = useState<TabId>(tabFromHash);
+  // The sidebar's "Memory" and "Files" open different tabs of this page.
+  useEffect(() => {
+    const on = () => setTab(tabFromHash());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
   return (
     <div className="stack">
       <SectionHeader
