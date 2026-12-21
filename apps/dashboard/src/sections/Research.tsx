@@ -1,5 +1,5 @@
 import { Fragment, useState, type FormEvent, type ReactNode } from 'react';
-import type { ApprovalRequest, ResearchReport } from '@sbos/types';
+import { RESEARCH_PURPOSES, RESEARCH_PURPOSE_LABELS, type ApprovalRequest, type ResearchPurpose, type ResearchReport, type SavedSource } from '@sbos/types';
 import { Button, Chip, EmptyState, ErrorState, LoadingState, OriginBadge, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api } from '../api';
@@ -43,7 +43,7 @@ export function Research({ navigate, mode }: SectionProps) {
     <div className="stack research">
       <SectionHeader
         title="Research"
-        intro="De Research Agent zoekt op internet en vat samen met genummerde bronnen. Aannames en onzekerheden staan apart. Er wordt pas gezocht als jij de zoekopdracht goedkeurt; elke zoekopdracht kost $0,01 plus tokens."
+        intro="Onderzoek met bronnen, waarbij conclusies en aannames apart staan. Er wordt pas gezocht als jij de zoekopdracht goedkeurt; elke zoekopdracht kost $0,01 plus tokens."
       />
       <Ask onAsked={refresh} limit={s ? `Vandaag ${usage.data!.searchesToday} van maximaal ${s.maxWebSearchesPerDay} zoekopdrachten · hoogstens ${s.maxSearchesPerResearch} per vraag` : undefined} />
 
@@ -73,7 +73,7 @@ export function Research({ navigate, mode }: SectionProps) {
                     <span className="entity-row__title">{r.question}</span>
                     <span className="entity-row__meta">
                       <Chip tone="neutral">{r.sources.length} bronnen</Chip>
-                      {r.purpose === 'youtube_topics' && <Chip tone="violet">YouTube</Chip>}
+                      {r.purpose !== 'general' && <Chip tone="violet">{RESEARCH_PURPOSE_LABELS[r.purpose]}</Chip>}
                     </span>
                   </button>
                 </li>
@@ -83,14 +83,86 @@ export function Research({ navigate, mode }: SectionProps) {
           {open && <ReportView key={open.id} report={open} onDeleted={() => (setOpenId(undefined), refresh())} navigate={navigate} />}
         </div>
       )}
+      <SavedSources onAsked={refresh} openReport={(id) => (setOpenId(id), navigate('research', id))} />
     </div>
+  );
+}
+
+/** Pages you keep for later. Saving sends nothing; a summary waits for your approval like any research. */
+function SavedSources({ onAsked, openReport }: { onAsked: () => void; openReport: (id: string) => void }) {
+  const list = useApi(() => api.researchSources(), []);
+  const [url, setUrl] = useState('');
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState('');
+  const [note, setNote] = useState('');
+  const add = useAction(api.addResearchSource);
+  const remove = useAction(api.deleteResearchSource);
+  const summarize = useAction(api.summarizeResearchSource);
+  const error = add.error ?? remove.error ?? summarize.error;
+  return (
+    <Panel title={`Opgeslagen bronnen${list.data ? ` (${list.data.length})` : ''}`}>
+      <form
+        className="source-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (await add.run({ url: url.trim(), title: title.trim(), sourceDate: date.trim() || undefined, note: note.trim() || undefined, tags: [] })) {
+            setUrl('');
+            setTitle('');
+            setDate('');
+            setNote('');
+            list.reload();
+          }
+        }}
+      >
+        <input className="ui-input" type="url" required placeholder="https://…" aria-label="Link naar de bron" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <input className="ui-input" required placeholder="Titel" aria-label="Titel van de bron" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="ui-input" placeholder="Datum (bijv. maart 2026)" aria-label="Datum van de bron" value={date} onChange={(e) => setDate(e.target.value)} />
+        <input className="ui-input" placeholder="Notitie" aria-label="Notitie bij de bron" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Button type="submit" disabled={add.busy || !url.trim() || !title.trim()}>
+          Bewaren
+        </Button>
+      </form>
+      {error && <ErrorState error={error} />}
+      {list.data?.length === 0 && <p className="small muted">Nog geen bronnen bewaard. Bewaren stuurt niets naar buiten.</p>}
+      <ul className="plain-list saved-sources">
+        {list.data?.map((src: SavedSource) => (
+          <li key={src.id}>
+            <div>
+              <a href={src.url} target="_blank" rel="noreferrer noopener">
+                {src.title}
+              </a>{' '}
+              <span className="muted mono small">{hostOf(src.url)}</span>
+              <p className="small muted">
+                Brondatum: {src.sourceDate || 'onbekend'} · bewaard {formatDate(src.createdAt)}
+                {src.note ? ` · ${src.note}` : ''}
+              </p>
+            </div>
+            <span className="inline-actions">
+              {src.summaryReportId ? (
+                <Button small onClick={() => openReport(src.summaryReportId!)}>
+                  Samenvatting
+                </Button>
+              ) : (
+                <Button small disabled={summarize.busy} onClick={async () => (await summarize.run(src.id)) && onAsked()} title="De link gaat naar het zoekmodel; je keurt dat eerst goed">
+                  Samenvatten
+                </Button>
+              )}
+              <Button small variant="danger" aria-label={`Bron ${src.title} verwijderen`} onClick={async () => window.confirm('Deze bron uit je lijst halen?') && (await remove.run(src.id)) && list.reload()}>
+                Verwijderen
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 
 function Ask({ onAsked, limit }: { onAsked: () => void; limit?: string }) {
   const [question, setQuestion] = useState('');
   const [max, setMax] = useState(3);
-  const ask = useAction((q: string, m: number) => api.askResearch({ question: q, maxSearches: m }));
+  const [purpose, setPurpose] = useState<ResearchPurpose>('general');
+  const ask = useAction((q: string, m: number) => api.askResearch({ question: q, maxSearches: m, purpose }));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (question.trim().length < 3) return;
@@ -116,6 +188,16 @@ function Ask({ onAsked, limit }: { onAsked: () => void; limit?: string }) {
           onChange={(e) => setQuestion(e.target.value)}
         />
         <div className="inline-actions">
+          <label className="small muted">
+            Soort{' '}
+            <select className="ui-select" value={purpose} onChange={(e) => setPurpose(e.target.value as ResearchPurpose)} aria-label="Soort onderzoek">
+              {RESEARCH_PURPOSES.filter((p) => p !== 'source_summary').map((p) => (
+                <option key={p} value={p}>
+                  {RESEARCH_PURPOSE_LABELS[p]}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="small muted">
             Hoogstens{' '}
             <select className="ui-select" value={max} onChange={(e) => setMax(Number(e.target.value))} aria-label="Maximaal aantal zoekopdrachten">
@@ -193,37 +275,27 @@ function ReportView({ report: r, onDeleted, navigate }: { report: ResearchReport
         {formatDate(r.createdAt)} · {r.searches} {r.searches === 1 ? 'zoekopdracht' : 'zoekopdrachten'} · {r.model}
         {r.queries.length > 0 && <> · gezocht op: {r.queries.map((q) => `"${q}"`).join(', ')}</>}
       </p>
-      <div className="research__answer">{withSourceLinks(r.answer, r.sources, prefix)}</div>
+      {r.summary && (
+        <section className="research__summary" aria-labelledby={`${prefix}-s`}>
+          <h3 id={`${prefix}-s`} className="small">
+            Samenvatting
+          </h3>
+          <p>{withSourceLinks(r.summary, r.sources, prefix)}</p>
+        </section>
+      )}
+      <section aria-labelledby={`${prefix}-c`}>
+        <h3 id={`${prefix}-c`} className="small">
+          Conclusie uit de bronnen
+        </h3>
+        <div className="research__answer">{withSourceLinks(r.answer, r.sources, prefix)}</div>
+      </section>
 
       <div className="research__lists">
-        <section aria-labelledby={`${prefix}-a`}>
-          <h3 id={`${prefix}-a`} className="small">
-            Aannames
-          </h3>
-          {r.assumptions.length ? (
-            <ul className="mini-list small">
-              {r.assumptions.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="small muted">Het model noemde geen aannames.</p>
-          )}
-        </section>
-        <section aria-labelledby={`${prefix}-u`}>
-          <h3 id={`${prefix}-u`} className="small">
-            Onzekerheden
-          </h3>
-          {r.uncertainties.length ? (
-            <ul className="mini-list small">
-              {r.uncertainties.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="small muted">Het model noemde geen onzekerheden.</p>
-          )}
-        </section>
+        <ReportList id={`${prefix}-i`} title="Kerninzichten" items={r.insights} empty="Geen aparte kerninzichten." sources={r.sources} prefix={prefix} />
+        <ReportList id={`${prefix}-t`} title="Tegenstrijdigheden" items={r.contradictions} empty="Geen tegenstrijdige bronnen genoemd." sources={r.sources} prefix={prefix} tone="gold" />
+        <ReportList id={`${prefix}-a`} title="Aannames (niet bewezen)" items={r.assumptions} empty="Het model noemde geen aannames." sources={r.sources} prefix={prefix} />
+        <ReportList id={`${prefix}-u`} title="Onzekerheden" items={r.uncertainties} empty="Het model noemde geen onzekerheden." sources={r.sources} prefix={prefix} tone="gold" />
+        <ReportList id={`${prefix}-n`} title="Vervolgstappen" items={r.nextSteps} empty="Geen vervolgstappen genoemd." sources={r.sources} prefix={prefix} />
       </div>
 
       <h3 className="small">Bronnen</h3>
@@ -237,6 +309,9 @@ function ReportView({ report: r, onDeleted, navigate }: { report: ResearchReport
                 {s.title}
               </a>{' '}
               <span className="muted mono">{hostOf(s.url)}</span>
+              <span className="block muted">
+                Brondatum: {s.pageAge || 'onbekend'} · opgehaald {formatDate(r.createdAt)}
+              </span>
               {s.quote && <q className="block muted">{s.quote}</q>}
             </li>
           ))}
@@ -251,6 +326,27 @@ function ReportView({ report: r, onDeleted, navigate }: { report: ResearchReport
       )}
       {remove.error && <ErrorState error={remove.error} />}
     </Panel>
+  );
+}
+
+function ReportList({ id, title, items, empty, sources, prefix, tone }: { id: string; title: string; items?: string[]; empty: string; sources: ResearchReport['sources']; prefix: string; tone?: 'gold' }) {
+  // Older reports have no such list: say nothing rather than "none".
+  if (items === undefined) return null;
+  return (
+    <section aria-labelledby={id} className={tone === 'gold' && items.length ? 'research__list--attention' : undefined}>
+      <h3 id={id} className="small">
+        {title}
+      </h3>
+      {items.length ? (
+        <ul className="mini-list small">
+          {items.map((x, i) => (
+            <li key={i}>{withSourceLinks(x, sources, prefix)}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small muted">{empty}</p>
+      )}
+    </section>
   );
 }
 

@@ -243,6 +243,10 @@ export interface CostSettings {
   maxWebSearchesPerDay: number;
   /** Most searches one research may run. */
   maxSearchesPerResearch: number;
+  /** Most estimated model cost (USD) one job or automation run may use; undefined = no limit. */
+  maxCostPerJobUsd?: number;
+  /** An automation that fails this many times in a row is switched off. */
+  automationErrorLimit: number;
   /** Global pause: no model calls, no new jobs and no automations until you resume. */
   paused: boolean;
   pausedAt?: string;
@@ -255,6 +259,8 @@ export const COST_DEFAULTS: Omit<CostSettings, 'paused'> = {
   maxAutomationRunsPerDay: 12,
   maxWebSearchesPerDay: 20,
   maxSearchesPerResearch: 5,
+  maxCostPerJobUsd: 0.5,
+  automationErrorLimit: 3,
 };
 
 /** How much of a budget is used: 0, or the highest threshold passed (50, 80, 100). */

@@ -14,6 +14,11 @@ import {
   isWeightyStep,
   removalsIn,
   VIDEO_ASPECTS,
+  RESEARCH_PURPOSES,
+  ASSET_KINDS,
+  ASSET_RIGHTS,
+  ASSET_SOURCES,
+  ASSET_STATUSES,
   TEXT_POSITIONS,
   type ApprovalRequest,
   type ChangeSet,
@@ -33,6 +38,7 @@ import { clusterIdeas, dailyBriefing, findDecisions, findStale, nextBestAction }
 import { FileResponse, HttpError, RawResponse, Router } from './router';
 import { UploadTooLargeError, sha256, streamToTemp } from '../store/BlobStore';
 import { VideoError } from '../services/video';
+import { AssetError } from '../services/assets';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,6 +46,7 @@ import { buildGraph } from '../services/graph';
 import { buildToolRegistry } from '../services/toolCatalog';
 import { buildSkillRegistry } from '../services/skillRegistry';
 import { withUsage } from '../services/usage';
+import { morningReport } from '../services/nightShift';
 
 const entityBody = z.object({
   kind: z.enum(ENTITY_KINDS),
@@ -62,6 +69,15 @@ const fileName = z
 
 /** Types the browser may be told; everything else is served as application/octet-stream. */
 const SAFE_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv', 'application/pdf', 'application/json', 'image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+/** Files the Asset Library accepts. SVG and ZIP are kept but only ever downloaded, never shown in the browser. */
+const ASSET_UPLOAD_TYPES = new Set([
+  'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml',
+  'video/mp4', 'video/quicktime', 'video/webm',
+  'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/x-m4a', 'audio/ogg',
+  'application/pdf', 'text/plain', 'text/markdown', 'application/zip',
+]);
+const ASSET_INLINE = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'video/webm', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/x-m4a', 'audio/ogg']);
 
 const VIDEO_UPLOAD_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v']);
 /** Media the browser may play from the API (never HTML or SVG). */
@@ -308,7 +324,7 @@ export function buildRouter(app: App): Router {
     const { note } = z.object({ note: z.string().max(1000).optional() }).parse(body ?? {});
     // Book the costs of what runs now on the agent that owns the tool (web research → Research or YouTube).
     const pending = await app.docs.approvals.get(params.id);
-    const prefer = (pending?.input as { purpose?: string } | undefined)?.purpose === 'youtube_topics' ? 'youtube' : undefined;
+    const prefer = String((pending?.input as { purpose?: string } | undefined)?.purpose ?? '').startsWith('youtube_') ? 'youtube' : undefined;
     const agentId = pending && registry.has(pending.toolName) ? app.agents.ownerOf(pending.toolName, prefer) : undefined;
     return withUsage({ agentId, purpose: `Goedgekeurd: ${pending?.summary ?? params.id}`.slice(0, 120) }, () => registry.approveAndRun(params.id, note));
   });
@@ -560,7 +576,7 @@ export function buildRouter(app: App): Router {
   r.delete('/api/research/:id', ({ params }) => app.research.delete(params.id));
   r.post('/api/research', async ({ body }) => {
     const input = z
-      .object({ question: z.string().trim().min(3).max(600), purpose: z.enum(['general', 'youtube_topics']).optional(), maxSearches: z.number().int().min(1).max(10).optional() })
+      .object({ question: z.string().trim().min(3).max(600), purpose: z.enum(RESEARCH_PURPOSES).optional(), maxSearches: z.number().int().min(1).max(10).optional() })
       .strict()
       .parse(body);
     return toolResponse(await app.research.request(input));
@@ -615,6 +631,8 @@ export function buildRouter(app: App): Router {
         maxAutomationRunsPerDay: z.number().int().min(0).max(100).optional(),
         maxWebSearchesPerDay: z.number().int().min(0).max(200).optional(),
         maxSearchesPerResearch: z.number().int().min(1).max(10).optional(),
+        maxCostPerJobUsd: z.number().positive().max(100).nullable().optional(),
+        automationErrorLimit: z.number().int().min(1).max(20).optional(),
         allowDeepModel: z.boolean().optional(),
       })
       .strict()
@@ -917,6 +935,87 @@ export function buildRouter(app: App): Router {
     return drafts;
   });
 
+  // ---- research: saved sources (saving sends nothing; a summary is a normal research that waits for approval) ----
+  const savedSource = z
+    .object({
+      url: z.string().trim().url().max(2000).refine((u) => /^https?:\/\//i.test(u), 'Alleen http- of https-links.'),
+      title: z.string().trim().min(1).max(300),
+      note: z.string().trim().max(2000).optional(),
+      sourceDate: z.string().trim().max(40).optional(),
+      tags: z.array(z.string().trim().max(40)).max(20).default([]),
+    })
+    .strict();
+  r.get('/api/research-sources', () => app.research.listSources());
+  r.post('/api/research-sources', ({ body }) => app.research.addSource(savedSource.parse(body)));
+  r.delete('/api/research-sources/:id', ({ params }) => app.research.deleteSource(params.id));
+  r.post('/api/research-sources/:id/summarize', async ({ params }) => toolResponse(await app.research.summarizeSource(params.id)));
+
+  // ---- asset library ----
+  const assetGuard = <T>(fn: () => T): T => {
+    try {
+      return fn();
+    } catch (err) {
+      if (err instanceof AssetError) throw new HttpError(err.status, err.message);
+      throw err;
+    }
+  };
+  const assetInput = z
+    .object({
+      name: z.string().trim().min(1).max(200),
+      kind: z.enum(ASSET_KINDS),
+      source: z.enum(ASSET_SOURCES),
+      maker: z.string().trim().max(200).optional(),
+      licence: z.string().trim().max(200).optional(),
+      downloadUrl: z.string().trim().max(2000).optional().transform((v) => v || undefined),
+      rights: z.enum(ASSET_RIGHTS),
+      licenceVerified: z.boolean().default(false),
+      rightsNote: z.string().trim().max(2000).optional(),
+      project: z.string().trim().max(200).optional(),
+      tags: z.array(z.string().trim().max(40)).max(20).default([]),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      status: z.enum(ASSET_STATUSES).default('concept'),
+    })
+    .strict();
+  r.get('/api/assets', () => app.assets.list());
+  r.post('/api/assets', ({ body }) => assetGuard(() => app.assets.create(assetInput.parse(body))));
+  r.patch('/api/assets/:id', ({ params, body }) => assetGuard(() => app.assets.update(params.id, assetInput.partial().parse(body))));
+  r.delete('/api/assets/:id', ({ params }) => assetGuard(() => app.assets.delete(params.id)));
+  r.post(
+    '/api/assets/:id/file',
+    async ({ req, params, query }) => {
+      assetGuard(() => app.assets.get(params.id));
+      const name = fileName.parse(query.get('name') ?? '');
+      const mime = (query.get('type') ?? '').toLowerCase();
+      if (!ASSET_UPLOAD_TYPES.has(mime)) throw new HttpError(415, 'Dit bestandstype past niet in de Asset Library (afbeelding, video, audio, pdf, tekst of zip).');
+      const tmp = await streamToTemp(req, app.uploadTmpDir ?? join(tmpdir(), 'sbos-uploads'), app.maxVideoBytes).catch((err: unknown) => {
+        if (err instanceof UploadTooLargeError) throw new HttpError(413, err.message);
+        throw err;
+      });
+      if (tmp.size === 0) {
+        rmSync(tmp.path, { force: true });
+        throw new HttpError(400, 'Leeg bestand.');
+      }
+      app.assetBlobs.putFile(tmp.path, tmp.sha256);
+      return assetGuard(() => app.assets.attach(params.id, { sha256: tmp.sha256, name, mime, size: tmp.size }));
+    },
+    { streamBody: true },
+  );
+  r.get('/api/assets/:id/file', ({ params, query }) => {
+    const asset = assetGuard(() => app.assets.get(params.id));
+    if (!asset.file) throw new HttpError(404, 'Dit asset heeft nog geen bestand.');
+    const { file } = asset;
+    const inline = query.get('inline') === '1' && ASSET_INLINE.has(file.mime);
+    const headers = {
+      'content-type': ASSET_INLINE.has(file.mime) || (SAFE_TYPES.has(file.mime) && file.mime !== 'image/svg+xml') ? file.mime : 'application/octet-stream',
+      'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${asciiName(file.name)}"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+    };
+    const path = app.assetBlobs.pathOf(file.sha256);
+    if (path) return new FileResponse(path, statSync(path).size, headers);
+    const data = app.assetBlobs.get(file.sha256);
+    if (!data) throw new HttpError(410, 'De inhoud van dit bestand ontbreekt.');
+    return new RawResponse(data, headers);
+  });
+
   // ---- video studio ----
   const { video } = app;
   const videoError = (err: unknown): never => {
@@ -997,6 +1096,8 @@ export function buildRouter(app: App): Router {
     clips: z.array(z.object({ start: z.number().min(0), end: z.number().positive(), label: z.string().max(100).optional() })).max(20).optional(),
     clipMode: z.enum(['join', 'separate']).optional(),
     aspect: z.enum(VIDEO_ASPECTS),
+    focusX: z.number().min(0).max(1).optional(),
+    focusY: z.number().min(0).max(1).optional(),
     overlays: z
       .array(
         z.object({
@@ -1043,6 +1144,11 @@ export function buildRouter(app: App): Router {
     );
   });
   r.delete('/api/video/projects/:id', ({ params }) => guard(() => video.deleteProject(params.id)));
+  r.get('/api/video/projects/:id/pipeline', ({ params }) => guard(() => video.pipeline(params.id)));
+  r.post('/api/video/projects/:id/stage', ({ params, body }) => {
+    const { action } = z.object({ action: z.enum(['review', 'approve', 'reopen', 'ready', 'not_ready']) }).parse(body);
+    return guard(() => video.setStage(params.id, action));
+  });
 
   r.get('/api/video/jobs', async () => {
     await video.syncApprovals();
@@ -1141,7 +1247,26 @@ export function buildRouter(app: App): Router {
     market: { ...tg.market(), check: await tg.marketCheck() },
     riskAlerts: tg.riskAlerts(),
     lossToday: tg.lossToday(),
+    lossThisWeek: tg.lossThisWeek(),
+    tradesToday: tg.tradesToday(),
+    liveTrading: false,
   }));
+  r.get('/api/trading/report', () => tg.dailyReport());
+  r.get('/api/trading/backtest', ({ query }) => {
+    const opts = z
+      .object({
+        strategy: z.string().trim().max(100).optional(),
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        kind: z.enum(['paper', 'past', 'all']).optional(),
+      })
+      .parse({ strategy: query.get('strategy') || undefined, from: query.get('from') || undefined, to: query.get('to') || undefined, kind: query.get('kind') || undefined });
+    return tg.backtest(opts);
+  });
+  r.get('/api/trading/watchlist', () => tg.watchlist());
+  r.post('/api/trading/watchlist', ({ body }) => tg.addWatch(z.object({ symbol: z.string().trim().min(1).max(30), note: z.string().trim().max(300).optional() }).strict().parse(body)));
+  r.delete('/api/trading/watchlist/:id', ({ params }) => tg.removeWatch(params.id));
+  r.post('/api/trading/watchlist/quotes', () => tg.watchQuotes());
   r.patch('/api/trading/policy', ({ body }) => tg.setPolicy(body));
   r.post('/api/trading/kill', ({ body }) => {
     const input = z.object({ on: z.boolean(), reason: z.string().max(300).optional(), confirm: z.string().max(20).optional() }).strict().parse(body);
@@ -1205,6 +1330,20 @@ export function buildRouter(app: App): Router {
   });
 
   // ---- automations ----
+  r.get('/api/night-shift/report', async () => {
+    const pending = (await app.docs.approvals.list()).filter((x) => x.status === 'pending').length;
+    return morningReport({
+      now: app.now,
+      automations: () => app.automations.list(),
+      runs: () => app.automations.runs(),
+      scheduler: () => app.automations.scheduler(),
+      usage: (since) => app.usage.records(since),
+      paused: () => ({ paused: app.usage.settings().paused, pausedAt: app.usage.settings().pausedAt }),
+      projects: () => app.video.listProjects(),
+      videoJobs: () => app.video.list(),
+      approvalsPending: () => pending,
+    });
+  });
   r.get('/api/automations', () => ({ automations: app.automations.list(), runs: app.automations.runs(), scheduler: app.automations.scheduler() }));
   r.post('/api/automations/stop-all', () => app.automations.stopAll());
   r.post('/api/automations/scheduler', ({ body }) => app.automations.setScheduler(z.object({ enabled: z.boolean() }).parse(body).enabled));
@@ -1239,6 +1378,7 @@ export function buildRouter(app: App): Router {
     await app.graphifyOAuth?.disconnect();
     app.blobs.wipe();
     app.video.wipe();
+    app.assets.wipe();
     app.graphify.wipe();
     app.skills.wipeLocal();
     return { deleted: true };

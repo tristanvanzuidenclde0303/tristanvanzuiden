@@ -191,6 +191,8 @@ function Limits({ settings, onSaved }: { settings: CostSettings; onSaved: () => 
   const [searchDay, setSearchDay] = useState('');
   const [searchEach, setSearchEach] = useState('');
   const [deep, setDeep] = useState(true);
+  const [perJob, setPerJob] = useState('');
+  const [errLimit, setErrLimit] = useState('3');
   const [saved, setSaved] = useState(false);
   const save = useAction((p: Parameters<typeof api.updateCosts>[0]) => api.updateCosts(p));
   useEffect(() => {
@@ -202,12 +204,14 @@ function Limits({ settings, onSaved }: { settings: CostSettings; onSaved: () => 
     setSearchDay(String(settings.maxWebSearchesPerDay));
     setSearchEach(String(settings.maxSearchesPerResearch));
     setDeep(settings.allowDeepModel);
+    setPerJob(settings.maxCostPerJobUsd?.toString() ?? '');
+    setErrLimit(String(settings.automationErrorLimit ?? 3));
     // only when the stored values change, not on every poll
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.dailyBudgetUsd, settings.monthlyBudgetUsd, settings.maxStepsPerJob, settings.maxTokensPerJob, settings.maxAutomationRunsPerDay, settings.maxWebSearchesPerDay, settings.maxSearchesPerResearch, settings.allowDeepModel]);
+  }, [settings.dailyBudgetUsd, settings.monthlyBudgetUsd, settings.maxStepsPerJob, settings.maxTokensPerJob, settings.maxAutomationRunsPerDay, settings.maxWebSearchesPerDay, settings.maxSearchesPerResearch, settings.allowDeepModel, settings.maxCostPerJobUsd, settings.automationErrorLimit]);
 
-  const values = { dailyBudgetUsd: num(daily), monthlyBudgetUsd: num(monthly), maxStepsPerJob: Number(steps), maxTokensPerJob: Number(tok), maxAutomationRunsPerDay: Number(runs), maxWebSearchesPerDay: Number(searchDay), maxSearchesPerResearch: Number(searchEach) };
-  const invalid = Number.isNaN(values.dailyBudgetUsd) || Number.isNaN(values.monthlyBudgetUsd) || !(values.maxStepsPerJob >= 1) || !(values.maxTokensPerJob >= 2000) || !(values.maxAutomationRunsPerDay >= 0) || !(values.maxWebSearchesPerDay >= 0) || !(values.maxSearchesPerResearch >= 1 && values.maxSearchesPerResearch <= 10);
+  const values = { dailyBudgetUsd: num(daily), monthlyBudgetUsd: num(monthly), maxStepsPerJob: Number(steps), maxTokensPerJob: Number(tok), maxAutomationRunsPerDay: Number(runs), maxWebSearchesPerDay: Number(searchDay), maxSearchesPerResearch: Number(searchEach), maxCostPerJobUsd: num(perJob), automationErrorLimit: Number(errLimit) };
+  const invalid = Number.isNaN(values.dailyBudgetUsd) || Number.isNaN(values.monthlyBudgetUsd) || !(values.maxStepsPerJob >= 1) || !(values.maxTokensPerJob >= 2000) || !(values.maxAutomationRunsPerDay >= 0) || !(values.maxWebSearchesPerDay >= 0) || !(values.maxSearchesPerResearch >= 1 && values.maxSearchesPerResearch <= 10) || Number.isNaN(values.maxCostPerJobUsd) || !(Number.isInteger(values.automationErrorLimit) && values.automationErrorLimit >= 1 && values.automationErrorLimit <= 20);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (invalid) return;
@@ -239,6 +243,14 @@ function Limits({ settings, onSaved }: { settings: CostSettings; onSaved: () => 
       <label className="small">
         Maximaal aantal tokens per opdracht
         <input className="ui-input" type="number" min={2000} step={1000} value={tok} onChange={(e) => setTok(e.target.value)} />
+      </label>
+      <label className="small">
+        Maximale kosten per opdracht of run (USD, leeg = geen)
+        <input className="ui-input" inputMode="decimal" value={perJob} onChange={(e) => setPerJob(e.target.value)} />
+      </label>
+      <label className="small">
+        Automation uitzetten na zoveel mislukte runs op rij
+        <input className="ui-input" type="number" min={1} max={20} value={errLimit} onChange={(e) => setErrLimit(e.target.value)} />
       </label>
       <label className="small">
         Maximaal aantal automation-runs per dag

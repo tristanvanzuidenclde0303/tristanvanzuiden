@@ -44,7 +44,9 @@ function setup(trades: Trade[], analyses: unknown[] = [], killOn = false) {
       if (url === '/api/trading/account') return json(account);
       if (url === '/api/trading/guard') return json(guardData(killOn));
       if (url === '/api/trading/kill') return json({ on: !!body?.on, at });
-      if (url.startsWith('/api/trading/log') || url === '/api/trading/alerts') return json([]);
+      if (url.startsWith('/api/trading/log') || url === '/api/trading/alerts' || url === '/api/trading/watchlist') return json([]);
+      if (url === '/api/trading/report')
+        return json({ date: '2026-12-17', mode: 'paper', liveTrading: false, opened: 0, closed: 0, realisedPnl: 0, openPositions: 0, blocked: 0, alertsTriggered: 0, riskAlerts: [], killSwitch: killOn, market: { configured: false, label: 'Geen marktdata' }, assumptions: ['nepgeld'], uncertainties: [], missing: ['Geen marktdata verbonden: open posities zijn niet gewaardeerd.'] });
       if (url === '/api/trading/trades' && method === 'GET') return json(trades.map((t) => ({ ...t, metrics: tradeMetrics(t, account) })));
       if (url === '/api/trading/trades' && method === 'POST') return json({ ...trade(), metrics: tradeMetrics(trade(), account) });
       if (url.startsWith('/api/trading/evaluation')) return json(evaluateTrades(trades, 'all', account));
@@ -57,7 +59,8 @@ function setup(trades: Trade[], analyses: unknown[] = [], killOn = false) {
   return calls;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => (vi.unstubAllGlobals(), localStorage.clear()));
+const tab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
 
 describe('Trading Lab', () => {
   it('always shows what it never does', async () => {
@@ -113,6 +116,7 @@ describe('Trading Lab', () => {
         createdAt: at,
       },
     ]);
+    tab('Analyse');
     const art = await screen.findByRole('article', { name: 'Marktanalyse: AAPL' });
     for (const h of ['Risico’s', 'Aannames', 'Onzekerheden', 'Ontbrekende gegevens']) expect(within(art).getByText(h)).toBeTruthy();
     expect(within(art).getByText(/schreef dit als zekerheid/)).toBeTruthy();
@@ -122,7 +126,9 @@ describe('Trading Lab', () => {
   it('shows the kill switch, the risk policy and "geen marktdata verbonden"', async () => {
     const calls = setup([]);
     expect(await screen.findByRole('heading', { name: 'Kill switch staat uit' })).toBeTruthy();
+    tab('Risk Center');
     expect(screen.getByText('Risicobeleid')).toBeTruthy();
+    tab('Markt');
     expect(screen.getAllByText(/geen marktdata verbonden/i).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Alert toevoegen' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Alles stoppen' }));
@@ -138,5 +144,35 @@ describe('Trading Lab', () => {
     expect(off.disabled).toBe(false);
     fireEvent.click(off);
     await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/kill' && (c.body as { confirm?: string }).confirm === 'HERVAT')).toBe(true));
+  });
+
+  it('splits into tabs; the Risk Center has the new limits, a daily report and live trading off', async () => {
+    const calls = setup([]);
+    await screen.findByRole('heading', { name: 'Kill switch staat uit' });
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Oefenen', 'Risk Center', 'Markt', 'Analyse']);
+    tab('Risk Center');
+    expect(screen.getByLabelText(/Weekverlieslimiet/)).toBeTruthy();
+    expect(screen.getByLabelText(/Maximaal aantal nieuwe trades per dag/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Alleen handelen binnen vaste tijden'));
+    fireEvent.change(screen.getByLabelText('Van'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('Tot'), { target: { value: '17:30' } });
+    fireEvent.change(screen.getByLabelText(/Weekverlieslimiet/), { target: { value: '200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Opslaan' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/policy')).toBe(true));
+    expect(calls.find((c) => c.url === '/api/trading/policy')!.body).toMatchObject({ weeklyLossLimit: 200, maxTradesPerDay: null, tradingHours: { start: '09:00', end: '17:30', weekdaysOnly: true } });
+    expect(await screen.findByRole('heading', { name: 'Dagrapport' })).toBeTruthy();
+    expect(screen.getByText(/Geen marktdata verbonden: open posities/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Live trading' })).toBeTruthy();
+    expect(screen.getByText(/die wordt niet automatisch gemaakt/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /live.*aan|verbind.*broker|order/i })).toBeNull();
+  });
+
+  it('the watchlist cannot fetch prices without a market data source', async () => {
+    setup([]);
+    await screen.findByRole('heading', { name: 'Kill switch staat uit' });
+    tab('Markt');
+    const btn = (await screen.findByRole('button', { name: 'Koersen ophalen' })) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    expect(screen.getByText(/je ziet hier geen koersen tot je een officiële bron instelt/)).toBeTruthy();
   });
 });

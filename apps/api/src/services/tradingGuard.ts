@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { ALERT_KINDS, RISK_DEFAULTS, type KillSwitch, type PaperAccount, type PriceAlert, type RiskAlert, type RiskCheck, type RiskPolicy, type Trade, type TradeDirection, type TradingLogEntry, type TradingLogKind } from '@sbos/types';
+import { ALERT_KINDS, RISK_DEFAULTS, backtestPolicy, insideTradingHours, type BacktestResult, type TradingDailyReport, type WatchItem, type KillSwitch, type PaperAccount, type PriceAlert, type RiskAlert, type RiskCheck, type RiskPolicy, type Trade, type TradeDirection, type TradingLogEntry, type TradingLogKind } from '@sbos/types';
 import { MarketDataError, type MarketDataProvider, type MarketQuote } from '@sbos/providers';
 import { newId } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
 
-export const GUARD_COLLECTIONS = { policy: 'trading_policy', kill: 'trading_kill', alerts: 'trading_alerts', log: 'trading_log' } as const;
+export const GUARD_COLLECTIONS = { policy: 'trading_policy', kill: 'trading_kill', alerts: 'trading_alerts', log: 'trading_log', watch: 'trading_watchlist' } as const;
 
 export class TradingGuardError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -24,6 +24,13 @@ export const policySchema = z
     maxOpenPositions: z.number().int().min(1).max(100),
     allowedInstruments: z.array(z.string().trim().min(1).max(30)).max(200),
     requireStop: z.boolean(),
+    weeklyLossLimit: z.number().positive().max(1e12).nullable().optional(),
+    maxTradesPerDay: z.number().int().min(1).max(1000).nullable().optional(),
+    tradingHours: z
+      .object({ start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), weekdaysOnly: z.boolean() })
+      .refine((h) => h.start !== h.end, 'Begin en einde van je handelstijden mogen niet gelijk zijn.')
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -72,13 +79,21 @@ export class TradingGuard {
     const saved = this.deps.store.getDocument<RiskPolicy & { id: string }>(GUARD_COLLECTIONS.policy, 'policy');
     if (!saved) return { ...RISK_DEFAULTS };
     const { id: _id, ...rest } = saved;
-    return { ...RISK_DEFAULTS, ...rest, maxPositionAmount: rest.maxPositionAmount ?? undefined, dailyLossLimit: rest.dailyLossLimit ?? undefined };
+    return {
+      ...RISK_DEFAULTS,
+      ...rest,
+      maxPositionAmount: rest.maxPositionAmount ?? undefined,
+      dailyLossLimit: rest.dailyLossLimit ?? undefined,
+      weeklyLossLimit: rest.weeklyLossLimit ?? undefined,
+      maxTradesPerDay: rest.maxTradesPerDay ?? undefined,
+      tradingHours: rest.tradingHours ?? undefined,
+    };
   }
 
   setPolicy(input: unknown): RiskPolicy {
     const p = policySchema.parse(input);
     const allowed = [...new Set(p.allowedInstruments.map((s) => s.toUpperCase()))];
-    this.deps.store.putDocument(GUARD_COLLECTIONS.policy, { id: 'policy', ...p, allowedInstruments: allowed, maxPositionAmount: p.maxPositionAmount ?? null, dailyLossLimit: p.dailyLossLimit ?? null, updatedAt: this.nowIso() });
+    this.deps.store.putDocument(GUARD_COLLECTIONS.policy, { id: 'policy', ...p, allowedInstruments: allowed, maxPositionAmount: p.maxPositionAmount ?? null, dailyLossLimit: p.dailyLossLimit ?? null, weeklyLossLimit: p.weeklyLossLimit ?? null, maxTradesPerDay: p.maxTradesPerDay ?? null, tradingHours: p.tradingHours ?? null, updatedAt: this.nowIso() });
     const next = this.policy();
     this.log('policy', 'Risicobeleid aangepast.', ['jij'], { ...next });
     return next;
@@ -110,9 +125,28 @@ export class TradingGuard {
 
   /** Realised paper loss since midnight (a positive number), from closed paper trades. */
   lossToday(): number {
-    const day = this.deps.now();
+    const day = new Date(this.deps.now());
+    day.setHours(0, 0, 0, 0);
+    return this.lossSince(day.toISOString());
+  }
+
+  /** Realised paper loss since Monday 00:00 (local time). */
+  lossThisWeek(): number {
+    const day = new Date(this.deps.now());
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+    return this.lossSince(day.toISOString());
+  }
+
+  /** Paper trades opened since midnight. */
+  tradesToday(): number {
+    const day = new Date(this.deps.now());
     day.setHours(0, 0, 0, 0);
     const since = day.toISOString();
+    return this.deps.trades().filter((t) => t.kind === 'paper' && t.openedAt >= since).length;
+  }
+
+  private lossSince(since: string): number {
     let pnl = 0;
     for (const t of this.deps.trades()) {
       if (t.kind !== 'paper' || t.status !== 'closed' || !t.closedAt || t.closedAt < since || t.exitPrice === undefined) continue;
@@ -137,6 +171,16 @@ export class TradingGuard {
     if (p.maxPositionAmount !== undefined && positionValue > p.maxPositionAmount) blocks.push(`Positie ${nl(positionValue)}, boven je maximum van ${nl(p.maxPositionAmount)}.`);
     if (open >= p.maxOpenPositions) blocks.push(`Je hebt al ${open} open paper ${open === 1 ? 'positie' : 'posities'}; je maximum is ${p.maxOpenPositions}.`);
     if (p.dailyLossLimit !== undefined && lossToday >= p.dailyLossLimit) blocks.push(`Je dagverlieslimiet van ${nl(p.dailyLossLimit)} is bereikt (vandaag ${nl(lossToday)} verlies). Morgen kan het weer.`);
+    if (p.weeklyLossLimit !== undefined) {
+      const week = this.lossThisWeek();
+      if (week >= p.weeklyLossLimit) blocks.push(`Je weekverlieslimiet van ${nl(p.weeklyLossLimit)} is bereikt (deze week ${nl(week)} verlies). Maandag kan het weer.`);
+    }
+    if (p.maxTradesPerDay !== undefined) {
+      const today = this.tradesToday();
+      if (today >= p.maxTradesPerDay) blocks.push(`Je hebt vandaag al ${today} paper ${today === 1 ? 'trade' : 'trades'} geopend; je maximum is ${p.maxTradesPerDay} per dag.`);
+    }
+    if (!insideTradingHours(this.deps.now(), p.tradingHours))
+      blocks.push(`Buiten je handelstijden (${p.tradingHours!.start}–${p.tradingHours!.end}${p.tradingHours!.weekdaysOnly ? ', alleen werkdagen' : ''}).`);
     let riskAmount: number | undefined;
     let riskPct: number | undefined;
     if (t.stopPrice === undefined) {
@@ -269,5 +313,79 @@ export class TradingGuard {
     const hit = this.alerts().filter((a) => a.status === 'triggered').length;
     if (hit) out.push({ level: 'info', text: `${hit} prijsalert${hit === 1 ? '' : 's'} afgegaan.` });
     return out;
+  }
+
+  // ---- watchlist (read-only quotes) ----
+
+  watchlist(): WatchItem[] {
+    return this.deps.store.listDocuments<WatchItem>(GUARD_COLLECTIONS.watch, 200).sort((a, b) => a.symbol.localeCompare(b.symbol));
+  }
+
+  addWatch(input: { symbol: string; note?: string }): WatchItem {
+    const symbol = input.symbol.trim().toUpperCase();
+    if (!/^[A-Z0-9.:\-/^=]{1,30}$/.test(symbol)) throw new TradingGuardError('Geef een geldig symbool op (letters, cijfers, punt of streepje).');
+    if (this.watchlist().some((w) => w.symbol === symbol)) throw new TradingGuardError(`${symbol} staat al op je watchlist.`, 409);
+    if (this.watchlist().length >= 50) throw new TradingGuardError('Maximaal 50 instrumenten op je watchlist.', 409);
+    return this.deps.store.putDocument(GUARD_COLLECTIONS.watch, { id: newId('wch'), symbol, note: input.note?.trim() || undefined, createdAt: this.nowIso() } satisfies WatchItem);
+  }
+
+  removeWatch(id: string): { deleted: boolean } {
+    return { deleted: this.deps.store.deleteDocument(GUARD_COLLECTIONS.watch, id) };
+  }
+
+  /** Quotes for the watchlist, only when you ask and only from the official source. Missing data is said plainly. */
+  async watchQuotes(): Promise<{ configured: boolean; source: string; items: { symbol: string; quote?: MarketQuote; error?: string }[] }> {
+    const items = this.watchlist();
+    if (!this.deps.market.configured) return { configured: false, source: this.deps.market.label, items: items.map((w) => ({ symbol: w.symbol, error: 'Geen marktdata verbonden.' })) };
+    const out: { symbol: string; quote?: MarketQuote; error?: string }[] = [];
+    for (const w of items.slice(0, 15)) {
+      try {
+        out.push({ symbol: w.symbol, quote: await this.deps.market.quote(w.symbol) });
+      } catch (err) {
+        out.push({ symbol: w.symbol, error: (err as Error).message });
+      }
+    }
+    this.log('quote', `Watchlist ververst: ${out.filter((o) => o.quote).length} van ${out.length} koersen opgehaald.`, [this.deps.market.label]);
+    return { configured: true, source: this.deps.market.label, items: out };
+  }
+
+  // ---- backtest and daily report ----
+
+  backtest(opts: { strategy?: string; from?: string; to?: string; kind?: 'paper' | 'past' | 'all' }): BacktestResult {
+    const kind = opts.kind ?? 'all';
+    const trades = this.deps.trades().filter((t) => kind === 'all' || t.kind === kind);
+    return backtestPolicy(trades, this.policy(), this.deps.account().startingCapital, opts);
+  }
+
+  dailyReport(): TradingDailyReport {
+    const now = this.deps.now();
+    const day = new Date(now);
+    day.setHours(0, 0, 0, 0);
+    const since = day.toISOString();
+    const paper = this.deps.trades().filter((t) => t.kind === 'paper');
+    const closedToday = paper.filter((t) => t.status === 'closed' && t.closedAt && t.closedAt >= since && t.exitPrice !== undefined);
+    const realisedPnl = closedToday.reduce((sum, t) => sum + (t.exitPrice! - t.entryPrice) * (t.direction === 'long' ? 1 : -1) * t.quantity - (t.fees ?? 0), 0);
+    const logs = this.logs(1000).filter((l) => l.at >= since);
+    const lastQuote = this.logs(1000).find((l) => l.kind === 'quote');
+    const missing: string[] = [];
+    if (!this.deps.market.configured) missing.push('Geen marktdata verbonden: open posities zijn niet tegen de actuele koers gewaardeerd.');
+    if (paper.some((t) => t.status === 'open' && t.stopPrice === undefined)) missing.push('Niet elke open paper trade heeft een stop.');
+    return {
+      date: since.slice(0, 10),
+      mode: 'paper',
+      liveTrading: false,
+      opened: paper.filter((t) => t.openedAt >= since).length,
+      closed: closedToday.length,
+      realisedPnl,
+      openPositions: paper.filter((t) => t.status === 'open').length,
+      blocked: logs.filter((l) => l.kind === 'blocked').length,
+      alertsTriggered: logs.filter((l) => l.kind === 'alert').length,
+      riskAlerts: this.riskAlerts(),
+      killSwitch: this.kill().on,
+      market: { configured: this.deps.market.configured, label: this.deps.market.label, lastQuoteAt: lastQuote?.at },
+      assumptions: ['Resultaten zijn paper trading met nepgeld en koersen die jij invulde.', 'Alleen gerealiseerde winst en verlies van vandaag; open posities tellen niet mee.'],
+      uncertainties: ['Paper trading houdt geen rekening met echte uitvoering, slippage of emoties.', 'Eén dag zegt weinig: kijk naar je evaluatie over langere tijd.'],
+      missing,
+    };
   }
 }

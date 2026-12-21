@@ -108,7 +108,7 @@ export class FfmpegVideoProvider implements VideoProvider {
     if (req.kind === 'thumbnail') {
       const out = join(req.workDir, 'thumbnail.jpg');
       const layers = (req.layers ?? []).filter((l) => l.kind === 'text' && l.onThumbnail).map((l): OverlayInput => ({ path: l.path, x: l.x, y: l.y }));
-      await this.ffmpegRun(thumbnailArgs(input.path, out, req.spec.thumbnailAt ?? 0, edits.aspect, layers, scale), running);
+      await this.ffmpegRun(thumbnailArgs(input.path, out, req.spec.thumbnailAt ?? 0, edits.aspect, layers, scale, { x: edits.focusX, y: edits.focusY }), running);
       await this.verify(out, 'image');
       running.state = { state: 'completed', progress: 100, outputs: [{ name: `${name}-thumbnail.jpg`, mime: 'image/jpeg', role: 'thumbnail', path: out }] };
       return;
@@ -142,7 +142,7 @@ export class FfmpegVideoProvider implements VideoProvider {
       }
       const file = join(req.workDir, `render${tag}.mp4`);
       await this.ffmpegRun(
-        renderArgs({ input: input.path, output: file, ranges: out.ranges, aspect: edits.aspect, hasAudio: source.hasAudio, overlays, overlayScale: scale, softSubtitlesPath }),
+        renderArgs({ input: input.path, output: file, ranges: out.ranges, aspect: edits.aspect, focus: { x: edits.focusX, y: edits.focusY }, hasAudio: source.hasAudio, overlays, overlayScale: scale, softSubtitlesPath }),
         running,
         total,
         done,

@@ -99,6 +99,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Agents: team overview', () => {
+  beforeEach(() => localStorage.setItem('sbos.agents.view', 'team'));
   it('shows per agent: name, role, status, task, progress, tools, sources, result, error, costs, pause and details', async () => {
     setup();
     const card = (await screen.findByRole('heading', { name: 'Work Agent', level: 3 })).closest('article')!;
@@ -163,8 +164,15 @@ describe('Orchestrator', () => {
 });
 
 describe('Werkplaats', () => {
+  it('opens on the workshop by default', async () => {
+    setup();
+    expect(await screen.findByRole('tab', { name: 'Werkplaats' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('region', { name: 'Werkplaats' })).toBeInTheDocument();
+  });
+
   it('shows every agent as a figure whose pose follows its real status, and opens details on click', async () => {
     setup();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Team' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Werkplaats' }));
     expect(localStorage.getItem('sbos.agents.view')).toBe('workshop');
     const floor = await screen.findByRole('region', { name: 'Werkplaats' });

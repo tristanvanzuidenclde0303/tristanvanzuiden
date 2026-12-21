@@ -79,6 +79,8 @@ import type {
   SkillRegistryInfo,
   ResearchReport,
   ResearchPurpose,
+  SavedSource,
+  Asset,
   TopicIdea,
   PlannedVideo,
   PlanStage,
@@ -89,6 +91,10 @@ import type {
   PriceAlert,
   AlertKind,
   TradingLogEntry,
+  BacktestResult,
+  MorningReport,
+  TradingDailyReport,
+  WatchItem,
 } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
 
@@ -167,6 +173,7 @@ export interface GraphifyOAuthStatus {
 }
 
 export type TradeWithMetrics = Trade & { metrics: TradeMetrics };
+export type AssetDraft = Omit<Asset, 'id' | 'createdAt' | 'updatedAt' | 'file'>;
 
 export const api = {
   setToken: (t: string) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY)),
@@ -218,13 +225,21 @@ export const api = {
   updateJob: (id: string, patch: { title?: string; priority?: JobPriority; agentId?: AgentId; scheduledFor?: string | null }) => request<Job>('PATCH', `/api/jobs/${encodeURIComponent(id)}`, patch),
   splitJob: (id: string, parts: { text: string; agentId?: AgentId }[]) => request<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/split`, { parts }),
   costRecords: (limit = 50) => request<UsageRecord[]>('GET', `/api/costs/records${qs({ limit })}`),
-  updateCosts: (patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'monthlyBudgetUsd'>> & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null }) => request<CostSettings>('PATCH', '/api/costs/settings', patch),
+  updateCosts: (patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'monthlyBudgetUsd' | 'maxCostPerJobUsd'>> & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null; maxCostPerJobUsd?: number | null }) => request<CostSettings>('PATCH', '/api/costs/settings', patch),
   setPaused: (paused: boolean) => request<CostSettings>('POST', '/api/costs/pause', { paused }),
   research: () => request<ResearchReport[]>('GET', '/api/research'),
   researchReport: (id: string) => request<ResearchReport>('GET', `/api/research/${encodeURIComponent(id)}`),
   deleteResearch: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/research/${encodeURIComponent(id)}`),
   /** Queues a web search for your approval; nothing is searched yet. */
   askResearch: (body: { question: string; purpose?: ResearchPurpose; maxSearches?: number }) => request<ToolResult<ResearchReport>>('POST', '/api/research', body),
+  researchSources: () => request<SavedSource[]>('GET', '/api/research-sources'),
+  addResearchSource: (body: { url: string; title: string; sourceDate?: string; note?: string; tags: string[] }) => request<SavedSource>('POST', '/api/research-sources', body),
+  deleteResearchSource: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/research-sources/${encodeURIComponent(id)}`),
+  summarizeResearchSource: (id: string) => request<ToolResult<ResearchReport>>('POST', `/api/research-sources/${encodeURIComponent(id)}/summarize`, {}),
+  assets: () => request<Asset[]>('GET', '/api/assets'),
+  createAsset: (body: AssetDraft) => request<Asset>('POST', '/api/assets', body),
+  updateAsset: (id: string, patch: Partial<AssetDraft>) => request<Asset>('PATCH', `/api/assets/${encodeURIComponent(id)}`, patch),
+  deleteAsset: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/assets/${encodeURIComponent(id)}`),
   ytTopics: () => request<TopicIdea[]>('GET', '/api/youtube/topics'),
   ytMakeTopics: (body: { theme: string; researchId?: string; count?: number; competitors?: string[] }) =>
     request<{ topics: TopicIdea[]; basedOn: { channel: boolean; research?: string; channelDetail?: string } }>('POST', '/api/youtube/topics', body),
@@ -387,6 +402,21 @@ export const api = {
     const res = await send<Response>('GET', url);
     return URL.createObjectURL(await res.blob());
   },
+  uploadAssetFile: (id: string, file: File) =>
+    send<Asset>('POST', `/api/assets/${encodeURIComponent(id)}/file${qs({ name: file.name, type: file.type || 'application/octet-stream' })}`, file, 'application/octet-stream'),
+  assetFileUrl: async (id: string): Promise<string> => {
+    const url = `/api/assets/${encodeURIComponent(id)}/file?inline=1`;
+    if (!sessionStorage.getItem(TOKEN_KEY)) return url;
+    const res = await send<Response>('GET', url);
+    return URL.createObjectURL(await res.blob());
+  },
+  downloadAssetFile: async (asset: Asset) => {
+    const res = await send<Response>('GET', `/api/assets/${encodeURIComponent(asset.id)}/file`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement('a'), { href: url, download: asset.file?.name ?? asset.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  },
   downloadVideoAsset: async (asset: VideoAsset) => {
     const res = await send<Response>('GET', `/api/video/assets/${asset.id}`);
     const url = URL.createObjectURL(await res.blob());
@@ -406,6 +436,7 @@ export const api = {
   uploadVideoLayer: (png: Blob) => send<{ sha256: string }>('POST', '/api/video/layers', png, 'application/octet-stream'),
   requestVideoJob: (id: string) => request<VideoJob>('POST', `/api/video/jobs/${id}/request`, {}),
   cancelVideoJob: (id: string) => request<VideoJob>('POST', `/api/video/jobs/${id}/cancel`, {}),
+  setVideoStage: (id: string, action: 'review' | 'approve' | 'reopen' | 'ready' | 'not_ready') => request<VideoProject>('POST', `/api/video/projects/${id}/stage`, { action }),
   deleteVideoJob: (id: string) => request<void>('DELETE', `/api/video/jobs/${id}`),
 
   changes: () => request<ChangeSet[]>('GET', '/api/code/changes'),
@@ -427,8 +458,8 @@ export const api = {
   analyzeTrading: (a: { kind: AnalysisKind; subject: string; userData?: string; question?: string; tradeKind?: TradeKind | 'all' }) => request<TradingAnalysis>('POST', '/api/trading/analyses', a),
   deleteTradingAnalysis: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/trading/analyses/${id}`),
   tradingGuard: () =>
-    request<{ policy: RiskPolicy; kill: KillSwitch; market: { configured: boolean; id: string; label: string; check: ProviderCheck }; riskAlerts: RiskAlert[]; lossToday: number }>('GET', '/api/trading/guard'),
-  setRiskPolicy: (p: Omit<RiskPolicy, 'updatedAt' | 'maxPositionAmount' | 'dailyLossLimit'> & { maxPositionAmount?: number | null; dailyLossLimit?: number | null }) => request<RiskPolicy>('PATCH', '/api/trading/policy', p),
+    request<{ policy: RiskPolicy; kill: KillSwitch; market: { configured: boolean; id: string; label: string; check: ProviderCheck }; riskAlerts: RiskAlert[]; lossToday: number; lossThisWeek?: number; tradesToday?: number; liveTrading?: false }>('GET', '/api/trading/guard'),
+  setRiskPolicy: (p: Omit<RiskPolicy, 'updatedAt' | 'maxPositionAmount' | 'dailyLossLimit' | 'weeklyLossLimit' | 'maxTradesPerDay' | 'tradingHours'> & { maxPositionAmount?: number | null; dailyLossLimit?: number | null; weeklyLossLimit?: number | null; maxTradesPerDay?: number | null; tradingHours?: RiskPolicy['tradingHours'] | null }) => request<RiskPolicy>('PATCH', '/api/trading/policy', p),
   setKillSwitch: (body: { on: boolean; reason?: string; confirm?: string }) => request<KillSwitch>('POST', '/api/trading/kill', body),
   riskCheck: (t: { instrument: string; direction: 'long' | 'short'; entryPrice: number; quantity: number; stopPrice?: number }) => request<RiskCheck>('POST', '/api/trading/risk-check', t),
   quote: (symbol: string) => request<MarketQuoteView>('GET', `/api/trading/quote${qs({ symbol })}`),
@@ -437,11 +468,18 @@ export const api = {
   checkPriceAlerts: () => request<{ checked: number; triggered: PriceAlert[]; errors: string[] }>('POST', '/api/trading/alerts/check', {}),
   dismissPriceAlert: (id: string) => request<PriceAlert>('POST', `/api/trading/alerts/${id}/dismiss`, {}),
   deletePriceAlert: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/trading/alerts/${id}`),
+  tradingReport: () => request<TradingDailyReport>('GET', '/api/trading/report'),
+  tradingBacktest: (o: { strategy?: string; from?: string; to?: string; kind?: 'paper' | 'past' | 'all' }) => request<BacktestResult>('GET', `/api/trading/backtest${qs(o)}`),
+  watchlist: () => request<WatchItem[]>('GET', '/api/trading/watchlist'),
+  addWatch: (w: { symbol: string; note?: string }) => request<WatchItem>('POST', '/api/trading/watchlist', w),
+  removeWatch: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/trading/watchlist/${id}`),
+  watchQuotes: () => request<{ configured: boolean; source: string; items: { symbol: string; quote?: MarketQuoteView; error?: string }[] }>('POST', '/api/trading/watchlist/quotes', {}),
   tradingLog: (limit = 100) => request<TradingLogEntry[]>('GET', `/api/trading/log${qs({ limit })}`),
   changeChecks: (id: string) => request<ChangeChecks>('GET', `/api/code/changes/${id}/checks`),
   deleteChange: (id: string) => request<void>('DELETE', `/api/code/changes/${id}`),
   readRepoFile: (path: string) => request<ToolResult<{ path: string; content: string; sha?: string }>>('POST', '/api/tools/github.read', { input: { path }, rationale: 'Huidige inhoud laden in de Code Lab' }),
 
+  morningReport: () => request<MorningReport>('GET', '/api/night-shift/report'),
   automations: () => request<{ automations: AutomationDefinition[]; runs: AutomationRun[]; scheduler: SchedulerState }>('GET', '/api/automations'),
   stopAllAutomations: () => request<SchedulerState>('POST', '/api/automations/stop-all', {}),
   setScheduler: (enabled: boolean) => request<SchedulerState>('POST', '/api/automations/scheduler', { enabled }),

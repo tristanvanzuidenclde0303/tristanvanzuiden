@@ -277,6 +277,12 @@ export interface RiskPolicy {
   allowedInstruments: string[];
   /** Every paper trade needs a stop. */
   requireStop: boolean;
+  /** Stop opening new paper trades after this much realised loss this week (since Monday); undefined = no limit. */
+  weeklyLossLimit?: number;
+  /** Most new paper trades per day; undefined = no limit. */
+  maxTradesPerDay?: number;
+  /** Only open paper trades in this window (local time, "HH:MM"); undefined = any time. */
+  tradingHours?: { start: string; end: string; weekdaysOnly: boolean };
   updatedAt?: string;
 }
 
@@ -339,3 +345,147 @@ export interface TradingLogEntry {
   sources?: string[];
   details?: Record<string, unknown>;
 }
+
+
+// ---- watchlist, backtest, daily report, live trading ----
+
+/** An instrument you follow. Quotes come only from the official read-only market data source, when connected. */
+export interface WatchItem {
+  id: string;
+  symbol: string;
+  note?: string;
+  createdAt: string;
+}
+
+/** True when a moment (local time) falls inside your trading hours. No hours set = always inside. */
+export function insideTradingHours(at: Date, hours?: RiskPolicy['tradingHours']): boolean {
+  if (!hours) return true;
+  const day = at.getDay();
+  if (hours.weekdaysOnly && (day === 0 || day === 6)) return false;
+  const hm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  return hours.start <= hours.end ? hm >= hours.start && hm < hours.end : hm >= hours.start || hm < hours.end;
+}
+
+export interface BacktestTrade {
+  id: string;
+  instrument: string;
+  openedAt: string;
+  pnl?: number;
+  /** Why your current policy would have refused it; empty = allowed. */
+  blocks: string[];
+}
+
+/**
+ * "What if my current risk policy had applied back then?" Run over trades you recorded yourself, in order.
+ * It uses no historical market data and predicts nothing: it only replays your own numbers.
+ */
+export interface BacktestResult {
+  strategy?: string;
+  from?: string;
+  to?: string;
+  trades: BacktestTrade[];
+  actual: { count: number; pnl: number };
+  underPolicy: { count: number; pnl: number; blocked: number };
+  assumptions: string[];
+  missing: string[];
+}
+
+export function backtestPolicy(trades: Trade[], policy: RiskPolicy, capital: number, opts: { strategy?: string; from?: string; to?: string } = {}): BacktestResult {
+  const chosen = trades
+    .filter((t) => t.status === 'closed' && t.exitPrice !== undefined)
+    .filter((t) => !opts.strategy || (t.strategy ?? '').toLowerCase() === opts.strategy.toLowerCase())
+    .filter((t) => (!opts.from || t.openedAt >= opts.from) && (!opts.to || t.openedAt <= `${opts.to}T23:59:59`))
+    .sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+  const perDay = new Map<string, { loss: number; count: number }>();
+  const perWeek = new Map<string, number>();
+  const out: BacktestTrade[] = [];
+  let actualPnl = 0;
+  let keptPnl = 0;
+  let kept = 0;
+  const missing = new Set<string>();
+  for (const t of chosen) {
+    const pnl = t.exitPrice !== undefined && Number.isFinite(t.exitPrice) ? (t.exitPrice - t.entryPrice) * (t.direction === 'long' ? 1 : -1) * t.quantity - (t.fees ?? 0) : undefined;
+    if (pnl === undefined) missing.add('Van sommige trades ontbreekt de slotkoers.');
+    actualPnl += pnl ?? 0;
+    const opened = new Date(t.openedAt);
+    const dayKey = t.openedAt.slice(0, 10);
+    const monday = new Date(opened);
+    monday.setDate(opened.getDate() - ((opened.getDay() + 6) % 7));
+    const weekKey = monday.toISOString().slice(0, 10);
+    const day = perDay.get(dayKey) ?? { loss: 0, count: 0 };
+    const weekLoss = perWeek.get(weekKey) ?? 0;
+    const blocks: string[] = [];
+    const value = t.entryPrice * t.quantity;
+    if (policy.allowedInstruments.length && !policy.allowedInstruments.includes(t.instrument.toUpperCase())) blocks.push('instrument niet toegestaan');
+    if (capital && (value / capital) * 100 > policy.maxPositionPct) blocks.push(`positie boven ${policy.maxPositionPct}%`);
+    if (policy.maxPositionAmount !== undefined && value > policy.maxPositionAmount) blocks.push('positie boven je maximumbedrag');
+    if (t.stopPrice === undefined) {
+      if (policy.requireStop) blocks.push('geen stop');
+    } else {
+      const perUnit = (t.entryPrice - t.stopPrice) * (t.direction === 'long' ? 1 : -1);
+      if (perUnit > 0 && capital && ((perUnit * t.quantity) / capital) * 100 > policy.maxRiskPct) blocks.push(`risico boven ${policy.maxRiskPct}%`);
+    }
+    if (policy.maxTradesPerDay !== undefined && day.count >= policy.maxTradesPerDay) blocks.push('max trades per dag bereikt');
+    if (policy.dailyLossLimit !== undefined && day.loss >= policy.dailyLossLimit) blocks.push('dagverlieslimiet bereikt');
+    if (policy.weeklyLossLimit !== undefined && weekLoss >= policy.weeklyLossLimit) blocks.push('weekverlieslimiet bereikt');
+    if (!insideTradingHours(opened, policy.tradingHours)) blocks.push('buiten je handelstijden');
+    if (!blocks.length) {
+      kept++;
+      keptPnl += pnl ?? 0;
+      day.count++;
+      if ((pnl ?? 0) < 0) {
+        day.loss += -(pnl ?? 0);
+        perWeek.set(weekKey, weekLoss - (pnl ?? 0));
+      }
+      perDay.set(dayKey, day);
+    }
+    out.push({ id: t.id, instrument: t.instrument, openedAt: t.openedAt, pnl, blocks });
+  }
+  if (!chosen.length) missing.add('Geen gesloten trades in deze selectie.');
+  return {
+    strategy: opts.strategy,
+    from: opts.from,
+    to: opts.to,
+    trades: out,
+    actual: { count: chosen.length, pnl: actualPnl },
+    underPolicy: { count: kept, pnl: keptPnl, blocked: chosen.length - kept },
+    assumptions: [
+      'Alleen je eigen vastgelegde trades, in de volgorde waarin je ze opende.',
+      'Een geweigerde trade telt niet mee voor dag- en weeklimieten.',
+      'Kosten en slippage zoals jij ze invulde.',
+    ],
+    missing: [...missing, 'Geen historische marktdata: dit zegt niets over hoe een strategie in de toekomst presteert.'],
+  };
+}
+
+/** One day of Trading Lab on paper. Never live: there is no broker. */
+export interface TradingDailyReport {
+  date: string;
+  mode: 'paper';
+  liveTrading: false;
+  opened: number;
+  closed: number;
+  realisedPnl: number;
+  openPositions: number;
+  blocked: number;
+  alertsTriggered: number;
+  riskAlerts: RiskAlert[];
+  killSwitch: boolean;
+  market: { configured: boolean; label: string; lastQuoteAt?: string };
+  assumptions: string[];
+  uncertainties: string[];
+  missing: string[];
+}
+
+/**
+ * What would have to be true before a live connection could even be considered. None of this is built:
+ * there is no broker adapter, and live trading stays off.
+ */
+export const LIVE_TRADING_CONDITIONS = [
+  'Minstens drie maanden paper trading met een vastgelegd en gevolgd plan',
+  'Een risicobeleid met dag- en weeklimiet, maximale positie, verplichte stop en handelstijden',
+  'Een werkende kill switch en volledige logging van elke actie',
+  'Een officiële broker-API met alleen-lezen en orderrechten apart, en sleutels buiten de code',
+  'Per order jouw expliciete goedkeuring, nooit automatisch',
+  'Een juridische en fiscale check door jezelf of een adviseur',
+] as const;

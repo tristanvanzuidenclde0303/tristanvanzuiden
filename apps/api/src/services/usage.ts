@@ -76,17 +76,18 @@ export class UsageService {
       paused: false,
       ...rest,
     } as CostSettings & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null };
-    return { ...merged, dailyBudgetUsd: merged.dailyBudgetUsd ?? undefined, monthlyBudgetUsd: merged.monthlyBudgetUsd ?? undefined };
+    const perJob = (merged as { maxCostPerJobUsd?: number | null }).maxCostPerJobUsd;
+    return { ...merged, dailyBudgetUsd: merged.dailyBudgetUsd ?? undefined, monthlyBudgetUsd: merged.monthlyBudgetUsd ?? undefined, maxCostPerJobUsd: perJob === null ? undefined : perJob };
   }
 
-  updateSettings(patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'monthlyBudgetUsd'>> & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null }): CostSettings {
+  updateSettings(patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'monthlyBudgetUsd' | 'maxCostPerJobUsd'>> & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null; maxCostPerJobUsd?: number | null }): CostSettings {
     const current = this.settings();
     const next: CostSettings = { ...current };
-    for (const key of ['dailyBudgetUsd', 'monthlyBudgetUsd'] as const) {
+    for (const key of ['dailyBudgetUsd', 'monthlyBudgetUsd', 'maxCostPerJobUsd'] as const) {
       if (patch[key] === null) next[key] = undefined;
       else if (patch[key] !== undefined) next[key] = patch[key]!;
     }
-    for (const key of ['maxStepsPerJob', 'maxTokensPerJob', 'maxAutomationRunsPerDay', 'maxWebSearchesPerDay', 'maxSearchesPerResearch', 'allowDeepModel'] as const) if (patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
+    for (const key of ['maxStepsPerJob', 'maxTokensPerJob', 'maxAutomationRunsPerDay', 'maxWebSearchesPerDay', 'maxSearchesPerResearch', 'allowDeepModel', 'automationErrorLimit'] as const) if (patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
     return this.save(next);
   }
 
@@ -100,7 +101,7 @@ export class UsageService {
 
   private save(settings: CostSettings): CostSettings {
     // undefined budgets are stored as null, so "no limit" beats a value in .env
-    const stored = { id: SETTINGS_ID, ...settings, dailyBudgetUsd: settings.dailyBudgetUsd ?? null, monthlyBudgetUsd: settings.monthlyBudgetUsd ?? null };
+    const stored = { id: SETTINGS_ID, ...settings, dailyBudgetUsd: settings.dailyBudgetUsd ?? null, monthlyBudgetUsd: settings.monthlyBudgetUsd ?? null, maxCostPerJobUsd: settings.maxCostPerJobUsd ?? null };
     this.deps.store.putDocument(SETTINGS, stored);
     return this.settings();
   }
@@ -147,9 +148,17 @@ export class UsageService {
 
   /** Web searches since midnight. */
   searchesToday(): number {
-    const day = this.deps.now();
+    const day = new Date(this.deps.now());
     day.setHours(0, 0, 0, 0);
     return this.records(day.toISOString()).reduce((n, r) => n + (r.webSearches ?? 0), 0);
+  }
+
+  /** Throws when this job already used its cost limit. */
+  assertJobCost(jobId: string | undefined): void {
+    const max = this.settings().maxCostPerJobUsd;
+    if (!jobId || max === undefined) return;
+    const used = this.totalsForJob(jobId).costUsd ?? 0;
+    if (used >= max) throw new BudgetError(`Deze opdracht heeft de kostenlimiet per taak bereikt ($${used.toFixed(2)} van $${max.toFixed(2)}). Er is niets meer naar het taalmodel gestuurd. Verhoog de limiet onder Kosten of deel de opdracht op.`);
   }
 
   totalsForJob(jobId: string): UsageTotals {
@@ -240,6 +249,7 @@ export class MeteredModelProvider implements ModelProvider {
     const settings = this.usage.settings();
     if (settings.paused) throw new PausedError();
     if (!this.inner.demo) this.usage.assertWithinBudget();
+    if (!this.inner.demo) this.usage.assertJobCost(context.getStore()?.jobId);
     const left = settings.maxWebSearchesPerDay - this.usage.searchesToday();
     if (!this.inner.demo && left <= 0)
       throw new BudgetError(
@@ -263,6 +273,7 @@ export class MeteredModelProvider implements ModelProvider {
     // Inside a job: stop at the token limit per task, and never ask for more than what is left.
     const ctx = context.getStore();
     if (ctx?.jobId) {
+      if (!this.inner.demo) this.usage.assertJobCost(ctx.jobId);
       const used = this.usage.totalsForJob(ctx.jobId);
       const left = settings.maxTokensPerJob - used.inputTokens - used.outputTokens;
       if (left < 500) throw new BudgetError(`Deze opdracht heeft de tokenlimiet per taak bereikt (${settings.maxTokensPerJob.toLocaleString('nl-NL')} tokens). Verhoog de limiet onder Kosten of deel de opdracht op.`);

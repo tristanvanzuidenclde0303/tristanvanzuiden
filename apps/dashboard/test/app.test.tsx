@@ -57,6 +57,7 @@ describe('App shell', () => {
       'Research',
       'Memory',
       'Files',
+      'Asset Library',
       'Skills',
       'Automations',
       'Approvals',

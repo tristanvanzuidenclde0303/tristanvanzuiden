@@ -19,15 +19,15 @@ import './team.css';
 type View = 'team' | 'workshop';
 const VIEW_KEY = 'sbos.agents.view';
 const VIEWS = [
-  { id: 'team', label: 'Team' },
   { id: 'workshop', label: 'Werkplaats' },
+  { id: 'team', label: 'Team' },
 ] as const;
 
 const readView = (): View => {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'workshop' ? 'workshop' : 'team';
+    return localStorage.getItem(VIEW_KEY) === 'team' ? 'team' : 'workshop';
   } catch {
-    return 'team';
+    return 'workshop';
   }
 };
 
@@ -62,7 +62,7 @@ export function AgentsPage({ mode, navigate }: SectionProps) {
     <div className="company team-page">
       <SectionHeader
         title="Agents"
-        intro="Je digitale team. Jarvis is de Orchestrator: hij verdeelt elke opdracht over de agents. Elke agent maakt eerst een plan; gevoelige stappen wachten in het Approval Center."
+        intro="Je digitale team aan het werk. Jarvis verdeelt elke opdracht over de agents. Elke agent maakt eerst een plan; gevoelige stappen wachten in het Approval Center."
       />
       {agents.loading && <LoadingState label="Agents laden" />}
       {agents.error && !agents.data && <ErrorState error={agents.error} onRetry={agents.reload} />}
@@ -83,8 +83,6 @@ export function AgentsPage({ mode, navigate }: SectionProps) {
             <span className="muted">{list.length} agents</span>
           </p>
 
-          <OrchestratorPanel items={orch.data} agents={list} error={!!orch.error} navigate={go} />
-
           <Tabs id="agents-view" label="Weergave" tabs={VIEWS} value={view} onChange={choose} />
           <div id="agents-view-panel" role="tabpanel" aria-labelledby={`agents-view-tab-${view}`}>
             {view === 'team' ? (
@@ -99,6 +97,8 @@ export function AgentsPage({ mode, navigate }: SectionProps) {
               <Workshop agents={list} current={orch.data?.[0]} onOpen={open} />
             )}
           </div>
+
+          <OrchestratorPanel items={orch.data} agents={list} error={!!orch.error} navigate={go} />
         </>
       )}
 

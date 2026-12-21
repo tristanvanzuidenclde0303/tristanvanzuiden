@@ -27,6 +27,7 @@ import { CompanyOverview } from './company/CompanyOverview';
 import { AgentsPage } from './company/AgentsPage';
 import { TaskQueue } from './company/TaskQueue';
 import { COSTS_CHANGED, Costs } from './company/Costs';
+import { AssetLibrary } from './sections/AssetLibrary';
 import { Research } from './sections/Research';
 import { ToolRegistry } from './company/ToolRegistry';
 
@@ -55,6 +56,7 @@ const SECTIONS = [
   { id: 'code', label: 'Code', glyph: '⌥', Component: CodeLab },
   { id: 'research', label: 'Research', glyph: '⌕', Component: Research },
   { id: 'memory', label: 'Memory', glyph: '⛁', Component: Memory },
+  { id: 'assets', label: 'Asset Library', glyph: '◫', Component: AssetLibrary },
   { id: 'skills', label: 'Skills', glyph: '✦', Component: Skills },
   { id: 'automations', label: 'Automations', glyph: '↻', Component: Automations },
   { id: 'approvals', label: 'Approvals', glyph: '✓', Component: ApprovalCenter },
@@ -88,6 +90,7 @@ const NAV: { label: string; glyph: string; href: string; section: string; tab?: 
   [
     { label: 'Memory', glyph: '⛁', href: '#/memory/memories', section: 'memory', tab: 'memories' },
     { label: 'Files', glyph: '▣', href: '#/memory/files', section: 'memory', tab: 'files' },
+    { label: 'Asset Library', glyph: '◫', href: '#/assets', section: 'assets' },
   ],
   [
     { label: 'Skills', glyph: '✦', href: '#/skills', section: 'skills' },

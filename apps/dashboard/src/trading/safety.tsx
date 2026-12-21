@@ -89,7 +89,7 @@ export function RiskAlerts({ alerts }: { alerts: RiskAlert[] }) {
 const optNum = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
 
 /** Your hard limits. The server refuses any paper trade that breaks one, and logs it. */
-export function RiskPolicyPanel({ policy, lossToday, currency, onSaved }: { policy: RiskPolicy; lossToday: number; currency: string; onSaved: () => void }) {
+export function RiskPolicyPanel({ policy, lossToday, lossThisWeek = 0, tradesToday = 0, currency, onSaved }: { policy: RiskPolicy; lossToday: number; lossThisWeek?: number; tradesToday?: number; currency: string; onSaved: () => void }) {
   const [f, setF] = useState(() => toForm(policy));
   const [saved, setSaved] = useState(false);
   const save = useAction((p: Parameters<typeof api.setRiskPolicy>[0]) => api.setRiskPolicy(p));
@@ -106,13 +106,19 @@ export function RiskPolicyPanel({ policy, lossToday, currency, onSaved }: { poli
       .map((s) => s.trim().toUpperCase())
       .filter(Boolean),
     requireStop: f.requireStop,
+    weeklyLossLimit: optNum(f.weeklyLossLimit),
+    maxTradesPerDay: optNum(f.maxTradesPerDay),
+    tradingHours: f.hoursOn ? { start: f.hoursStart, end: f.hoursEnd, weekdaysOnly: f.weekdaysOnly } : null,
   };
   const invalid =
     !(values.maxPositionPct > 0 && values.maxPositionPct <= 100) ||
     !(values.maxRiskPct > 0 && values.maxRiskPct <= 100) ||
     !(Number.isInteger(values.maxOpenPositions) && values.maxOpenPositions >= 1) ||
     (values.maxPositionAmount !== null && !(values.maxPositionAmount > 0)) ||
-    (values.dailyLossLimit !== null && !(values.dailyLossLimit > 0));
+    (values.dailyLossLimit !== null && !(values.dailyLossLimit > 0)) ||
+    (values.weeklyLossLimit !== null && !(values.weeklyLossLimit > 0)) ||
+    (values.maxTradesPerDay !== null && !(Number.isInteger(values.maxTradesPerDay) && values.maxTradesPerDay >= 1)) ||
+    (f.hoursOn && (!f.hoursStart || !f.hoursEnd || f.hoursStart === f.hoursEnd));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (invalid) return;
@@ -138,6 +144,36 @@ export function RiskPolicyPanel({ policy, lossToday, currency, onSaved }: { poli
           <input className="ui-input" inputMode="decimal" {...field('dailyLossLimit')} />
         </label>
         <label className="small">
+          Weekverlieslimiet in {currency} (leeg = geen) · deze week {nf(lossThisWeek)} verlies
+          <input className="ui-input" inputMode="decimal" {...field('weeklyLossLimit')} />
+        </label>
+        <label className="small">
+          Maximaal aantal nieuwe trades per dag (leeg = geen) · vandaag {tradesToday}
+          <input className="ui-input" type="number" min={1} max={1000} {...field('maxTradesPerDay')} />
+        </label>
+        <fieldset className="hours">
+          <legend className="small">
+            <label className="check">
+              <input type="checkbox" checked={f.hoursOn} onChange={(e) => (setSaved(false), setF({ ...f, hoursOn: e.target.checked }))} /> Alleen handelen binnen vaste tijden
+            </label>
+          </legend>
+          {f.hoursOn && (
+            <div className="hours__row">
+              <label className="small">
+                Van
+                <input className="ui-input" type="time" {...field('hoursStart')} />
+              </label>
+              <label className="small">
+                Tot
+                <input className="ui-input" type="time" {...field('hoursEnd')} />
+              </label>
+              <label className="small check">
+                <input type="checkbox" checked={f.weekdaysOnly} onChange={(e) => (setSaved(false), setF({ ...f, weekdaysOnly: e.target.checked }))} /> Alleen werkdagen
+              </label>
+            </div>
+          )}
+        </fieldset>
+        <label className="small">
           Maximaal aantal open posities
           <input className="ui-input" type="number" min={1} max={100} {...field('maxOpenPositions')} />
         </label>
@@ -158,7 +194,7 @@ export function RiskPolicyPanel({ policy, lossToday, currency, onSaved }: { poli
             </span>
           )}
         </div>
-        {invalid && <p className="small sig-text--rose">Controleer de getallen: percentages tussen 0 en 100, minstens 1 open positie.</p>}
+        {invalid && <p className="small sig-text--rose">Controleer de getallen: percentages tussen 0 en 100, minstens 1 open positie, en een begin- en eindtijd die verschillen.</p>}
         {save.error && <ErrorState error={save.error} />}
       </form>
     </Panel>
@@ -174,6 +210,12 @@ function toForm(p: RiskPolicy) {
     maxOpenPositions: String(p.maxOpenPositions),
     allowed: p.allowedInstruments.join(', '),
     requireStop: p.requireStop,
+    weeklyLossLimit: p.weeklyLossLimit?.toString() ?? '',
+    maxTradesPerDay: p.maxTradesPerDay?.toString() ?? '',
+    hoursOn: !!p.tradingHours,
+    hoursStart: p.tradingHours?.start ?? '09:00',
+    hoursEnd: p.tradingHours?.end ?? '17:30',
+    weekdaysOnly: p.tradingHours?.weekdaysOnly ?? true,
   };
 }
 

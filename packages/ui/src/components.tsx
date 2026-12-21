@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { DEMO_LABEL, type AppMode, type ConnectionState, type DataOrigin, type RiskLevel } from '@sbos/types';
 
-export type Tone = 'cyan' | 'violet' | 'amber' | 'rose' | 'mint' | 'blue' | 'neutral';
+export type Tone = 'cyan' | 'violet' | 'amber' | 'rose' | 'mint' | 'blue' | 'nav' | 'neutral';
 
 export function Panel({
   label,
@@ -54,7 +54,7 @@ const ORIGIN: Record<DataOrigin, { label: string; tone: Tone; hint: string }> = 
   graphify: { label: 'Graphify', tone: 'blue', hint: 'Uit de Graphify code-index' },
   github: { label: 'GitHub', tone: 'blue', hint: 'Rechtstreeks uit je GitHub-repository' },
   external: { label: 'extern', tone: 'blue', hint: 'Van een externe dienst (bijvoorbeeld een videoprovider)' },
-  automation: { label: 'automation', tone: 'mint', hint: 'Gemaakt door een geplande workflow' },
+  automation: { label: 'automation', tone: 'amber', hint: 'Gemaakt door een geplande workflow' },
   demo: { label: DEMO_LABEL, tone: 'amber', hint: 'Voorbeelddata, niet echt' },
 };
 
@@ -77,7 +77,7 @@ export function RiskBadge({ risk }: { risk: RiskLevel }) {
 }
 
 export function StatusDot({ tone = 'cyan', label }: { tone?: Tone; label: string }) {
-  const color = { cyan: 'var(--cyan)', violet: 'var(--violet)', amber: 'var(--amber)', rose: 'var(--rose)', mint: 'var(--mint)', blue: 'var(--blue)', neutral: 'var(--muted)' }[tone];
+  const color = { cyan: 'var(--cyan)', violet: 'var(--violet)', amber: 'var(--amber)', rose: 'var(--rose)', mint: 'var(--ok)', nav: 'var(--nav)', blue: 'var(--blue)', neutral: 'var(--muted)' }[tone];
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color }}>
       <span className="ui-dot" aria-hidden="true" />

@@ -6,9 +6,36 @@ export interface ResearchSource {
   title: string;
   /** Up to 150 characters the answer is based on. */
   quote?: string;
+  /** How old the page is, as the search engine reported it (e.g. "3 days ago", "April 2, 2026"). Empty = unknown. */
+  pageAge?: string;
 }
 
-export type ResearchPurpose = 'general' | 'youtube_topics';
+export const RESEARCH_PURPOSES = ['general', 'trends', 'competitors', 'youtube_topics', 'youtube_compare', 'marketing', 'source_summary'] as const;
+export type ResearchPurpose = (typeof RESEARCH_PURPOSES)[number];
+
+export const RESEARCH_PURPOSE_LABELS: Record<ResearchPurpose, string> = {
+  general: 'Onderwerp',
+  trends: 'Trends',
+  competitors: 'Concurrenten',
+  youtube_topics: 'YouTube-onderwerpen',
+  youtube_compare: 'YouTube-onderwerpen vergelijken',
+  marketing: 'Marketinginzichten',
+  source_summary: 'Bron samenvatten',
+};
+
+/** A page you keep for later, with your own note. Saving it sends nothing anywhere. */
+export interface SavedSource {
+  id: string;
+  url: string;
+  title: string;
+  note?: string;
+  /** Date of the source as you know it (free text, e.g. "maart 2026"). */
+  sourceDate?: string;
+  tags: string[];
+  /** The research that summarised it, if you asked for one. */
+  summaryReportId?: string;
+  createdAt: string;
+}
 
 /**
  * One web research, run after you approved it. The answer carries [n] marks that point to sources;
@@ -19,7 +46,14 @@ export interface ResearchReport {
   question: string;
   purpose: ResearchPurpose;
   answer: string;
+  /** Two or three sentences; older reports have none. */
+  summary?: string;
+  insights?: string[];
+  /** Where sources disagree. */
+  contradictions?: string[];
+  nextSteps?: string[];
   sources: ResearchSource[];
+  /** Conclusions are in the answer and insights; assumptions are listed apart so they are not read as facts. */
   assumptions: string[];
   uncertainties: string[];
   /** The search queries the model ran. */

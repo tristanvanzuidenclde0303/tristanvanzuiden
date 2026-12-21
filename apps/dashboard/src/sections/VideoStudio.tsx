@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
+  PIPELINE_STAGE_LABELS,
+  pipelineSteps,
   TEXT_POSITIONS,
   VIDEO_ASPECTS,
   VIDEO_JOB_STATUS_LABELS,
@@ -31,6 +33,7 @@ const STATUS_TONE: Record<VideoJobStatus, 'neutral' | 'amber' | 'blue' | 'cyan' 
   processing: 'cyan',
   completed: 'mint',
   failed: 'rose',
+  cancelled: 'neutral',
 };
 
 const ASPECT_LABEL: Record<VideoAspect, string> = {
@@ -65,7 +68,7 @@ export function VideoStudio({ navigate }: SectionProps) {
     <div className="stack">
       <SectionHeader
         title="Video Studio"
-        intro="Upload een video, maak een bewerkplan (knippen, clips, 9:16, ondertitels, tekstlagen, thumbnail) en vraag een render aan. Renders starten pas na je goedkeuring in het Approval Center. Een video heet pas klaar als het renderen gelukt is en het bestand te lezen is. Er wordt nooit iets gepubliceerd."
+        intro="Van bronvideo naar een video die je zelf publiceert. Renders starten pas na je goedkeuring in het Approval Center. Een render heet pas voltooid als FFmpeg zonder fouten stopte en het bestand te lezen is. Er wordt nooit iets gepubliceerd."
         actions={provider.data && <ProviderBadge provider={provider.data} />}
       />
       {provider.data && provider.data.check.state !== 'connected' && provider.data.check.state !== 'demo' && (
@@ -113,6 +116,7 @@ export function VideoStudio({ navigate }: SectionProps) {
             <ProjectEditor
               key={open.id}
               project={open}
+              jobs={jobs.data ?? []}
               asset={assetsById.get(open.assetId)}
               canRender={!!provider.data && provider.data.supports.length > 0}
               onChange={reloadAll}
@@ -195,7 +199,96 @@ function useMediaUrl(id: string | undefined): string | undefined {
   return url;
 }
 
-function ProjectEditor({ project, asset, canRender, onChange, onDeleted }: { project: VideoProject; asset?: VideoAsset; canRender: boolean; onChange: () => void; onDeleted: () => void }) {
+/** One step of the editor: closed it shows only its name and where it stands. */
+function Step({ title, status, open = false, children }: { title: string; status: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="vstep" open={open}>
+      <summary>
+        <span className="vstep__title">{title}</span>
+        <span className="vstep__status">{status}</span>
+      </summary>
+      <div className="stack-s vstep__body">{children}</div>
+    </details>
+  );
+}
+
+/** The ten steps from source to a video you publish yourself. Nothing here publishes. */
+function Pipeline({ project, jobs, onChange }: { project: VideoProject; jobs: VideoJob[]; onChange: () => void }) {
+  const steps = pipelineSteps(project, jobs);
+  const stage = useAction(api.setVideoStage);
+  const done = (s: string) => steps.find((x) => x.stage === s)?.done;
+  const act = async (action: Parameters<typeof api.setVideoStage>[1]) => (await stage.run(project.id, action)) && onChange();
+  const current = steps.findIndex((s) => !s.done);
+  return (
+    <section className="pipeline" aria-labelledby={`pipe-${project.id}`}>
+      <div className="row-between">
+        <h3 id={`pipe-${project.id}`} className="pipeline__title">
+          Content Pipeline
+        </h3>
+        <span className="small muted">
+          {steps.filter((s) => s.done).length} van {steps.length} stappen
+        </span>
+      </div>
+      <ol className="pipeline__steps">
+        {steps.map((s, i) => (
+          <li key={s.stage} className={`pipeline__step ${s.done ? 'is-done' : ''} ${i === current ? 'is-current' : ''}`} title={s.detail}>
+            <span className="pipeline__dot" aria-hidden="true" />
+            <span className="pipeline__label">{PIPELINE_STAGE_LABELS[s.stage]}</span>
+            <span className="sr-only">
+              {s.done ? 'klaar' : i === current ? 'volgende stap' : 'nog niet'}: {s.detail}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="row">
+        {!project.review && (
+          <Button small onClick={() => act('review')} disabled={stage.busy}>
+            Ter review zetten
+          </Button>
+        )}
+        {project.review !== 'approved' && (
+          <Button small variant="approve" onClick={() => act('approve')} disabled={stage.busy || !done('fragments')} title={done('fragments') ? undefined : 'Kies eerst wat er in de video komt'}>
+            Goedkeuren
+          </Button>
+        )}
+        {project.review === 'approved' && !project.readyToPublishAt && (
+          <Button small variant="approve" onClick={() => act('ready')} disabled={stage.busy || !done('exported')} title={done('exported') ? undefined : 'Exporteer eerst een render'}>
+            Klaar om zelf te publiceren
+          </Button>
+        )}
+        {project.review && (
+          <Button small onClick={() => act('reopen')} disabled={stage.busy}>
+            Terugzetten
+          </Button>
+        )}
+      </div>
+      {project.readyToPublishAt && <p className="small text-mint">Klaar sinds {formatDate(project.readyToPublishAt)}. Download de render en publiceer hem zelf; deze app publiceert nooit.</p>}
+      {stage.error && <ErrorState error={stage.error} />}
+    </section>
+  );
+}
+
+function History({ project }: { project: VideoProject }) {
+  const items = [...(project.history ?? [])].reverse();
+  if (!items.length) return null;
+  return (
+    <details className="vstep">
+      <summary>
+        <span className="vstep__title">Geschiedenis</span>
+        <span className="vstep__status">{items.length === 1 ? '1 gebeurtenis' : `${items.length} gebeurtenissen`}</span>
+      </summary>
+      <ol className="vhistory">
+        {items.map((h, i) => (
+          <li key={i}>
+            <time className="mono small muted">{formatDate(h.at)}</time> {h.text}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function ProjectEditor({ project, jobs, asset, canRender, onChange, onDeleted }: { project: VideoProject; jobs: VideoJob[]; asset?: VideoAsset; canRender: boolean; onChange: () => void; onDeleted: () => void }) {
   const src = useMediaUrl(asset?.id);
   const player = useRef<HTMLVideoElement>(null);
   const [now, setNow] = useState(0);
@@ -246,9 +339,10 @@ function ProjectEditor({ project, asset, canRender, onChange, onDeleted }: { pro
   return (
     <Panel label={asset ? `${asset.name} · ${formatBytes(asset.size)}${asset.width ? ` · ${asset.width}×${asset.height}` : ''}` : 'video'} title={project.title}>
       <div className="stack-s">
+        <Pipeline project={project} jobs={jobs} onChange={onChange} />
         {asset ? (
           <Preview asset={asset} edits={next} now={now}>
-            <video ref={player} className="frame__video" src={src} controls preload="metadata" onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} aria-label={`Video ${project.title}`} />
+            <video ref={player} className="frame__video" style={{ objectPosition: `${(next.focusX ?? 0.5) * 100}% ${(next.focusY ?? 0.5) * 100}%` }} src={src} controls preload="metadata" onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} aria-label={`Video ${project.title}`} />
           </Preview>
         ) : (
           <ErrorState error="De video van dit project bestaat niet meer." />
@@ -263,6 +357,7 @@ function ProjectEditor({ project, asset, canRender, onChange, onDeleted }: { pro
 
         <Field label="Titel">{(id) => <input id={id} className="ui-input" value={title} onChange={(e) => setTitle(e.target.value)} />}</Field>
 
+        <Step title="Knippen en clips" status={next.clips?.length ? `${next.clips.length} clips` : next.trim ? `${formatTime(next.trim.start)} – ${formatTime(next.trim.end)}` : 'hele video'} open>
         <fieldset className="fieldset">
           <legend>Begin en einde knippen</legend>
           <div className="row">
@@ -323,7 +418,9 @@ function ProjectEditor({ project, asset, canRender, onChange, onDeleted }: { pro
             </Button>
           </div>
         </fieldset>
+        </Step>
 
+        <Step title="Beeld en kader" status={edits.aspect === 'original' ? 'origineel' : edits.aspect}>
         <fieldset className="fieldset">
           <legend>Beeldformaat</legend>
           <div className="checks">
@@ -333,9 +430,27 @@ function ProjectEditor({ project, asset, canRender, onChange, onDeleted }: { pro
               </label>
             ))}
           </div>
-          {edits.aspect !== 'original' && <p className="muted small">Het beeld wordt gevuld en in het midden bijgesneden.</p>}
+          {edits.aspect !== 'original' && (
+            <div className="row">
+              <label className="focus-range">
+                <span className="small muted">Kader links ↔ rechts</span>
+                <input type="range" min={0} max={100} value={Math.round((edits.focusX ?? 0.5) * 100)} onChange={(e) => setEdits({ ...edits, focusX: Number(e.target.value) / 100 })} aria-label="Kader horizontaal (0 is links, 100 is rechts)" />
+              </label>
+              <label className="focus-range">
+                <span className="small muted">Kader boven ↕ onder</span>
+                <input type="range" min={0} max={100} value={Math.round((edits.focusY ?? 0.5) * 100)} onChange={(e) => setEdits({ ...edits, focusY: Number(e.target.value) / 100 })} aria-label="Kader verticaal (0 is boven, 100 is onder)" />
+              </label>
+              {(edits.focusX !== undefined || edits.focusY !== undefined) && (
+                <Button small onClick={() => setEdits({ ...edits, focusX: undefined, focusY: undefined })}>
+                  Midden
+                </Button>
+              )}
+            </div>
+          )}
         </fieldset>
+        </Step>
 
+        <Step title="Tekst en ondertitels" status={`${parsed.cues.length} regels · ${(edits.overlays ?? []).length} tekstlagen`}>
         <fieldset className="fieldset">
           <legend>Ondertitels</legend>
           <Field label="Regels" hint='Plak een SRT-bestand, of schrijf regels als "0:01.0 --> 0:03.5 Hallo allemaal". Tijden gelden voor de originele video; bij knippen en clips worden ze omgerekend.'>
@@ -351,7 +466,9 @@ function ProjectEditor({ project, asset, canRender, onChange, onDeleted }: { pro
         </fieldset>
 
         <TextLayers overlays={edits.overlays ?? []} onChange={setOverlays} now={outputTimeAt(now, next)} />
+        </Step>
 
+        <Step title="Thumbnail" status={thumbnailAt === undefined ? 'nog niet gekozen' : `op ${formatTime(thumbnailAt)}`}>
         <fieldset className="fieldset">
           <legend>Thumbnail</legend>
           <p className="muted small">Een stilstaand beeld in het gekozen beeldformaat. Tekstlagen met "ook op de thumbnail" komen erop.</p>
@@ -367,7 +484,9 @@ function ProjectEditor({ project, asset, canRender, onChange, onDeleted }: { pro
             )}
           </div>
         </fieldset>
+        </Step>
 
+        <Step title="Titel, hooks en beschrijving" status={description.trim() ? 'beschrijving klaar' : 'beschrijving ontbreekt'}>
         <fieldset className="fieldset">
           <legend>Titels en beschrijving</legend>
           <p className="muted small">Suggesties op basis van de titel (en je beschrijving). Die tekst gaat naar het taalmodel; de video zelf niet.</p>
@@ -389,6 +508,8 @@ function ProjectEditor({ project, asset, canRender, onChange, onDeleted }: { pro
           {project.hooks && <Pre label="Hooks en titels">{project.hooks}</Pre>}
           {project.caption && <Pre label="Caption">{project.caption}</Pre>}
         </fieldset>
+        </Step>
+        <History project={project} />
 
         {error && <ErrorState error={error} />}
         <div className="row">
@@ -655,9 +776,10 @@ function JobsPanel({ jobs, error, reload, assets, navigate }: { jobs?: VideoJob[
               </div>
             )}
             {j.status === 'draft' && j.error && <p className="text-rose small">{j.error}</p>}
+            {j.status === 'cancelled' && <p className="small muted">Geannuleerd{j.finishedAt ? ` op ${formatDate(j.finishedAt)}` : ''}. Er is niets opgeslagen.</p>}
             {j.status === 'completed' && !j.demo && (
               <p className="small text-mint">
-                Klaar: FFmpeg is zonder fouten gestopt en {j.outputAssetIds.length === 1 ? 'het bestand is' : `de ${j.outputAssetIds.length} bestanden zijn`} gecontroleerd{j.finishedAt ? ` (${formatDate(j.finishedAt)})` : ''}. Er is niets gepubliceerd.
+                Voltooid: FFmpeg is zonder fouten gestopt en {j.outputAssetIds.length === 1 ? 'het bestand is' : `de ${j.outputAssetIds.length} bestanden zijn`} gecontroleerd{j.finishedAt ? ` (${formatDate(j.finishedAt)})` : ''}. Er is niets gepubliceerd.
               </p>
             )}
             {j.outputAssetIds.length > 0 && (
@@ -670,9 +792,9 @@ function JobsPanel({ jobs, error, reload, assets, navigate }: { jobs?: VideoJob[
             )}
             {j.outputUrl && j.demo && <p className="mono muted small">{j.outputUrl} (er is geen echt bestand gemaakt)</p>}
             <div className="row">
-              {(j.status === 'draft' || j.status === 'failed') && (
+              {(j.status === 'draft' || j.status === 'failed' || j.status === 'cancelled') && (
                 <Button small variant="approve" disabled={request.busy} onClick={async () => (await request.run(j.id)) && reload()}>
-                  {j.status === 'failed' ? 'Opnieuw aanvragen' : 'Goedkeuring aanvragen'}
+                  {j.status === 'draft' ? 'Goedkeuring aanvragen' : 'Opnieuw aanvragen'}
                 </Button>
               )}
               {j.status === 'awaiting_approval' && (
@@ -685,7 +807,7 @@ function JobsPanel({ jobs, error, reload, assets, navigate }: { jobs?: VideoJob[
                   Annuleren
                 </Button>
               )}
-              {(j.status === 'draft' || j.status === 'failed' || j.status === 'completed') && (
+              {(j.status === 'draft' || j.status === 'failed' || j.status === 'completed' || j.status === 'cancelled') && (
                 <Button small variant="danger" onClick={async () => window.confirm('Deze renderjob verwijderen? Gemaakte bestanden blijven bewaard.') && (await remove.run(j.id), reload())}>
                   Verwijderen
                 </Button>

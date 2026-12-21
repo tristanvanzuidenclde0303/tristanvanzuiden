@@ -9,11 +9,11 @@ const PROVIDER = { model: 'taalmodel', graphify: 'Graphify', github: 'GitHub', v
 
 /** Where information comes from: always shown, so you can see when it is your memory, Graphify or a model. */
 const SOURCE: Record<SourceKind, { label: string; tone: 'neutral' | 'cyan' | 'mint' | 'amber' | 'violet' }> = {
-  memory: { label: 'eigen memory', tone: 'mint' },
-  files: { label: 'bestanden', tone: 'mint' },
-  content: { label: 'Content Studio', tone: 'mint' },
-  video: { label: 'Video Studio', tone: 'mint' },
-  code: { label: 'Code Lab', tone: 'mint' },
+  memory: { label: 'eigen memory', tone: 'neutral' },
+  files: { label: 'bestanden', tone: 'neutral' },
+  content: { label: 'Content Studio', tone: 'neutral' },
+  video: { label: 'Video Studio', tone: 'neutral' },
+  code: { label: 'Code Lab', tone: 'neutral' },
   text: { label: 'jouw tekst', tone: 'neutral' },
   graphify: { label: 'Graphify', tone: 'cyan' },
   github: { label: 'GitHub', tone: 'cyan' },

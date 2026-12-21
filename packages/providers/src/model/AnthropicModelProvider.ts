@@ -94,7 +94,7 @@ export class AnthropicModelProvider implements ModelProvider {
 /** Continuations after pause_turn before we stop; keeps one research bounded. */
 const MAX_CONTINUATIONS = 3;
 
-type Block = { type: string; text?: string; name?: string; input?: unknown; citations?: { type: string; url?: string; title?: string | null; cited_text?: string }[] | null };
+type Block = { type: string; text?: string; name?: string; input?: unknown; content?: unknown; citations?: { type: string; url?: string; title?: string | null; cited_text?: string }[] | null };
 
 /**
  * Web research through Anthropic's web search tool. Searches are capped by max_uses; the answer keeps
@@ -106,6 +106,7 @@ export async function anthropicResearch(client: Anthropic, model: string, effort
   const sources: ResearchCitation[] = [];
   const queries: string[] = [];
   const parts: string[] = [];
+  const ages = new Map<string, string>();
   let searches = 0;
   let inputTokens = 0;
   let outputTokens = 0;
@@ -131,6 +132,9 @@ export async function anthropicResearch(client: Anthropic, model: string, effort
         const q = (block.input as { query?: string } | undefined)?.query;
         if (q && !queries.includes(q)) queries.push(q);
       }
+      if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) {
+        for (const r of block.content as { url?: string; page_age?: string | null }[]) if (r.url && r.page_age) ages.set(r.url, r.page_age);
+      }
       if (block.type !== 'text' || !block.text) continue;
       const marks = new Set<number>();
       for (const c of block.citations ?? []) {
@@ -145,6 +149,7 @@ export async function anthropicResearch(client: Anthropic, model: string, effort
     // A long search turn was paused: send it back unchanged to let the model continue.
     messages.push({ role: 'assistant', content: response.content as unknown as Anthropic.Beta.BetaContentBlockParam[] });
   }
+  for (const s of sources) if (ages.has(s.url)) s.pageAge = ages.get(s.url);
   return { text: parts.join('').trim(), sources, queries, searches, model: usedModel, demo: false, usage: { inputTokens, outputTokens } };
 }
 

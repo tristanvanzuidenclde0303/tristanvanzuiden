@@ -6,6 +6,7 @@ export * from './tools';
 export * from './skills';
 export * from './content';
 export * from './video';
+export * from './assets';
 export * from './code';
 export * from './automations';
 export * from './voice';

@@ -47,7 +47,7 @@ const run = {
   summary: '3 focuspunten',
 };
 
-function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean; problems?: string[] } = { running: false, enabled: false, fromEnv: false }, withResearch = false) {
+function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean; problems?: string[] } = { running: false, enabled: false, fromEnv: false }, withResearch = false, report?: unknown) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -59,6 +59,7 @@ function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean
       if (url === '/api/agents') return json([{ id: 'work', name: 'Work Agent' }, { id: 'research', name: 'Research Agent' }]);
       if (url === '/api/research') return json({ status: 'pending_approval', approvalId: 'apr1', logId: 'l1' });
       if (url === '/api/automations/scheduler') return json({ ...scheduler, running: true, enabled: true });
+      if (url === '/api/night-shift/report') return json(report ?? { since: '2026-12-16T17:00:00.000Z', generatedAt: '2026-12-17T07:00:00.000Z', paused: false, scheduler: { running: false, enabled: 0 }, runs: [], agents: [], drafts: [], videosReady: [], rendersRunning: 0, errors: [], approvalsPending: 0, costUsd: 0, costKnown: true, modelCalls: 0 });
       return json({ id: 'n1', status: 'open' });
     }),
   );
@@ -128,5 +129,18 @@ describe('Automations', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ter goedkeuring aanbieden' }));
     await waitFor(() => expect(calls.find((c) => c.url === '/api/research')?.body).toEqual({ question: 'Wat is er nieuw rond "AI-video"?', purpose: 'general' }));
     expect(await screen.findByRole('button', { name: 'Naar goedkeuringen' })).toBeTruthy();
+  });
+
+  it('shows a morning report, what it may do at night, and cost and sources per job', async () => {
+    const report = { since: '2026-12-16T17:00:00.000Z', generatedAt: '2026-12-17T07:00:00.000Z', paused: true, pausedAt: '2026-12-17T06:00:00.000Z', scheduler: { running: true, enabled: 1 }, runs: [{ id: 'r1', automationId: 'daily-briefing', name: 'Dagelijkse briefing', agentId: 'work', status: 'error', startedAt: '2026-12-17T06:00:00.000Z', summary: '', error: 'kapot', drafts: 0, sources: ['taken'] }], agents: ['work'], drafts: [], videosReady: [{ id: 'v', name: 'Testvideo', stage: 'goedgekeurd' }], rendersRunning: 1, errors: ['Dagelijkse briefing: kapot'], approvalsPending: 2, costUsd: 0.12, costKnown: true, modelCalls: 3 };
+    setup(undefined, false, report);
+    expect(await screen.findByRole('heading', { name: 'Ochtendrapport' })).toBeTruthy();
+    expect(screen.getByText(/Alles staat op pauze/).textContent).toMatch(/1 render\(s\) lopen nog en mogen afmaken/);
+    expect(screen.getByText('Dagelijkse briefing: kapot')).toBeTruthy();
+    expect(screen.getByText('$0.12')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '2 goedkeuring(en) bekijken' })).toBeTruthy();
+    const rules = screen.getByRole('region', { name: 'Wat een automation nooit doet' });
+    expect(within(rules).getByText('Mag ’s nachts')).toBeTruthy();
+    expect(within(rules).getByText('externe berichten sturen')).toBeTruthy();
   });
 });

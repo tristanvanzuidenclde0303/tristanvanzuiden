@@ -61,7 +61,7 @@ export function FoldersPanel({ onChanged }: { onChanged: () => void }) {
                 {l.error ? (
                   <Chip tone="rose">fout</Chip>
                 ) : (
-                  <Chip tone="mint">{l.files ?? 0} bestanden</Chip>
+                  <Chip>{l.files ?? 0} bestanden</Chip>
                 )}
                 <span className="muted">
                   {l.lastSync ? `bijgewerkt ${formatDate(l.lastSync)}` : 'nog niet gelezen'}

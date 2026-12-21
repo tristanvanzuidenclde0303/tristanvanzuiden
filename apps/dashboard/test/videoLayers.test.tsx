@@ -101,7 +101,7 @@ describe('Video Studio: text layers, clips and results', () => {
     setup(project);
     expect(await screen.findByText(/Renderen… 42%/)).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Voortgang Render: Bezig' })).toHaveAttribute('aria-valuenow', '42');
-    expect(screen.getByText(/Klaar: FFmpeg is zonder fouten gestopt en de 2 bestanden zijn gecontroleerd/)).toHaveTextContent('Er is niets gepubliceerd');
+    expect(screen.getByText(/Voltooid: FFmpeg is zonder fouten gestopt en de 2 bestanden zijn gecontroleerd/)).toHaveTextContent('Er is niets gepubliceerd');
     expect(screen.getByRole('button', { name: /Download video talk-9x16\.mp4/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Download ondertitels \(\.srt\) talk\.srt/ })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Render mislukt. FFmpeg stopte met code 1. De schijf is vol.');

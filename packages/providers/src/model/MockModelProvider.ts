@@ -27,8 +27,8 @@ export class MockModelProvider implements ModelProvider {
   async research(request: ResearchRequest): Promise<ResearchResult> {
     const q = request.question.split('\n')[0].slice(0, 160);
     return {
-      text: `${TAG} Voorbeeldantwoord op "${q}". Er is niet echt gezocht. [1]\n\nAannames:\n- DEMO DATA: de vraag gaat over de situatie van nu.\n\nOnzekerheden:\n- DEMO DATA: zonder echte zoekopdracht is niets hiervan gecontroleerd.`,
-      sources: [{ url: 'https://example.com/demo-bron', title: 'DEMO DATA: voorbeeldbron', quote: 'DEMO DATA: geen echte bron.' }],
+      text: `${TAG} Voorbeeldantwoord op "${q}". Er is niet echt gezocht. [1]\n\nSamenvatting:\n${TAG} een korte samenvatting van het voorbeeldantwoord.\n\nKerninzichten:\n- DEMO DATA: eerste inzicht [1]\n- DEMO DATA: tweede inzicht\n\nTegenstrijdigheden:\n- DEMO DATA: geen, er is maar één voorbeeldbron.\n\nAannames:\n- DEMO DATA: de vraag gaat over de situatie van nu.\n\nOnzekerheden:\n- DEMO DATA: zonder echte zoekopdracht is niets hiervan gecontroleerd.\n\nVervolgstappen:\n- DEMO DATA: zoek echt na zodra er een taalmodel is ingesteld.`,
+      sources: [{ url: 'https://example.com/demo-bron', title: 'DEMO DATA: voorbeeldbron', quote: 'DEMO DATA: geen echte bron.', pageAge: 'DEMO DATA: onbekend' }],
       queries: [`DEMO DATA: ${q.slice(0, 60)}`],
       searches: 0,
       model: 'mock',

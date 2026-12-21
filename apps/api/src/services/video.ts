@@ -12,6 +12,7 @@ import {
   type VideoJob,
   type VideoJobKind,
   type VideoProject,
+  pipelineSteps,
 } from '@sbos/types';
 import type { BlobStore } from '../store/BlobStore';
 import type { BrainStore } from '../store/BrainStore';
@@ -99,6 +100,7 @@ export class VideoService implements VideoJobsPort {
       assetId: asset.id,
       edits: { aspect: 'original' },
       contentDraftId: input.contentDraftId,
+      history: [{ at, text: `Project gemaakt van ${asset.name}` }],
       createdAt: at,
       updatedAt: at,
     });
@@ -110,6 +112,62 @@ export class VideoService implements VideoJobsPort {
     const problem = validateEdits(next.edits, this.getAsset(project.assetId)?.durationSec);
     if (problem) throw new VideoError(problem);
     return this.deps.store.putDocument<VideoProject>(VIDEO_COLLECTIONS.projects, next);
+  }
+
+  /** The Content Pipeline of one project: ten steps, worked out from what exists. */
+  pipeline(id: string) {
+    const project = this.getProject(id);
+    if (!project) throw new VideoError('Videoproject bestaat niet.', 404);
+    return pipelineSteps(project, this.list());
+  }
+
+  /**
+   * Your own marks in the pipeline. "Klaar om te publiceren" needs your approval and a finished render, and only
+   * means you can publish it yourself: this app never publishes.
+   */
+  setStage(id: string, action: 'review' | 'approve' | 'reopen' | 'ready' | 'not_ready'): VideoProject {
+    const project = this.getProject(id);
+    if (!project) throw new VideoError('Videoproject bestaat niet.', 404);
+    const steps = pipelineSteps(project, this.list());
+    const done = (stage: string) => steps.find((s) => s.stage === stage)?.done;
+    let patch: Partial<VideoProject>;
+    let text: string;
+    switch (action) {
+      case 'review':
+        patch = { review: 'in_review' };
+        text = 'Ter review gezet';
+        break;
+      case 'approve':
+        if (!done('exported') && !done('clips') && !done('fragments')) throw new VideoError('Kies eerst wat er in de video komt.', 409);
+        patch = { review: 'approved' };
+        text = 'Door jou goedgekeurd';
+        break;
+      case 'reopen':
+        patch = { review: undefined, readyToPublishAt: undefined };
+        text = 'Teruggezet om aan te passen';
+        break;
+      case 'ready':
+        if (project.review !== 'approved') throw new VideoError('Keur de video eerst goed.', 409);
+        if (!done('exported')) throw new VideoError('Er is nog geen voltooide render. Exporteer de video eerst.', 409);
+        patch = { readyToPublishAt: this.nowIso() };
+        text = 'Klaar gezet om handmatig te publiceren';
+        break;
+      case 'not_ready':
+        patch = { readyToPublishAt: undefined };
+        text = 'Niet meer klaar om te publiceren';
+        break;
+    }
+    return this.log({ ...project, ...patch, updatedAt: this.nowIso() }, text);
+  }
+
+  private log(project: VideoProject, text: string): VideoProject {
+    const history = [...(project.history ?? []), { at: this.nowIso(), text }].slice(-60);
+    return this.deps.store.putDocument<VideoProject>(VIDEO_COLLECTIONS.projects, { ...project, history });
+  }
+
+  private logFor(job: VideoJob, text: string): void {
+    const project = job.projectId ? this.getProject(job.projectId) : undefined;
+    if (project) this.log(project, text);
   }
   deleteProject(id: string): void {
     if (!this.getProject(id)) throw new VideoError('Videoproject bestaat niet.', 404);
@@ -154,7 +212,7 @@ export class VideoService implements VideoJobsPort {
       const drawn = layers.length ? { layers, designWidth: input.designWidth } : {};
       spec =
         input.kind === 'thumbnail'
-          ? { thumbnailAt: project.thumbnailAt, edits: { aspect: project.edits.aspect }, ...drawn }
+          ? { thumbnailAt: project.thumbnailAt, edits: { aspect: project.edits.aspect, focusX: project.edits.focusX, focusY: project.edits.focusY }, ...drawn }
           : { edits: structuredClone(project.edits) as VideoEditSpec, ...drawn };
       title = `${input.kind === 'thumbnail' ? 'Thumbnail' : 'Render'}: ${project.title}`;
     }
@@ -310,7 +368,8 @@ export class VideoService implements VideoJobsPort {
     if (!ACTIVE.has(job.status)) throw new VideoError('Alleen een lopende render kun je annuleren.', 409);
     if (job.providerJobId) await this.deps.provider.cancel?.(job.providerJobId);
     this.cleanup(job.id);
-    return this.save({ ...job, status: 'failed', error: 'Geannuleerd door jou.', finishedAt: this.nowIso() });
+    this.logFor(job, `${job.kind === 'thumbnail' ? 'Thumbnail' : 'Render'} geannuleerd`);
+    return this.save({ ...job, status: 'cancelled', error: 'Geannuleerd door jou.', finishedAt: this.nowIso() });
   }
 
   deleteJob(id: string): void {
@@ -328,23 +387,32 @@ export class VideoService implements VideoJobsPort {
     if (this.ticking) return;
     this.ticking = true;
     try {
-      for (const job of this.list().filter((j) => ACTIVE.has(j.status) && j.providerJobId)) {
+      for (const listed of this.list().filter((j) => ACTIVE.has(j.status) && j.providerJobId)) {
         let state: Awaited<ReturnType<VideoProvider['poll']>>;
         try {
-          state = await this.deps.provider.poll(job.providerJobId!);
+          state = await this.deps.provider.poll(listed.providerJobId!);
         } catch {
           continue; // network hiccup at a hosted provider: try again on the next tick
         }
+        // Cancelled while we waited for the provider: keep "geannuleerd".
+        const job = await this.get(listed.id);
+        if (!job || !ACTIVE.has(job.status)) continue;
+        const what = job.kind === 'thumbnail' ? 'Thumbnail' : 'Render';
         if (state.state === 'completed') {
           try {
             const outputs = await this.storeOutputs(job, state.outputs ?? []);
+            // Never "voltooid" without a result: a run that wrote no file has failed.
+            if (outputs.length === 0 && !state.outputUrl) throw new Error('de provider leverde geen bestand op.');
             this.save({ ...job, status: 'completed', progress: 100, outputAssetIds: outputs.map((a) => a.id), outputUrl: state.outputUrl, finishedAt: this.nowIso() });
+            this.logFor(job, `${what} voltooid`);
           } catch (err) {
-            this.save({ ...job, status: 'failed', error: `Render klaar, maar opslaan mislukte: ${err instanceof Error ? err.message : String(err)}`, finishedAt: this.nowIso() });
+            this.save({ ...job, status: 'failed', error: `Render mislukt: ${err instanceof Error ? err.message : String(err)}`, finishedAt: this.nowIso() });
+            this.logFor(job, `${what} mislukt`);
           }
           this.cleanup(job.id);
         } else if (state.state === 'failed') {
           this.save({ ...job, status: 'failed', progress: state.progress, error: state.error ?? 'Onbekende fout bij de provider.', finishedAt: this.nowIso() });
+          this.logFor(job, `${what} mislukt`);
           this.cleanup(job.id);
         } else if (state.state !== job.status || state.progress !== job.progress) {
           this.save({ ...job, status: state.state, progress: state.progress });

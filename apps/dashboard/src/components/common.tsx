@@ -16,12 +16,25 @@ export function formatDate(iso: string | undefined): string {
   return new Date(iso).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
+/** First sentence of a text, for a short page intro; the rest goes behind "Meer uitleg". */
+export function splitIntro(intro: string): [string, string] {
+  const m = /^(.+?[.!?])\s+(?=[A-Z0-9"“(])/.exec(intro);
+  return m ? [m[1], intro.slice(m[0].length)] : [intro, ''];
+}
+
 export function SectionHeader({ title, intro, actions }: { title: string; intro?: string; actions?: ReactNode }) {
+  const [lead, more] = intro ? splitIntro(intro) : ['', ''];
   return (
     <header className="section-head">
-      <div>
+      <div className="section-head__text">
         <h1 className="section-head__title">{title}</h1>
-        {intro && <p className="section-head__intro">{intro}</p>}
+        {lead && <p className="section-head__intro">{lead}</p>}
+        {more && (
+          <details className="section-head__more">
+            <summary>Meer uitleg</summary>
+            <p>{more}</p>
+          </details>
+        )}
       </div>
       {actions && <div className="section-head__actions">{actions}</div>}
     </header>

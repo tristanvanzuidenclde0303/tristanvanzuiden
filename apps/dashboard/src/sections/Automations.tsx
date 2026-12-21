@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AUTOMATION_NEVER, type AutomationDefinition, type AutomationRun, type AutomationTrigger } from '@sbos/types';
+import { AUTOMATION_NEVER, NIGHT_SHIFT_ALLOWED, NIGHT_SHIFT_NEVER, type AutomationDefinition, type AutomationRun, type AutomationTrigger, type MorningReport } from '@sbos/types';
 import { Button, Chip, EmptyState, ErrorState, LoadingState, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api } from '../api';
@@ -16,17 +16,35 @@ const TOOL_LABEL: Record<string, string> = {
 /** Always visible: what a background job can never do. */
 function NeverPanel() {
   return (
-    <section className="trading-rules" aria-label="Wat een automation nooit doet">
+    <section className="trading-rules night-rules" aria-label="Wat een automation nooit doet">
       <p>
-        <strong>Automations staan standaard uit en maken alleen concepten.</strong> Een achtergrondtaak doet nooit:
+        <strong>Standaard uit. Alleen concepten.</strong>
       </p>
-      <ul>
-        {AUTOMATION_NEVER.map((n) => (
-          <li key={n.id}>
-            <b>{n.label}</b>: {n.detail}
-          </li>
-        ))}
-      </ul>
+      <div className="night-rules__cols">
+        <div>
+          <h3 className="night-rules__title tone-ok">Mag ’s nachts</h3>
+          <ul>
+            {NIGHT_SHIFT_ALLOWED.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h3 className="night-rules__title tone-danger">Nooit</h3>
+          <ul>
+            {AUTOMATION_NEVER.map((n) => (
+              <li key={n.id}>
+                <b>{n.label}</b>: {n.detail}
+              </li>
+            ))}
+            {NIGHT_SHIFT_NEVER.map((n) => (
+              <li key={n}>
+                <b>{n}</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
       <p className="muted small">De app weigert elke andere tool voor een achtergrondtaak, en controleert bij het opstarten dat de toegestane tools geen goedkeuring nodig hebben.</p>
     </section>
   );
@@ -54,9 +72,10 @@ export function Automations({ navigate }: SectionProps) {
   return (
     <div className="stack">
       <SectionHeader
-        title="Automations"
-        intro="Achtergrondtaken die op vaste tijden concepten voor je klaarzetten: een briefing, een weekplanning, contentideeën, conceptposts. Alles staat standaard uit. Jij zet een taak aan en beslist per concept of je het houdt."
+        title="Night Shift"
+        intro="Taken die op vaste tijden concepten voor je klaarzetten. Alles staat standaard uit; jij beslist per concept of je het houdt."
       />
+      <MorningReportPanel version={(data.data?.runs ?? []).map((r) => r.id + r.status).join()} navigate={navigate} />
       <NeverPanel />
       {data.loading && <LoadingState />}
       {!!s?.problems?.length && (
@@ -112,7 +131,7 @@ export function Automations({ navigate }: SectionProps) {
           </div>
           <div className="card-grid">
             {list.map((a) => (
-              <AutomationCard key={a.id} a={a} plannerOn={!!s?.running} onChange={data.reload} />
+              <AutomationCard key={a.id} a={a} plannerOn={!!s?.running} runs={(data.data?.runs ?? []).filter((r) => r.automationId === a.id)} onChange={data.reload} />
             ))}
           </div>
         </section>
@@ -129,7 +148,7 @@ export function Automations({ navigate }: SectionProps) {
   );
 }
 
-function AutomationCard({ a, plannerOn, onChange }: { a: AutomationDefinition; plannerOn: boolean; onChange: () => void }) {
+function AutomationCard({ a, plannerOn, runs, onChange }: { a: AutomationDefinition; plannerOn: boolean; runs: AutomationRun[]; onChange: () => void }) {
   const run = useAction(api.runAutomation);
   const toggle = useAction(api.setAutomationEnabled);
   return (
@@ -142,10 +161,20 @@ function AutomationCard({ a, plannerOn, onChange }: { a: AutomationDefinition; p
           </Chip>
           <Chip tone="amber">alleen concepten</Chip>
           {a.running && <Chip tone="blue">draait nu</Chip>}
+          {a.lastStatus === 'error' && <Chip tone="rose">laatste run mislukt</Chip>}
         </div>
+        {!!a.errorStreak && a.errorStreak > 1 && (
+          <p className="small tone-danger" role="status">
+            {a.errorStreak} mislukte runs op rij. Bij de limiet (onder Kosten) gaat hij vanzelf uit.
+          </p>
+        )}
         <dl className="run__plan small">
           <dt>Mag gebruiken</dt>
           <dd>{a.tools.length ? a.tools.map((t) => TOOL_LABEL[t] ?? t).join(', ') : a.sends ? 'alleen lezen (zie hieronder) en een conceptnotitie maken' : 'alleen je eigen gegevens lezen en een conceptnotitie maken'}</dd>
+          <dt>Bronnen</dt>
+          <dd>{a.sources?.join(', ') ?? '—'}</dd>
+          <dt>Verwachte kosten</dt>
+          <dd>{a.expectedCost ?? '—'}</dd>
           <dt>Wat het verstuurt</dt>
           <dd>{a.sends ?? 'Niets: werkt alleen met je eigen gegevens op deze computer.'}</dd>
           <dt>Volgende keer</dt>
@@ -165,6 +194,19 @@ function AutomationCard({ a, plannerOn, onChange }: { a: AutomationDefinition; p
             {a.enabled ? 'Uitzetten' : 'Inplannen'}
           </Button>
         </div>
+        {runs.length > 0 && (
+          <details className="section-head__more">
+            <summary>Runlog ({runs.length})</summary>
+            <ul className="plain-list small">
+              {runs.slice(0, 8).map((r) => (
+                <li key={r.id}>
+                  <span className="mono muted">{formatDate(r.startedAt)}</span> {r.status === 'ok' ? 'klaar' : r.status === 'error' ? 'mislukt' : 'bezig'}
+                  {r.costUsd ? ` · $${r.costUsd.toFixed(3)}` : ''} · {r.error ?? r.summary}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {a.configurable?.includes('topics') && <TopicsForm a={a} onSaved={onChange} />}
         {(run.error ?? toggle.error) && <ErrorState error={(run.error ?? toggle.error)!} />}
       </div>
@@ -270,5 +312,93 @@ function TopicsForm({ a, onSaved }: { a: AutomationDefinition; onSaved: () => vo
       </div>
       {save.error && <ErrorState error={save.error} />}
     </form>
+  );
+}
+
+/** What happened since yesterday evening: runs, agents, drafts, videos, errors, approvals and costs. */
+function MorningReportPanel({ version, navigate }: { version: string; navigate: SectionProps['navigate'] }) {
+  const r = useApi(() => api.morningReport(), [version]);
+  const d: MorningReport | undefined = r.data && Array.isArray(r.data.runs) ? r.data : undefined;
+  if (r.error) return <ErrorState error={r.error} onRetry={r.reload} />;
+  if (!d) return r.loading ? <LoadingState /> : null;
+  const failed = d.runs.filter((x) => x.status === 'error').length;
+  return (
+    <Panel label={`sinds ${formatDate(d.since)}`} title="Ochtendrapport">
+      <div className="stack-s">
+        {d.paused && (
+          <p className="notice notice--warn small" role="status">
+            Alles staat op pauze{d.pausedAt ? ` sinds ${formatDate(d.pausedAt)}` : ''}: geen modelaanroepen, geen nieuwe automations en geen externe acties.
+            {d.rendersRunning > 0 ? ` ${d.rendersRunning} render(s) lopen nog en mogen afmaken; annuleren kan in Video Studio.` : ' Er loopt niets meer.'}
+          </p>
+        )}
+        <dl className="report-grid">
+          <div>
+            <dt>Runs</dt>
+            <dd>
+              {d.runs.length}
+              {failed > 0 && <span className="tone-danger"> · {failed} mislukt</span>}
+            </dd>
+          </div>
+          <div>
+            <dt>Concepten</dt>
+            <dd>{d.drafts.length}</dd>
+          </div>
+          <div>
+            <dt>Video’s klaar</dt>
+            <dd>{d.videosReady.length}</dd>
+          </div>
+          <div>
+            <dt>Goedkeuringen</dt>
+            <dd>{d.approvalsPending}</dd>
+          </div>
+          <div>
+            <dt>API-kosten</dt>
+            <dd>
+              ${d.costUsd.toFixed(2)}
+              {!d.costKnown && <span className="muted small"> (deels onbekend)</span>}
+            </dd>
+          </div>
+          <div>
+            <dt>Renders bezig</dt>
+            <dd>{d.rendersRunning}</dd>
+          </div>
+        </dl>
+        {d.runs.length === 0 ? (
+          <p className="muted small">Vannacht is er niets gedraaid{d.scheduler.running ? '.' : ': de planner staat uit.'}</p>
+        ) : (
+          <ul className="plain-list small">
+            {d.runs.map((x) => (
+              <li key={x.id}>
+                <b>{x.name}</b> <span className="muted">({x.agentId})</span> · {x.status === 'ok' ? `${x.drafts} concept(en)` : x.status === 'error' ? <span className="tone-danger">mislukt</span> : 'bezig'}
+                {x.sources.length > 0 && <span className="muted"> · bronnen: {x.sources.join(', ')}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {d.videosReady.length > 0 && (
+          <p className="small">
+            Klaar om zelf te publiceren of goedgekeurd: {d.videosReady.map((v) => v.name).join(', ')}.{' '}
+            <button type="button" className="link-btn" onClick={() => navigate('video')}>
+              Naar Video Studio
+            </button>
+          </p>
+        )}
+        {d.errors.length > 0 && (
+          <div>
+            <h3 className="facts__title tone-danger">Fouten</h3>
+            <ul className="plain-list small">
+              {d.errors.map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {d.approvalsPending > 0 && (
+          <Button small onClick={() => navigate('approvals')}>
+            {d.approvalsPending} goedkeuring(en) bekijken
+          </Button>
+        )}
+      </div>
+    </Panel>
   );
 }

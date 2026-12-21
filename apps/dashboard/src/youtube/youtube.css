@@ -86,7 +86,7 @@
   font-variant-numeric: tabular-nums;
 }
 .yt-tile__change--up {
-  color: var(--mint);
+  color: var(--ok);
 }
 .yt-tile__change--down {
   color: var(--rose);
@@ -141,7 +141,7 @@
   display: grid;
   gap: 0.15rem;
   padding: 0.55rem 0 0.55rem 0.75rem;
-  border-left: 2px solid var(--mint);
+  border-left: 2px solid var(--ok);
   margin-bottom: 0.5rem;
 }
 .yt-signal--warn {
@@ -240,11 +240,11 @@
 .yt-variant__added {
   margin: 0;
   padding: 0.45rem 0.6rem;
-  background: rgb(46 230 214 / 0.08);
+  background: rgb(164 139 255 / 0.08);
   border-radius: var(--radius-s);
 }
 .yt-variant__added strong {
-  color: var(--mint);
+  color: var(--violet);
   margin-right: 0.3rem;
 }
 .yt-variant__body {
@@ -431,7 +431,7 @@
   border-top-color: var(--amber);
 }
 .yt-part--approved {
-  border-top-color: var(--mint);
+  border-top-color: var(--ok);
 }
 .yt-part--rejected {
   border-top-color: var(--rose);

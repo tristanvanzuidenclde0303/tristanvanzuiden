@@ -564,3 +564,46 @@
     right: 10px;
   }
 }
+
+/* ---------- Nachtwacht: keep the command bar compact ---------- */
+.shell--brain .main > .ui-demo-banner {
+  position: absolute;
+  z-index: 6;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+.bv-command__form {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+/* voice status stays readable for screen readers; the input keeps its room */
+.bv-command .ptt__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.bv-command__input {
+  flex: 1 1 200px;
+}
+.bv-command__form::after {
+  content: '';
+  order: 9;
+  flex-basis: 100%;
+  height: 0;
+}
+.bv-command .ptt__more,
+.bv-command .ptt__history {
+  order: 10;
+  font-size: 12px;
+  margin-right: 14px;
+}
+.bv-command .ptt__more summary,
+.bv-command .ptt__history summary {
+  color: var(--faint);
+}

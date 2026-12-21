@@ -50,6 +50,24 @@ export const AUTOMATIONS: Definition[] = [
   },
 ];
 
+/** Jobs that call the language model (and so can cost money). The rest only read and write locally. */
+const USES_MODEL = new Set(['draft-posts', 'video-suggestions']);
+
+/** Where each job reads from, shown per automation. */
+const SOURCES: Record<string, string[]> = {
+  'daily-briefing': ['taken', 'agenda', 'notities'],
+  'weekly-planning': ['taken', 'projecten'],
+  'collect-content-ideas': ['ideeën met tag "content"'],
+  'open-tasks-summary': ['taken', 'projecten'],
+  'repo-changes': ['Graphify (alleen lezen)'],
+  'draft-posts': ['open contentconcepten', 'taalmodel'],
+  'video-suggestions': ['open contentconcepten', 'taalmodel'],
+  'youtube-analysis': ['YouTube Data API (alleen lezen)', 'contentkalender'],
+  'scheduled-research': ['jouw onderwerpen', 'open projecten'],
+  'project-updates': ['projecten', 'taken'],
+  'marketing-report': ['Content Studio', 'videokalender', 'research'],
+};
+
 /** "YYYY-MM-DD" in local time (the schedule is in local time too). */
 export function localDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -107,7 +125,15 @@ export class AutomationService {
     private readonly now: () => Date,
     private readonly fromEnv = false,
     /** Cost controls: global pause and the most runs per day. */
-    private readonly limits: { paused: () => boolean; maxRunsPerDay: () => number; agentPaused?: (agentId: string) => boolean } = { paused: () => false, maxRunsPerDay: () => 12 },
+    private readonly limits: {
+      paused: () => boolean;
+      maxRunsPerDay: () => number;
+      agentPaused?: (agentId: string) => boolean;
+      /** Estimated model cost booked on one run. */
+      costOf?: (runId: string) => number | undefined;
+      /** Failures in a row before an automation is switched off. */
+      errorLimit?: () => number;
+    } = { paused: () => false, maxRunsPerDay: () => 12 },
     /** Read-only sources for the per-agent jobs, and each agent's tool list for the safety check. */
     private readonly sources: AutomationSources = {},
   ) {
@@ -151,8 +177,8 @@ export class AutomationService {
 
   list(): AutomationDefinition[] {
     const now = this.now();
-    const lastRuns = new Map<string, string>();
-    for (const r of this.runs()) if (!lastRuns.has(r.automationId)) lastRuns.set(r.automationId, r.startedAt);
+    const lastRuns = new Map<string, AutomationRun>();
+    for (const r of this.runs()) if (!lastRuns.has(r.automationId)) lastRuns.set(r.automationId, r);
     return AUTOMATIONS.map((a) => {
       const enabled = this.state.enabled.includes(a.id);
       return {
@@ -160,10 +186,25 @@ export class AutomationService {
         ...(a.configurable ? { settings: this.state.settings?.[a.id] ?? {} } : {}),
         enabled,
         nextRunAt: enabled ? nextRun(a, now, this.state.lastDay?.[a.id])?.toISOString() : undefined,
-        lastRunAt: lastRuns.get(a.id),
+        lastRunAt: lastRuns.get(a.id)?.startedAt,
+        lastStatus: lastRuns.get(a.id)?.status,
+        errorStreak: this.errorStreak(a.id),
         running: this.inFlight.has(a.id),
+        expectedCost: USES_MODEL.has(a.id) ? 'enkele centen per run (taalmodel, binnen je limiet per taak)' : 'geen modelkosten',
+        sources: SOURCES[a.id] ?? ['je eigen Second Brain'],
       };
     });
+  }
+
+  /** Failed runs in a row for one automation, newest first. */
+  errorStreak(id: string): number {
+    let n = 0;
+    for (const r of this.runs()) {
+      if (r.automationId !== id || r.status === 'running') continue;
+      if (r.status !== 'error') break;
+      n++;
+    }
+    return n;
   }
 
   setEnabled(id: string, enabled: boolean): AutomationDefinition {
@@ -280,12 +321,25 @@ export class AutomationService {
     this.store.putDocument(COLLECTIONS.automationRuns, run);
     try {
       // Booked on the agent the job works for, so each agent's costs include its automations.
-      const { drafts, summary } = await withUsage({ agentId: this.def(id).agentId as AgentId, purpose: `Automation ${this.def(id).name}` }, () => this.execute(id));
+      // The run id is the job id, so the token and cost limits per task apply to each run.
+      const { drafts, summary } = await withUsage({ agentId: this.def(id).agentId as AgentId, jobId: run.id, purpose: `Automation ${this.def(id).name}` }, () => this.execute(id));
       Object.assign(run, { status: 'ok', createdDrafts: drafts.map((d) => d.id), drafts, summary, finishedAt: this.now().toISOString() });
     } catch (err) {
       Object.assign(run, { status: 'error', error: err instanceof Error ? err.message : String(err), finishedAt: this.now().toISOString() });
     } finally {
       this.inFlight.delete(id);
+    }
+    const cost = this.limits.costOf?.(run.id);
+    if (cost) run.costUsd = cost;
+    if (run.status === 'error') {
+      const limit = this.limits.errorLimit?.() ?? 3;
+      const streak = 1 + this.errorStreak(id);
+      if (limit > 0 && streak >= limit && this.state.enabled.includes(id)) {
+        this.state.enabled = this.state.enabled.filter((x) => x !== id);
+        this.save();
+        run.autoDisabled = true;
+        run.error = `${run.error} · Uitgezet na ${streak} mislukte runs op rij. Zet hem weer aan als het probleem is opgelost.`;
+      }
     }
     return this.store.putDocument(COLLECTIONS.automationRuns, run);
   }

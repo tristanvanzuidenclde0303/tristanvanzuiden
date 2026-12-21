@@ -757,8 +757,8 @@ div.entity-row__btn {
   white-space: pre;
 }
 .diff__add {
-  color: var(--mint);
-  background: rgb(46 230 214 / 0.06);
+  color: var(--ok);
+  background: rgb(67 217 154 / 0.07);
   display: block;
 }
 .diff__del {
@@ -851,8 +851,8 @@ div.entity-row__btn {
 }
 
 .notice--ok {
-  border-color: var(--mint);
-  background: color-mix(in srgb, var(--mint) 8%, transparent);
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 8%, transparent);
 }
 
 /* ---- graphify ---- */
@@ -1574,7 +1574,7 @@ kbd {
   border-radius: var(--radius-s);
 }
 .text-mint {
-  color: var(--mint);
+  color: var(--ok);
 }
 
 /* Code Lab */

@@ -249,7 +249,7 @@
   text-align: center;
   color: var(--muted);
 }
-.orch-plan__step--done .orch-plan__mark { color: var(--mint); }
+.orch-plan__step--done .orch-plan__mark { color: var(--ok); }
 .orch-plan__step--failed .orch-plan__mark { color: var(--rose); }
 .orch-plan__step--awaiting_approval .orch-plan__mark { color: var(--mint); font-weight: 700; }
 .orch-plan__step--running { color: var(--amber); }

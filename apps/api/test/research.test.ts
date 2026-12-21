@@ -120,8 +120,11 @@ describe('web research', () => {
   });
 
   it('splits the answer from its assumptions and uncertainties', () => {
-    expect(splitResearch('A\nB\n\n**Onzekerheden:**\n- u1\n\n## Aannames\n1. a1\n- a2')).toEqual({ answer: 'A\nB', assumptions: ['a1', 'a2'], uncertainties: ['u1'] });
-    expect(splitResearch('Alleen tekst')).toEqual({ answer: 'Alleen tekst', assumptions: [], uncertainties: [] });
+    expect(splitResearch('A\nB\n\n**Onzekerheden:**\n- u1\n\n## Aannames\n1. a1\n- a2')).toMatchObject({ answer: 'A\nB', assumptions: ['a1', 'a2'], uncertainties: ['u1'] });
+    expect(splitResearch('Alleen tekst')).toEqual({ answer: 'Alleen tekst', summary: '', insights: [], contradictions: [], assumptions: [], uncertainties: [], nextSteps: [] });
+    expect(
+      splitResearch('Tekst [1]\n\nSamenvatting:\nKort gezegd A.\nEn B.\n\nKerninzichten:\n- i1 [1]\n\nTegenstrijdigheden:\n- bron 1 zegt X, bron 2 Y\n\nAannames:\n- a1\n\nOnzekerheden:\n- u1\n\nVervolgstappen:\n- s1\n- s2'),
+    ).toEqual({ answer: 'Tekst [1]', summary: 'Kort gezegd A. En B.', insights: ['i1 [1]'], contradictions: ['bron 1 zegt X, bron 2 Y'], assumptions: ['a1'], uncertainties: ['u1'], nextSteps: ['s1', 's2'] });
   });
 
   it('keeps only sources the search returned, numbers them and continues a paused turn', async () => {

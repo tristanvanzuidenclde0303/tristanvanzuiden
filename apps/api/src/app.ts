@@ -1,5 +1,6 @@
 import { TradingGuard } from './services/tradingGuard';
 import { ResearchService } from './services/research';
+import { AssetService } from './services/assets';
 import { YouTubePlanService } from './services/youtubePlan';
 import { YouTubeService } from './services/youtube';
 import { YouTubeChannelService } from './services/youtubeChannel';
@@ -80,6 +81,9 @@ export function createApp(options: AppOptions) {
   const maxUploadBytes = Math.max(1, Number(options.env.FILES_MAX_MB ?? 25)) * 1024 * 1024;
   const maxVideoBytes = Math.max(1, Number(options.env.VIDEO_MAX_MB ?? 2048)) * 1024 * 1024;
   const videoBlobs: BlobStore = options.videoDir ? new DiskBlobStore(options.videoDir) : new MemoryBlobStore();
+  // Asset Library files: their own folder, so deleting a video never removes an asset (and the other way round).
+  const assetBlobs: BlobStore = options.videoDir ? new DiskBlobStore(options.videoDir.replace(/-video$/, '-assets')) : new MemoryBlobStore();
+  const assets = new AssetService({ store, blobs: assetBlobs, now });
   const docs = documentAdapters(store);
   const created: Providers = { ...createProviders(options.env, mode, { graphifyOAuth: options.graphifyOAuth }), ...options.providers };
   // Every model call is booked (tokens, estimated cost, agent) and checked against the optional budget.
@@ -138,7 +142,13 @@ export function createApp(options: AppOptions) {
     registry,
     now,
     options.env.AUTOMATIONS_ENABLED === 'true',
-    { paused: () => usage.paused, maxRunsPerDay: () => usage.settings().maxAutomationRunsPerDay, agentPaused: (id) => agentPause.isPaused(id) },
+    {
+      paused: () => usage.paused,
+      maxRunsPerDay: () => usage.settings().maxAutomationRunsPerDay,
+      agentPaused: (id) => agentPause.isPaused(id),
+      costOf: (runId) => usage.totalsForJob(runId).costUsd,
+      errorLimit: () => usage.settings().automationErrorLimit,
+    },
     {
       youtubeStats: () => youtube.stats(),
       plannedVideos: () => youtubePlan.plan(),
@@ -166,7 +176,7 @@ export function createApp(options: AppOptions) {
     now,
     demo: mode === 'demo',
   });
-  const research = new ResearchService({ store, registry });
+  const research = new ResearchService({ store, registry, now });
   const youtubePlan = new YouTubePlanService({
     store,
     model: providers.model,
@@ -254,6 +264,8 @@ export function createApp(options: AppOptions) {
     maxVideoBytes,
     videoBlobs,
     video,
+    assets,
+    assetBlobs,
     uploadTmpDir: options.videoDir ? `${options.videoDir}-uploads` : undefined,
     docs,
     providers,

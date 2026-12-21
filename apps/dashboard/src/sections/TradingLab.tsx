@@ -6,9 +6,19 @@ import { api, type TradeWithMetrics } from '../api';
 import { useAction, useApi } from '../useApi';
 import { SectionHeader, formatDate } from '../components/common';
 import { KILL_CHANGED, KillSwitchPanel, MarketPanel, RiskAlerts, RiskPolicyPanel, TradingLogPanel } from '../trading/safety';
+import { BacktestPanel, DailyReportPanel, LiveTradingPanel, WatchlistPanel } from '../trading/riskcenter';
+import { Tabs } from '../components/Tabs';
 import { AccountPanel, AnalysisForm, AnalysisView, EvaluationPanel, MetricsView, NewTrade, TradingRules, money } from '../trading/panels';
 
 type Filter = 'open' | 'closed' | 'all';
+type View = 'practice' | 'risk' | 'market' | 'analysis';
+const VIEWS: readonly { id: View; label: string }[] = [
+  { id: 'practice', label: 'Oefenen' },
+  { id: 'risk', label: 'Risk Center' },
+  { id: 'market', label: 'Markt' },
+  { id: 'analysis', label: 'Analyse' },
+];
+const VIEW_KEY = 'sbos:trading-view';
 
 export function TradingLab({ mode }: SectionProps) {
   const account = useApi(() => api.tradingAccount(), []);
@@ -16,6 +26,18 @@ export function TradingLab({ mode }: SectionProps) {
   const analyses = useApi(() => api.tradingAnalyses(), []);
   const paperEval = useApi(() => api.tradingEvaluation('paper'), [trades.data]);
   const [filter, setFilter] = useState<Filter>('open');
+  const [view, setView] = useState<View>(() => {
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(VIEW_KEY) : null;
+    return VIEWS.some((v) => v.id === saved) ? (saved as View) : 'practice';
+  });
+  const choose = (v: View) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* private mode: the choice just isn't remembered */
+    }
+  };
   const [openId, setOpenId] = useState<string>();
   const currency = account.data?.currency ?? 'EUR';
   const list = (trades.data ?? []).filter((t) => filter === 'all' || t.status === filter);
@@ -31,68 +53,96 @@ export function TradingLab({ mode }: SectionProps) {
   const g = guard.data?.kill && guard.data.policy && guard.data.market ? guard.data : undefined;
   const logVersion = [g?.kill.at, g?.policy.updatedAt, trades.data?.length, (trades.data ?? []).map((t) => t.updatedAt).join(), analyses.data?.length].join('|');
 
+  const strategies = [...new Set((trades.data ?? []).map((t) => t.strategy).filter((x): x is string => !!x))].sort();
+
   return (
     <div className="stack">
-      <SectionHeader
-        title="Trading Lab"
-        intro="Marktanalyses, strategieën, scenario’s en risico’s; oefenen met paper trading; een handelslogboek met hypotheses en aannames; en evaluatie van eerdere trades. Bij alles zie je de risico’s, aannames, onzekerheden en wat er ontbreekt."
-      />
+      <SectionHeader title="Trading Lab" intro="Oefenen met paper trading, met je risico’s, aannames en ontbrekende gegevens altijd in beeld. Geen echte orders, geen geld, geen broker." />
       <TradingRules />
       {guard.error && <ErrorState error={guard.error} onRetry={guard.reload} />}
       {g && <KillSwitchPanel kill={g.kill} onChanged={guard.reload} />}
       {g && <RiskAlerts alerts={g.riskAlerts ?? []} />}
-      <div className="two-col">
-        <div className="stack">
-          {g && <RiskPolicyPanel policy={g.policy} lossToday={g.lossToday ?? 0} currency={currency} onSaved={guard.reload} />}
-          {g && <MarketPanel market={g.market} />}
-          <AccountPanel account={account.data} equity={paperEval.data?.equity} onSaved={() => (account.reload(), trades.reload())} />
-          <NewTrade account={account.data} onCreated={() => (trades.reload(), setFilter('open'), setOpenId(undefined))} />
-          <AnalysisForm onCreated={() => analyses.reload()} />
-        </div>
-        <div className="stack">
-          <Panel label="handelslogboek" title="Trades">
-            <div className="chips" role="group" aria-label="Filter">
-              {(['open', 'closed', 'all'] as const).map((f) => (
-                <Button key={f} small variant={filter === f ? 'primary' : 'default'} aria-pressed={filter === f} onClick={() => (setFilter(f), setOpenId(undefined))}>
-                  {f === 'open' ? 'Open' : f === 'closed' ? 'Gesloten' : 'Alles'}
-                </Button>
-              ))}
-            </div>
-            {trades.loading && !trades.data && <LoadingState />}
-            {trades.error && <ErrorState error={trades.error} onRetry={trades.reload} />}
-            {trades.data && list.length === 0 && <p className="muted">{filter === 'open' ? 'Geen open paper trades.' : 'Nog geen trades in deze lijst.'}</p>}
-            <ul className="entity-list">
-              {list.map((t) => (
-                <li key={t.id} className="entity-row">
-                  <button type="button" className="entity-row__btn" aria-current={open?.id === t.id} onClick={() => setOpenId(t.id)}>
-                    <span>
-                      <strong>{t.instrument}</strong> {t.direction} <span className="muted small">{t.strategy ?? ''}</span>
-                    </span>
-                    <span className="chips">
-                      <Chip tone={t.kind === 'paper' ? 'violet' : 'neutral'}>{t.kind === 'paper' ? 'paper' : 'eerder'}</Chip>
-                      {t.metrics.pnl !== undefined ? <Chip tone={t.metrics.pnl >= 0 ? 'mint' : 'rose'}>{money(t.metrics.pnl, currency)}</Chip> : <Chip tone="amber">open</Chip>}
-                      {t.metrics.missing.length > 0 && <Chip tone="amber">{t.metrics.missing.length} ontbreekt</Chip>}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-          {open && <TradeDetail key={open.id} t={open} currency={currency} onChanged={trades.reload} />}
-          <TradingLogPanel version={logVersion} />
-          <EvaluationPanel currency={currency} demo={mode === 'demo'} version={(trades.data ?? []).map((t) => t.id + t.updatedAt).join()} />
-          <Panel title="Analyses">
-            {analyses.loading && !analyses.data && <LoadingState />}
-            {analyses.error && <ErrorState error={analyses.error} onRetry={analyses.reload} />}
-            {analyses.data?.length === 0 && <p className="muted">Nog geen analyses.</p>}
-            {removeAnalysis.error && <ErrorState error={removeAnalysis.error} />}
+      <Tabs id="trading-view" label="Onderdeel" tabs={VIEWS} value={view} onChange={choose} />
+      <div id="trading-view-panel" role="tabpanel" aria-labelledby={`trading-view-tab-${view}`}>
+        {view === 'practice' && (
+          <div className="two-col">
             <div className="stack">
-              {analyses.data?.map((a) => (
-                <AnalysisView key={a.id} a={a} onDelete={() => void removeAnalysis.run(a.id)} />
-              ))}
+              <NewTrade account={account.data} onCreated={() => (trades.reload(), setFilter('open'), setOpenId(undefined))} />
+              <AccountPanel account={account.data} equity={paperEval.data?.equity} onSaved={() => (account.reload(), trades.reload())} />
             </div>
-          </Panel>
-        </div>
+            <div className="stack">
+              <Panel label="handelslogboek" title="Trades">
+                <div className="chips" role="group" aria-label="Filter">
+                  {(['open', 'closed', 'all'] as const).map((f) => (
+                    <Button key={f} small variant={filter === f ? 'primary' : 'default'} aria-pressed={filter === f} onClick={() => (setFilter(f), setOpenId(undefined))}>
+                      {f === 'open' ? 'Open' : f === 'closed' ? 'Gesloten' : 'Alles'}
+                    </Button>
+                  ))}
+                </div>
+                {trades.loading && !trades.data && <LoadingState />}
+                {trades.error && <ErrorState error={trades.error} onRetry={trades.reload} />}
+                {trades.data && list.length === 0 && <p className="muted">{filter === 'open' ? 'Geen open paper trades.' : 'Nog geen trades in deze lijst.'}</p>}
+                <ul className="entity-list">
+                  {list.map((t) => (
+                    <li key={t.id} className="entity-row">
+                      <button type="button" className="entity-row__btn" aria-current={open?.id === t.id} onClick={() => setOpenId(t.id)}>
+                        <span>
+                          <strong>{t.instrument}</strong> {t.direction} <span className="muted small">{t.strategy ?? ''}</span>
+                        </span>
+                        <span className="chips">
+                          <Chip tone={t.kind === 'paper' ? 'violet' : 'neutral'}>{t.kind === 'paper' ? 'paper' : 'eerder'}</Chip>
+                          {t.metrics.pnl !== undefined ? <Chip tone={t.metrics.pnl >= 0 ? 'mint' : 'rose'}>{money(t.metrics.pnl, currency)}</Chip> : <Chip tone="amber">open</Chip>}
+                          {t.metrics.missing.length > 0 && <Chip tone="amber">{t.metrics.missing.length} ontbreekt</Chip>}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+              {open && <TradeDetail key={open.id} t={open} currency={currency} onChanged={trades.reload} />}
+            </div>
+          </div>
+        )}
+        {view === 'risk' && (
+          <div className="two-col">
+            <div className="stack">
+              {g && <RiskPolicyPanel policy={g.policy} lossToday={g.lossToday ?? 0} lossThisWeek={g.lossThisWeek} tradesToday={g.tradesToday} currency={currency} onSaved={guard.reload} />}
+              <LiveTradingPanel />
+            </div>
+            <div className="stack">
+              <DailyReportPanel currency={currency} version={logVersion} />
+              <TradingLogPanel version={logVersion} />
+            </div>
+          </div>
+        )}
+        {view === 'market' && (
+          <div className="two-col">
+            <div className="stack">{g && <WatchlistPanel marketConfigured={g.market.configured} />}</div>
+            <div className="stack">{g && <MarketPanel market={g.market} />}</div>
+          </div>
+        )}
+        {view === 'analysis' && (
+          <div className="two-col">
+            <div className="stack">
+              <AnalysisForm onCreated={() => analyses.reload()} />
+              <BacktestPanel currency={currency} strategies={strategies} />
+            </div>
+            <div className="stack">
+              <EvaluationPanel currency={currency} demo={mode === 'demo'} version={(trades.data ?? []).map((t) => t.id + t.updatedAt).join()} />
+              <Panel title="Analyses">
+                {analyses.loading && !analyses.data && <LoadingState />}
+                {analyses.error && <ErrorState error={analyses.error} onRetry={analyses.reload} />}
+                {analyses.data?.length === 0 && <p className="muted">Nog geen analyses.</p>}
+                {removeAnalysis.error && <ErrorState error={removeAnalysis.error} />}
+                <div className="stack">
+                  {analyses.data?.map((a) => (
+                    <AnalysisView key={a.id} a={a} onDelete={() => void removeAnalysis.run(a.id)} />
+                  ))}
+                </div>
+              </Panel>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

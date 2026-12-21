@@ -70,6 +70,13 @@ export interface AutomationDefinition {
   nextRunAt?: string;
   lastRunAt?: string;
   running?: boolean;
+  /** Plain estimate of what one run costs. */
+  expectedCost?: string;
+  /** Where it reads from. */
+  sources?: string[];
+  lastStatus?: AutomationRun['status'];
+  /** Failed runs in a row; at the limit it is switched off. */
+  errorStreak?: number;
 }
 
 export type AutomationTrigger = 'schedule' | 'catch_up' | 'manual';
@@ -99,6 +106,10 @@ export interface AutomationRun {
   drafts?: AutomationDraftRef[];
   summary: string;
   error?: string;
+  /** Estimated model cost of this run, when it used a model. */
+  costUsd?: number;
+  /** Set when this failure switched the automation off. */
+  autoDisabled?: boolean;
 }
 
 export interface SchedulerState {
@@ -109,4 +120,38 @@ export interface SchedulerState {
   fromEnv: boolean;
   /** Safety-check findings; when not empty, nothing runs. */
   problems?: string[];
+}
+
+/** What the Night Shift may do while you sleep: read, analyse and prepare drafts. */
+export const NIGHT_SHIFT_ALLOWED = [
+  'research voorbereiden (alleen lezen)',
+  'YouTube-statistieken analyseren (alleen lezen)',
+  'contentideeën en scripts als concept',
+  'marketingrapporten',
+  'taken ordenen als voorstel',
+  'ochtendbriefing klaarzetten',
+  'fouten verzamelen',
+  'concepten opslaan',
+] as const;
+
+/** What it never does, on top of AUTOMATION_NEVER. */
+export const NIGHT_SHIFT_NEVER = ['externe berichten sturen', 'onbekende code uitvoeren', 'betaalde diensten aanzetten', 'video’s renderen of uploaden zonder jou'] as const;
+
+/** The morning report: what happened since yesterday evening. */
+export interface MorningReport {
+  since: string;
+  generatedAt: string;
+  paused: boolean;
+  pausedAt?: string;
+  scheduler: { running: boolean; enabled: number };
+  runs: { id: string; automationId: string; name: string; agentId: string; status: AutomationRun['status']; startedAt: string; summary: string; error?: string; drafts: number; costUsd?: number; sources: string[] }[];
+  agents: string[];
+  drafts: { id: string; title: string; section: string; automationId: string }[];
+  videosReady: { id: string; name: string; stage: string }[];
+  rendersRunning: number;
+  errors: string[];
+  approvalsPending: number;
+  costUsd: number;
+  costKnown: boolean;
+  modelCalls: number;
 }

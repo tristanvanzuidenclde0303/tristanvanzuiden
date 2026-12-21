@@ -37,6 +37,8 @@ export interface ResearchRequest {
 }
 
 export interface ResearchCitation {
+  /** How old the page is, as the search reported it. */
+  pageAge?: string;
   url: string;
   title: string;
   quote?: string;

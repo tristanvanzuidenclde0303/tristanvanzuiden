@@ -8,11 +8,15 @@ const SIZE: Record<Exclude<VideoAspect, 'original'>, [number, number]> = {
 
 const t = (s: number) => s.toFixed(3);
 
-/** Fill the frame, then crop to the target size (centred). */
-export function aspectFilter(aspect: VideoAspect): string | undefined {
+/** Fill the frame, then crop to the target size: centred, or at the focus point you chose (0–1 per axis). */
+export function aspectFilter(aspect: VideoAspect, focusX = 0.5, focusY = 0.5): string | undefined {
   if (aspect === 'original') return undefined;
   const [w, h] = SIZE[aspect];
-  return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1`;
+  const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0.5));
+  const fx = clamp(focusX);
+  const fy = clamp(focusY);
+  if (fx === 0.5 && fy === 0.5) return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1`;
+  return `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}:(iw-${w})*${num(fx)}:(ih-${h})*${num(fy)},setsar=1`;
 }
 
 /** Width and height of the finished video. */
@@ -83,6 +87,7 @@ export function validateEdits(edits: VideoEditSpec, sourceDuration?: number): st
     if (o.start !== undefined && o.end !== undefined && !(o.end > o.start)) return `Tekstlaag "${o.text.slice(0, 30)}": het einde moet na het begin liggen.`;
   }
   if ((edits.overlays?.length ?? 0) > 20) return 'Maximaal 20 tekstlagen.';
+  for (const f of [edits.focusX, edits.focusY]) if (f !== undefined && !(f >= 0 && f <= 1)) return 'Het kader moet binnen het beeld liggen (0 tot 1).';
   return undefined;
 }
 
@@ -113,6 +118,8 @@ export interface RenderArgsInput {
   /** Source ranges, after each other. Empty = the whole video. */
   ranges: TimeRange[];
   aspect: VideoAspect;
+  /** Crop focus for the aspect ratio (0–1); centre when left out. */
+  focus?: { x?: number; y?: number };
   hasAudio: boolean;
   overlays?: OverlayInput[];
   /** Overlay images are drawn this many times too small or large for the output (output width / design width). */
@@ -142,7 +149,7 @@ function overlayChain(from: string, overlays: OverlayInput[], firstInput: number
  * Arguments for one ffmpeg run: the ranges after each other, the aspect ratio, image layers and a separate subtitle
  * track. Only filters that every FFmpeg build has (trim, concat, scale, crop, overlay): no drawtext or libass needed.
  */
-export function renderArgs({ input, output, ranges, aspect, hasAudio, overlays = [], overlayScale = 1, softSubtitlesPath }: RenderArgsInput): string[] {
+export function renderArgs({ input, output, ranges, aspect, focus, hasAudio, overlays = [], overlayScale = 1, softSubtitlesPath }: RenderArgsInput): string[] {
   const args = ['-hide_banner', '-nostdin', '-y', '-progress', 'pipe:1', '-nostats'];
   const single = ranges.length === 1 ? ranges[0] : undefined;
   if (single) args.push('-ss', t(single.start), '-to', t(single.end));
@@ -165,7 +172,7 @@ export function renderArgs({ input, output, ranges, aspect, hasAudio, overlays =
     video = 'vc';
     audio = hasAudio ? '[ac]' : undefined;
   }
-  const aspectF = aspectFilter(aspect);
+  const aspectF = aspectFilter(aspect, focus?.x, focus?.y);
   if (aspectF) {
     parts.push(`[${video}]${aspectF}[va]`);
     video = 'va';
@@ -182,12 +189,12 @@ export function renderArgs({ input, output, ranges, aspect, hasAudio, overlays =
 }
 
 /** One frame as JPEG, with the aspect ratio and any thumbnail text layers. */
-export function thumbnailArgs(input: string, output: string, at: number, aspect: VideoAspect, overlays: OverlayInput[] = [], overlayScale = 1): string[] {
+export function thumbnailArgs(input: string, output: string, at: number, aspect: VideoAspect, overlays: OverlayInput[] = [], overlayScale = 1, focus?: { x?: number; y?: number }): string[] {
   const args = ['-hide_banner', '-nostdin', '-y', '-ss', t(Math.max(0, at)), '-i', input];
   for (const o of overlays) args.push('-i', o.path);
   const parts: string[] = [];
   let video = '0:v';
-  const aspectF = aspectFilter(aspect);
+  const aspectF = aspectFilter(aspect, focus?.x, focus?.y);
   if (aspectF) {
     parts.push(`[${video}]${aspectF}[va]`);
     video = 'va';

@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/sora": "^5.3.1",
     "@sbos/types": "*",
     "@sbos/ui": "*",
     "react": "^19.3.1",
