@@ -165,6 +165,8 @@ export interface UsageRecord {
   jobId?: string;
   /** What asked for it: a job, a command, a studio. */
   purpose: string;
+  /** Web searches in this call; their fee is in costUsd. */
+  webSearches?: number;
 }
 
 /** Cost controls, changed in the app (Kosten). Values from .env are only the starting point. */
@@ -180,6 +182,10 @@ export interface CostSettings {
   allowDeepModel: boolean;
   /** Most automation runs per day, scheduled and by hand together. */
   maxAutomationRunsPerDay: number;
+  /** Most web searches per day (each costs $0.01 plus tokens). 0 = web search off. */
+  maxWebSearchesPerDay: number;
+  /** Most searches one research may run. */
+  maxSearchesPerResearch: number;
   /** Global pause: no model calls, no new jobs and no automations until you resume. */
   paused: boolean;
   pausedAt?: string;
@@ -190,6 +196,8 @@ export const COST_DEFAULTS: Omit<CostSettings, 'paused'> = {
   maxTokensPerJob: 150_000,
   allowDeepModel: true,
   maxAutomationRunsPerDay: 12,
+  maxWebSearchesPerDay: 20,
+  maxSearchesPerResearch: 5,
 };
 
 /** How much of a budget is used: 0, or the highest threshold passed (50, 80, 100). */
@@ -209,6 +217,8 @@ export interface UsageOverview {
   /** Use per model (Haiku / Sonnet / Opus) this month. */
   byModel: { model: string; usage: UsageTotals }[];
   settings: CostSettings;
+  /** Web searches today, against settings.maxWebSearchesPerDay. */
+  searchesToday: number;
   /** Prices are list prices per million tokens; costs are estimates, not an invoice. */
   priceNote: string;
 }

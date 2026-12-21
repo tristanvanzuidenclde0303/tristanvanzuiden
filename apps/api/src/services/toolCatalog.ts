@@ -29,11 +29,9 @@ const CATALOG: CatalogItem[] = [
   {
     id: 'web',
     name: 'Web research',
-    description: 'Zoeken op internet met bronvermelding.',
-    tools: [],
-    agents: ['research'],
-    sends: 'Zoekopdrachten naar de zoekdienst van Anthropic (kost per zoekopdracht).',
-    fixed: { status: 'not_connected', detail: 'Nog niet gebouwd: komt in fase 3, met toestemming per zoekopdracht en een kostenlimiet.' },
+    description: 'Zoeken op internet met bronvermelding; aannames en onzekerheden apart. Via de zoektool van Anthropic.',
+    tools: ['web.search'],
+    sends: 'Alleen je zoekvraag, naar de zoektool van Anthropic ($0,01 per zoekopdracht plus tokens).',
   },
   {
     id: 'youtube',
@@ -144,6 +142,7 @@ export function buildToolRegistry(input: {
   agents: AgentDefinition[];
   calendarConfigured: boolean;
   folderCount: number;
+  webSearch?: { perDay: number; today: number };
 }): ToolRegistryEntry[] {
   const byName = new Map(input.tools.map((t) => [t.name, t]));
   return CATALOG.map((item) => {
@@ -152,6 +151,16 @@ export function buildToolRegistry(input: {
     const tools = [...names].map((n) => byName.get(n)).filter((t): t is ToolDescriptor => !!t);
     let state = item.fixed ?? (item.provider ? fromConnection(input.connections.find((c) => c.provider === item.provider), !!item.readOnly) : { status: (item.readOnly ? 'read_only' : 'connected') as ToolRegistryStatus, detail: 'Werkt lokaal.' });
     if (item.id === 'files') state = { status: 'read_only', detail: input.folderCount ? `${input.folderCount} gekoppelde ${input.folderCount === 1 ? 'map' : 'mappen'}, plus je uploads.` : 'Je uploads. Nog geen mappen gekoppeld (Memory → Bestanden).' };
+    if (item.id === 'web') {
+      const model = fromConnection(input.connections.find((c) => c.provider === 'model'), false);
+      const ws = input.webSearch;
+      state =
+        model.status !== 'connected'
+          ? { status: model.status, detail: `Werkt zodra het taalmodel verbonden is. ${model.detail}` }
+          : ws && ws.perDay === 0
+            ? { status: 'not_connected', detail: 'Uitgezet onder Kosten (0 zoekopdrachten per dag).' }
+            : { status: 'permission', detail: `Elke zoekopdracht vraagt eerst jouw goedkeuring.${ws ? ` Vandaag ${ws.today} van maximaal ${ws.perDay}.` : ''}` };
+    }
     if (item.id === 'planning') state = input.calendarConfigured ? { status: 'read_only', detail: 'Planning werkt lokaal; agenda gekoppeld (alleen lezen).' } : { status: 'connected', detail: 'Planning werkt lokaal. Agenda nog niet gekoppeld: zet je iCal-links in .env.' };
     const agents = input.agents.filter((a) => (item.agents ?? []).includes(a.id) || a.tools.some((t) => names.has(t))).map((a) => a.id);
     const risk = tools.reduce<RiskLevel>((r, t) => (RANK[t.risk] > RANK[r] ? t.risk : r), 'low');

@@ -17,6 +17,7 @@ export const GO_KEYS: Record<string, { section: string; label: string }> = {
   k: { section: 'skills', label: 'Skills' },
   a: { section: 'automations', label: 'Automations' },
   m: { section: 'memory', label: 'Memory' },
+  r: { section: 'research', label: 'Research (op internet zoeken)' },
   i: { section: 'settings', label: 'Settings (instellingen)' },
   g: { section: 'approvals', label: 'Approval Center (goedkeuren)' },
 };

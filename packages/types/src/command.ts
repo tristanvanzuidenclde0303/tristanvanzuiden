@@ -27,12 +27,13 @@ export const INTENTS = [
   'code_review',
   'trading_explain',
   'paper_trading',
+  'web_research',
   'inbox',
 ] as const;
 export type IntentKey = (typeof INTENTS)[number];
 
 /** Where the information for a plan comes from (shown before anything runs). */
-export type SourceKind = 'memory' | 'files' | 'content' | 'video' | 'code' | 'graphify' | 'github' | 'model' | 'text';
+export type SourceKind = 'memory' | 'files' | 'content' | 'video' | 'code' | 'graphify' | 'github' | 'model' | 'text' | 'web';
 
 export interface PlanSource {
   kind: SourceKind;

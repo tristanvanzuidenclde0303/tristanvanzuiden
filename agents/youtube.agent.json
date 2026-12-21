@@ -10,6 +10,7 @@
     "video-editor"
   ],
   "tools": [
+    "web.search",
     "assistant.write",
     "content.draft",
     "content.repurpose",

@@ -9,6 +9,7 @@ import { memorySave, memorySearch } from './memory';
 import { notificationsPrepare } from './notifications';
 import { projectsCreate, tasksCreate } from './planning';
 import { videoPrepare, videoRender } from './video';
+import { webSearch } from './research';
 
 export const ALL_TOOLS: ToolDefinition[] = [
   memorySearch,
@@ -39,6 +40,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   filesRelevant,
   filesSummarize,
   codeAnalyzeChange,
+  webSearch,
 ] as ToolDefinition[];
 
 export * from './assistant';
@@ -51,3 +53,4 @@ export * from './memory';
 export * from './notifications';
 export * from './planning';
 export * from './video';
+export * from './research';

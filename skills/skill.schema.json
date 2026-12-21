@@ -55,7 +55,8 @@
           "files.summarize",
           "code.analyze_change",
           "code.explain",
-          "github.branches"
+          "github.branches",
+          "web.search"
         ]
       }
     },
@@ -104,7 +105,8 @@
               "files.summarize",
               "code.analyze_change",
               "code.explain",
-              "github.branches"
+              "github.branches",
+              "web.search"
             ]
           }
         },

@@ -18,6 +18,7 @@ const SOURCE: Record<SourceKind, { label: string; tone: 'neutral' | 'cyan' | 'mi
   graphify: { label: 'Graphify', tone: 'cyan' },
   github: { label: 'GitHub', tone: 'cyan' },
   model: { label: 'model', tone: 'violet' },
+  web: { label: 'internet', tone: 'amber' },
 };
 
 const STEP: Record<StepStatus, { tone: 'neutral' | 'cyan' | 'mint' | 'amber' | 'rose'; label: string }> = {

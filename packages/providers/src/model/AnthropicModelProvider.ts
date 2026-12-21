@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { ProviderCheck } from '@sbos/types';
-import { MODEL_TIERS, type GenerateRequest, type GenerateResult, type ModelProvider, type ModelTier } from './ModelProvider';
+import { MODEL_TIERS, type GenerateRequest, type GenerateResult, type ModelProvider, type ModelTier, type ResearchCitation, type ResearchRequest, type ResearchResult } from './ModelProvider';
 
 export interface AnthropicProviderOptions {
   /** Defaults to the SDK's own credential resolution (ANTHROPIC_API_KEY, ant auth login…). */
@@ -60,6 +60,11 @@ export class AnthropicModelProvider implements ModelProvider {
     }
   }
 
+  research(request: ResearchRequest): Promise<ResearchResult> {
+    const tier = request.tier ?? 'standard';
+    return anthropicResearch(this.client, this.models[tier], EFFORT[tier], request);
+  }
+
   async generate(request: GenerateRequest): Promise<GenerateResult> {
     const tier = request.tier ?? 'standard';
     const model = this.models[tier];
@@ -84,6 +89,63 @@ export class AnthropicModelProvider implements ModelProvider {
     const inputTokens = (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0);
     return { text, model: response.model, demo: false, usage: { inputTokens, outputTokens: u?.output_tokens ?? 0 } };
   }
+}
+
+/** Continuations after pause_turn before we stop; keeps one research bounded. */
+const MAX_CONTINUATIONS = 3;
+
+type Block = { type: string; text?: string; name?: string; input?: unknown; citations?: { type: string; url?: string; title?: string | null; cited_text?: string }[] | null };
+
+/**
+ * Web research through Anthropic's web search tool. Searches are capped by max_uses; the answer keeps
+ * only sources that the search really returned (from the citations), numbered [n].
+ */
+export async function anthropicResearch(client: Anthropic, model: string, effort: 'low' | 'medium' | 'high', request: ResearchRequest): Promise<ResearchResult> {
+  const fallback = FALLBACK_MODELS.test(model);
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: request.question }];
+  const sources: ResearchCitation[] = [];
+  const queries: string[] = [];
+  const parts: string[] = [];
+  let searches = 0;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let usedModel = model;
+  for (let round = 0; round <= MAX_CONTINUATIONS; round++) {
+    const response = await client.beta.messages.create({
+      model,
+      max_tokens: request.maxTokens ?? 8000,
+      ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+      output_config: { effort },
+      ...(request.system ? { system: request.system } : {}),
+      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: request.maxSearches }],
+      messages,
+    });
+    usedModel = response.model;
+    const u = response.usage;
+    inputTokens += (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0);
+    outputTokens += u?.output_tokens ?? 0;
+    searches += u?.server_tool_use?.web_search_requests ?? 0;
+    if (response.stop_reason === 'refusal') throw new Error('The model declined this request.');
+    for (const block of response.content as unknown as Block[]) {
+      if (block.type === 'server_tool_use' && block.name === 'web_search') {
+        const q = (block.input as { query?: string } | undefined)?.query;
+        if (q && !queries.includes(q)) queries.push(q);
+      }
+      if (block.type !== 'text' || !block.text) continue;
+      const marks = new Set<number>();
+      for (const c of block.citations ?? []) {
+        if (c.type !== 'web_search_result_location' || !c.url) continue;
+        let n = sources.findIndex((s) => s.url === c.url);
+        if (n < 0) n = sources.push({ url: c.url, title: c.title || c.url, quote: c.cited_text?.slice(0, 150) }) - 1;
+        marks.add(n + 1);
+      }
+      parts.push(block.text + (marks.size ? ` ${[...marks].map((n) => `[${n}]`).join('')}` : ''));
+    }
+    if (response.stop_reason !== 'pause_turn') break;
+    // A long search turn was paused: send it back unchanged to let the model continue.
+    messages.push({ role: 'assistant', content: response.content as unknown as Anthropic.Beta.BetaContentBlockParam[] });
+  }
+  return { text: parts.join('').trim(), sources, queries, searches, model: usedModel, demo: false, usage: { inputTokens, outputTokens } };
 }
 
 function describeError(err: unknown): string {

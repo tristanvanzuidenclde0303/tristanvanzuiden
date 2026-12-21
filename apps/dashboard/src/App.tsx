@@ -26,6 +26,7 @@ import { CompanyOverview } from './company/CompanyOverview';
 import { AgentsPage } from './company/AgentsPage';
 import { TaskQueue } from './company/TaskQueue';
 import { COSTS_CHANGED, Costs } from './company/Costs';
+import { Research } from './sections/Research';
 import { ToolRegistry } from './company/ToolRegistry';
 
 export interface SectionProps {
@@ -53,6 +54,7 @@ const SECTIONS = [
   { id: 'code', label: 'Code Lab', glyph: '⌥', group: 'labs', Component: CodeLab },
   { id: 'brain', label: 'Second Brain', glyph: '◇', group: 'knowledge', Component: SecondBrain },
   { id: 'memory', label: 'Memory en Files', glyph: '⛁', group: 'knowledge', Component: Memory },
+  { id: 'research', label: 'Research', glyph: '⌕', group: 'knowledge', Component: Research },
   { id: 'projects', label: 'Projects', glyph: '▤', group: 'knowledge', Component: Projects },
   { id: 'skills', label: 'Skills', glyph: '✦', group: 'system', Component: Skills },
   { id: 'tools', label: 'Tools', glyph: '⚒', group: 'system', Component: ToolRegistry },

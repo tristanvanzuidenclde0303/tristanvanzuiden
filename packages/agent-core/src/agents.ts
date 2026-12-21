@@ -37,6 +37,7 @@ export const INTENT_AGENT: Record<IntentKey, AgentId> = {
   video_script: 'youtube',
   short_video_ideas: 'youtube',
   relevant_files: 'research',
+  web_research: 'research',
   file_summary: 'research',
   search: 'memory',
   related_ideas: 'memory',

@@ -22,6 +22,7 @@ import {
   AGENT_IDS,
   JOB_PRIORITIES,
   JOB_STATUSES,
+  PLAN_STAGES,
 } from '@sbos/types';
 import { ContentStateError, newId, reviseDraft } from '@sbos/agent-core';
 import type { App } from '../app';
@@ -36,6 +37,7 @@ import { join } from 'node:path';
 import { buildGraph } from '../services/graph';
 import { buildToolRegistry } from '../services/toolCatalog';
 import { buildSkillRegistry } from '../services/skillRegistry';
+import { withUsage } from '../services/usage';
 
 const entityBody = z.object({
   kind: z.enum(ENTITY_KINDS),
@@ -302,7 +304,11 @@ export function buildRouter(app: App): Router {
   });
   r.post('/api/approvals/:id/approve', async ({ params, body }) => {
     const { note } = z.object({ note: z.string().max(1000).optional() }).parse(body ?? {});
-    return registry.approveAndRun(params.id, note);
+    // Book the costs of what runs now on the agent that owns the tool (web research → Research or YouTube).
+    const pending = await app.docs.approvals.get(params.id);
+    const prefer = (pending?.input as { purpose?: string } | undefined)?.purpose === 'youtube_topics' ? 'youtube' : undefined;
+    const agentId = pending && registry.has(pending.toolName) ? app.agents.ownerOf(pending.toolName, prefer) : undefined;
+    return withUsage({ agentId, purpose: `Goedgekeurd: ${pending?.summary ?? params.id}`.slice(0, 120) }, () => registry.approveAndRun(params.id, note));
   });
   r.post('/api/approvals/:id/reject', async ({ params, body }) => {
     const { note } = z.object({ note: z.string().max(1000).optional() }).parse(body ?? {});
@@ -532,6 +538,39 @@ export function buildRouter(app: App): Router {
   r.get('/api/company', () => app.company.overview());
   r.get('/api/agents', () => app.company.agents());
   r.get('/api/usage', () => app.usage.overview());
+  // ---- research: asking only queues an approval; nothing is searched before you approve ----
+  r.get('/api/research', () => app.research.list());
+  r.get('/api/research/:id', ({ params }) => app.research.get(params.id));
+  r.delete('/api/research/:id', ({ params }) => app.research.delete(params.id));
+  r.post('/api/research', async ({ body }) => {
+    const input = z
+      .object({ question: z.string().trim().min(3).max(600), purpose: z.enum(['general', 'youtube_topics']).optional(), maxSearches: z.number().int().min(1).max(10).optional() })
+      .strict()
+      .parse(body);
+    return toolResponse(await app.research.request(input));
+  });
+  // ---- YouTube planning: topics, your calendar and thumbnail concepts (all local) ----
+  r.get('/api/youtube/topics', () => app.youtubePlan.listTopics());
+  r.post('/api/youtube/topics', ({ body }) => {
+    const input = z.object({ theme: z.string().trim().min(2).max(300), researchId: z.string().max(100).optional(), count: z.number().int().min(1).max(12).optional() }).strict().parse(body);
+    return withUsage({ agentId: 'youtube', purpose: `Onderwerpen: ${input.theme.slice(0, 80)}` }, () => app.youtubePlan.topics(input));
+  });
+  r.delete('/api/youtube/topics/:id', ({ params }) => app.youtubePlan.deleteTopic(params.id));
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum als JJJJ-MM-DD');
+  r.get('/api/youtube/plan', () => app.youtubePlan.plan());
+  r.post('/api/youtube/plan', ({ body }) => {
+    const input = z.object({ title: z.string().trim().min(1).max(200), date: day, format: z.enum(['long', 'short']).optional(), topicId: z.string().max(100).optional(), notes: z.string().max(2000).optional() }).strict().parse(body);
+    return app.youtubePlan.addToPlan(input);
+  });
+  r.patch('/api/youtube/plan/:id', ({ params, body }) => {
+    const patch = z
+      .object({ title: z.string().trim().min(1).max(200).optional(), date: day.optional(), format: z.enum(['long', 'short']).optional(), stage: z.enum(PLAN_STAGES).optional(), notes: z.string().max(2000).nullable().optional() })
+      .strict()
+      .parse(body);
+    return app.youtubePlan.updatePlan(params.id, patch);
+  });
+  r.delete('/api/youtube/plan/:id', ({ params }) => app.youtubePlan.removeFromPlan(params.id));
+  r.post('/api/youtube/plan/:id/thumbnails', ({ params }) => withUsage({ agentId: 'youtube', purpose: 'Thumbnailconcepten' }, () => app.youtubePlan.thumbnails(params.id)));
   r.get('/api/tool-registry', async () =>
     buildToolRegistry({
       tools: app.registry.describe(),
@@ -539,6 +578,7 @@ export function buildRouter(app: App): Router {
       agents: app.agents.list(),
       calendarConfigured: app.calendar.configured,
       folderCount: app.folders.list().length,
+      webSearch: { perDay: app.usage.settings().maxWebSearchesPerDay, today: app.usage.searchesToday() },
     }),
   );
   // ---- cost controls: limits, per-task caps and the global pause. This app never buys credit or tops up. ----
@@ -556,6 +596,8 @@ export function buildRouter(app: App): Router {
         maxStepsPerJob: z.number().int().min(1).max(50).optional(),
         maxTokensPerJob: z.number().int().min(2_000).max(5_000_000).optional(),
         maxAutomationRunsPerDay: z.number().int().min(0).max(100).optional(),
+        maxWebSearchesPerDay: z.number().int().min(0).max(200).optional(),
+        maxSearchesPerResearch: z.number().int().min(1).max(10).optional(),
         allowDeepModel: z.boolean().optional(),
       })
       .strict()

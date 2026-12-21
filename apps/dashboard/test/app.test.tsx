@@ -56,6 +56,7 @@ describe('App shell', () => {
       'Code Lab',
       'Second Brain',
       'Memory en Files',
+      'Research',
       'Projects',
       'Skills',
       'Tools',

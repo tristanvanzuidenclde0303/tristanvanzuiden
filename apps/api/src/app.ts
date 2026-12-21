@@ -1,3 +1,5 @@
+import { ResearchService } from './services/research';
+import { YouTubePlanService } from './services/youtubePlan';
 import { YouTubeService } from './services/youtube';
 import { LibraryService } from './services/library';
 import { FolderSyncService } from './services/folders';
@@ -92,6 +94,7 @@ export function createApp(options: AppOptions) {
       get: async (id) => store.get(id),
     },
     brand: async () => library.brandContext(),
+    research: { save: async (r) => research.save(r) },
     now,
   };
   const registry = new ToolRegistry(deps, docs.approvals, docs.logs);
@@ -127,6 +130,15 @@ export function createApp(options: AppOptions) {
     brand: () => library.brandContext(),
     now,
     demo: mode === 'demo',
+  });
+  const research = new ResearchService({ store, registry });
+  const youtubePlan = new YouTubePlanService({
+    store,
+    model: providers.model,
+    stats: () => youtube.stats(),
+    research: (id) => research.get(id),
+    brand: () => library.brandContext(),
+    now,
   });
   const folders = new FolderSyncService({ store, blobs, library, now, maxBytes: maxUploadBytes, exclude: options.folderSync?.exclude ?? [] });
   if (options.folderSync) folders.start();
@@ -178,6 +190,8 @@ export function createApp(options: AppOptions) {
     jobs,
     company,
     youtube,
+    youtubePlan,
+    research,
     registry,
     skills,
     automations,

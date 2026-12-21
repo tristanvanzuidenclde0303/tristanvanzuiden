@@ -1,0 +1,138 @@
+/* research reports and YouTube planning */
+.research__answer {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  max-width: 75ch;
+}
+.cite {
+  font-size: 0.78em;
+  vertical-align: super;
+  margin-left: 1px;
+  color: var(--cyan);
+  text-decoration: none;
+}
+.cite:hover,
+.cite:focus-visible {
+  text-decoration: underline;
+}
+.research__lists {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  margin: 16px 0;
+}
+.research__lists h3,
+.research h3 {
+  margin: 0 0 6px;
+}
+.research__sources {
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+}
+.research__sources a {
+  color: var(--text);
+}
+.research__sources q {
+  font-style: italic;
+}
+.research__pending-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.research__pending-item:last-child {
+  border-bottom: 0;
+}
+.research__pending-item p {
+  margin: 0 0 6px;
+}
+
+.topic-list,
+.plan-list {
+  display: grid;
+  gap: 12px;
+}
+.topic,
+.plan {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+}
+.topic:last-child,
+.plan:last-child {
+  border-bottom: 0;
+}
+.topic p,
+.plan p {
+  margin: 0;
+}
+.topic__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.ui-input--inline {
+  width: auto;
+  display: inline-block;
+}
+.plan-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.plan-add .ui-input,
+.plan-add .ui-select {
+  width: auto;
+}
+.plan-add #plan-title {
+  flex: 1 1 260px;
+}
+.plan {
+  border-left: 3px solid var(--line);
+  padding-left: 10px;
+}
+.plan.stage--script,
+.plan.stage--opname,
+.plan.stage--montage {
+  border-left-color: #9b6bff;
+}
+.plan.stage--klaar {
+  border-left-color: #2ee6d6;
+}
+.thumb-grid {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.thumb {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  display: grid;
+  gap: 6px;
+}
+.thumb__text {
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1.1;
+  color: #fff;
+}
+.thumb dl {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+.thumb dt {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.thumb dd {
+  margin: 0 0 4px;
+}

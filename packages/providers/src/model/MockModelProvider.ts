@@ -1,5 +1,5 @@
 import type { ProviderCheck } from '@sbos/types';
-import type { GenerateRequest, GenerateResult, ModelProvider } from './ModelProvider';
+import type { GenerateRequest, GenerateResult, ModelProvider, ResearchRequest, ResearchResult } from './ModelProvider';
 
 const TAG = '[DEMO DATA — mock model]';
 
@@ -21,6 +21,19 @@ export class MockModelProvider implements ModelProvider {
     const firstLine = request.prompt.split('\n').find((l) => l.trim().length > 0) ?? '';
     const topic = (firstLine.split(/ over: /)[1] ?? firstLine).slice(0, 120);
     return { text: shaped(request.prompt, topic) ?? `${TAG} ${firstLine.slice(0, 280)}`, model: 'mock', demo: true };
+  }
+
+  /** No internet: a clearly labelled example so the Research screens can be tried. */
+  async research(request: ResearchRequest): Promise<ResearchResult> {
+    const q = request.question.split('\n')[0].slice(0, 160);
+    return {
+      text: `${TAG} Voorbeeldantwoord op "${q}". Er is niet echt gezocht. [1]\n\nAannames:\n- DEMO DATA: de vraag gaat over de situatie van nu.\n\nOnzekerheden:\n- DEMO DATA: zonder echte zoekopdracht is niets hiervan gecontroleerd.`,
+      sources: [{ url: 'https://example.com/demo-bron', title: 'DEMO DATA: voorbeeldbron', quote: 'DEMO DATA: geen echte bron.' }],
+      queries: [`DEMO DATA: ${q.slice(0, 60)}`],
+      searches: 0,
+      model: 'mock',
+      demo: true,
+    };
   }
 }
 
@@ -47,6 +60,26 @@ function shaped(prompt: string, topic: string): string | undefined {
         cta: 'Bekijk de hele video',
         why: 'DEMO DATA: voorbeeld van het mock-model.',
       })),
+    );
+  }
+  if (/^YouTube-onderwerpen over:/m.test(prompt)) {
+    const theme = (prompt.match(/^YouTube-onderwerpen over: (.*)$/m)?.[1] ?? '').slice(0, 60);
+    const n = Math.min(Number(/Maak (\d+) onderwerpen/.exec(prompt)?.[1] ?? 3), 4);
+    const hasResearch = /^Bronnen:/m.test(prompt);
+    return JSON.stringify(
+      Array.from({ length: n }, (_, i) => ({
+        title: `DEMO DATA: onderwerp ${i + 1} over ${theme}`,
+        angle: 'DEMO DATA: voorbeeld-invalshoek.',
+        why: hasResearch ? 'DEMO DATA: volgt uit het onderzoek [1].' : 'DEMO DATA: voorbeeld van het mock-model.',
+        format: i % 2 ? 'short' : 'long',
+        basedOn: hasResearch ? ['research'] : ['model'],
+        sources: hasResearch ? [1] : [],
+      })),
+    );
+  }
+  if (/^Thumbnail-concepten voor:/m.test(prompt)) {
+    return JSON.stringify(
+      [1, 2, 3].map((i) => ({ text: `DEMO ${i}`, composition: 'DEMO DATA: gezicht links, tekst rechts', colors: 'DEMO DATA: geel op donkerblauw', emotion: 'verrast', frameHint: '' })),
     );
   }
   if (/^Tradinganalyse/m.test(prompt)) {

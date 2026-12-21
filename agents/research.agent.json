@@ -3,11 +3,12 @@
   "id": "research",
   "name": "Research Agent",
   "role": "Bronnen zoeken, vergelijken en samenvatten",
-  "description": "Zoekt en vergelijkt bronnen in je bestanden en geheugen, vat trends samen, markeert aannames en toont altijd bronverwijzingen. Zoeken op internet komt in fase 3.",
+  "description": "Zoekt en vergelijkt bronnen op internet (na jouw goedkeuring per zoekopdracht), in je bestanden en in je geheugen. Vat trends samen, zet aannames en onzekerheden apart en toont altijd bronverwijzingen.",
   "skills": [
     "research-assistant"
   ],
   "tools": [
+    "web.search",
     "files.relevant",
     "files.summarize",
     "memory.search",

@@ -91,6 +91,8 @@ export interface ToolDeps {
   graphify: GraphifyClient;
   github: GitHubClient;
   insights: InsightsPort;
+  /** Where web research reports are kept; optional so older setups still run. */
+  research?: { save(report: import('@sbos/types').ResearchReport): Promise<import('@sbos/types').ResearchReport> };
   /** Your Brand files for audience, tone of voice and house style; undefined when there are none. */
   brand?: () => Promise<BrandContext | undefined>;
   now: () => Date;

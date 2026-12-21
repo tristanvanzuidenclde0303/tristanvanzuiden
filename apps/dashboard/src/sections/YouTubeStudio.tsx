@@ -8,8 +8,11 @@ import { SectionHeader, formatDate } from '../components/common';
 import { Tabs } from '../components/Tabs';
 import { BrandPanel, DraftList, GenerateForm, Loading, ScheduleView, useDrafts } from '../studio/shared';
 import '../studio/studio.css';
+import { CalendarPanel, TopicsPanel } from '../studio/YouTubePlanner';
 
 const TABS = [
+  { id: 'topics', label: 'Onderwerpen & trends' },
+  { id: 'calendar', label: 'Contentkalender' },
   { id: 'ideas', label: 'Ideeën & series' },
   { id: 'video', label: 'Video' },
   { id: 'shorts', label: 'Shorts uit lange video' },
@@ -20,7 +23,8 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
-const TAB_FORMATS: Record<Exclude<TabId, 'stats'>, readonly ContentFormat[]> = {
+type DraftTab = Exclude<TabId, 'stats' | 'topics' | 'calendar'>;
+const TAB_FORMATS: Record<DraftTab, readonly ContentFormat[]> = {
   ideas: ['video_ideas', 'shorts_ideas', 'series'],
   video: ['script', 'hooks', 'yt_titles', 'yt_description', 'chapters', 'thumbnail'],
   shorts: ['short_script'],
@@ -31,11 +35,13 @@ const TAB_FORMATS: Record<Exclude<TabId, 'stats'>, readonly ContentFormat[]> = {
 
 /** Everything around a YouTube channel. The app never uploads or publishes: you do that yourself, after approval here. */
 export function YouTubeStudio({ navigate }: SectionProps) {
-  const [tab, setTab] = useState<TabId>('ideas');
+  const [tab, setTab] = useState<TabId>('topics');
+  const [planKey, setPlanKey] = useState(0);
+  const draftTab = tab !== 'stats' && tab !== 'topics' && tab !== 'calendar';
   const drafts = useDrafts();
   const all = drafts.data ?? [];
   const youtube = all.filter((d) => channelOf(d.brief) === 'youtube' || d.brief.platform === 'youtube');
-  const shown = tab === 'stats' ? [] : youtube.filter((d) => TAB_FORMATS[tab].includes(d.brief.format));
+  const shown = draftTab ? youtube.filter((d) => TAB_FORMATS[tab as DraftTab].includes(d.brief.format)) : [];
 
   return (
     <div className="stack">
@@ -46,6 +52,8 @@ export function YouTubeStudio({ navigate }: SectionProps) {
       <BrandPanel navigate={navigate} />
       <Tabs id="youtube" label="Onderdelen" tabs={TABS} value={tab} onChange={setTab} />
       <div id="youtube-panel" role="tabpanel" aria-labelledby={`youtube-tab-${tab}`} className="stack">
+        {tab === 'topics' && <TopicsPanel navigate={navigate} onPlanned={() => setPlanKey((k) => k + 1)} />}
+        {tab === 'calendar' && <CalendarPanel refreshKey={planKey} navigate={navigate} />}
         {tab === 'ideas' && (
           <Panel title="Ideeën en contentseries">
             <GenerateForm key="ideas" formats={TAB_FORMATS.ideas} fixedPlatform="youtube" ideaLabel="Waar gaat je kanaal of deze serie over?" placeholder="bijv. Persoonlijke financiën voor starters" onCreated={drafts.refresh} />
@@ -81,8 +89,8 @@ export function YouTubeStudio({ navigate }: SectionProps) {
           </Panel>
         )}
         {tab === 'stats' && <Stats />}
-        <Loading state={drafts} />
-        {drafts.data && tab !== 'stats' && <DraftList drafts={shown} empty="Nog geen concepten hier" navigate={navigate} onChanged={drafts.refresh} />}
+        {draftTab && <Loading state={drafts} />}
+        {drafts.data && draftTab && <DraftList drafts={shown} empty="Nog geen concepten hier" navigate={navigate} onChanged={drafts.refresh} />}
       </div>
     </div>
   );

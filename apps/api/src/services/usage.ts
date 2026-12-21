@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { estimateCostUsd, type GenerateRequest, type GenerateResult, type ModelProvider } from '@sbos/providers';
+import { WEB_SEARCH_USD, estimateCostUsd, type GenerateRequest, type GenerateResult, type ModelProvider, type ResearchRequest, type ResearchResult } from '@sbos/providers';
 import { AGENT_IDS, COST_DEFAULTS, type AgentId, type BudgetLevel, type CostSettings, type UsageOverview, type UsageRecord, type UsageTotals } from '@sbos/types';
 import { newId } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
@@ -86,7 +86,7 @@ export class UsageService {
       if (patch[key] === null) next[key] = undefined;
       else if (patch[key] !== undefined) next[key] = patch[key]!;
     }
-    for (const key of ['maxStepsPerJob', 'maxTokensPerJob', 'maxAutomationRunsPerDay', 'allowDeepModel'] as const) if (patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
+    for (const key of ['maxStepsPerJob', 'maxTokensPerJob', 'maxAutomationRunsPerDay', 'maxWebSearchesPerDay', 'maxSearchesPerResearch', 'allowDeepModel'] as const) if (patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
     return this.save(next);
   }
 
@@ -113,15 +113,17 @@ export class UsageService {
     return this.settings().monthlyBudgetUsd ?? undefined;
   }
 
-  record(model: string, inputTokens: number, outputTokens: number): UsageRecord {
+  record(model: string, inputTokens: number, outputTokens: number, webSearches = 0): UsageRecord {
     const ctx = context.getStore();
+    const tokens = estimateCostUsd(model, inputTokens, outputTokens, this.deps.env);
     const rec: UsageRecord = {
       id: newId('use'),
       at: this.deps.now().toISOString(),
       model,
       inputTokens,
       outputTokens,
-      costUsd: estimateCostUsd(model, inputTokens, outputTokens, this.deps.env),
+      costUsd: tokens === undefined ? undefined : tokens + webSearches * WEB_SEARCH_USD,
+      ...(webSearches ? { webSearches } : {}),
       agentId: ctx?.agentId,
       jobId: ctx?.jobId,
       purpose: ctx?.purpose ?? 'studio of andere actie',
@@ -141,6 +143,13 @@ export class UsageService {
 
   records(sinceIso?: string): UsageRecord[] {
     return this.deps.store.listDocuments<UsageRecord>(USAGE, 100_000).filter((r) => !sinceIso || r.at >= sinceIso);
+  }
+
+  /** Web searches since midnight. */
+  searchesToday(): number {
+    const day = this.deps.now();
+    day.setHours(0, 0, 0, 0);
+    return this.records(day.toISOString()).reduce((n, r) => n + (r.webSearches ?? 0), 0);
   }
 
   totalsForJob(jobId: string): UsageTotals {
@@ -184,7 +193,8 @@ export class UsageService {
       monthlyLevel,
       byModel: [...byModel].map(([model, usage]) => ({ model, usage })).sort((a, b) => (b.usage.costUsd ?? 0) - (a.usage.costUsd ?? 0)),
       settings: this.settings(),
-      priceNote: 'Geschatte kosten op basis van de lijstprijs per miljoen tokens van Anthropic. Je echte factuur staat in de Claude Console.',
+      searchesToday: this.searchesToday(),
+      priceNote: 'Geschatte kosten op basis van de lijstprijs per miljoen tokens van Anthropic, plus $0,01 per webzoekopdracht. Je echte factuur staat in de Claude Console.',
     };
   }
 }
@@ -206,6 +216,25 @@ export class MeteredModelProvider implements ModelProvider {
 
   check() {
     return this.inner.check();
+  }
+
+  /** Web research: same pause and budget rules, plus the daily search cap and the cap per research. */
+  async research(request: ResearchRequest): Promise<ResearchResult> {
+    if (!this.inner.research) throw new BudgetError('Dit taalmodel kan niet op internet zoeken.');
+    const settings = this.usage.settings();
+    if (settings.paused) throw new PausedError();
+    if (!this.inner.demo) this.usage.assertWithinBudget();
+    const left = settings.maxWebSearchesPerDay - this.usage.searchesToday();
+    if (!this.inner.demo && left <= 0)
+      throw new BudgetError(
+        settings.maxWebSearchesPerDay === 0
+          ? 'Zoeken op internet staat uit (0 zoekopdrachten per dag). Zet het aan onder Kosten.'
+          : `Het maximum van ${settings.maxWebSearchesPerDay} webzoekopdrachten per dag is bereikt. Er is niets verstuurd. Verhoog het onder Kosten of probeer het morgen.`,
+      );
+    const maxSearches = Math.max(1, Math.min(request.maxSearches, settings.maxSearchesPerResearch, this.inner.demo ? request.maxSearches : left));
+    const result = await this.inner.research({ ...request, maxSearches });
+    if (result.usage && !result.demo) this.usage.record(result.model, result.usage.inputTokens, result.usage.outputTokens, result.searches);
+    return result;
   }
 
   async generate(request: GenerateRequest): Promise<GenerateResult> {

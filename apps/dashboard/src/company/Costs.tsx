@@ -78,6 +78,10 @@ export function Costs({ mode, status }: SectionProps) {
               <span className="kpi__value">{tokens(u.month.inputTokens + u.month.outputTokens)}</span>
               <span className="kpi__label">tokens deze maand · {u.month.calls} aanroepen</span>
             </li>
+            <li className={`kpi sig--${u.settings.maxWebSearchesPerDay && u.searchesToday >= u.settings.maxWebSearchesPerDay ? 'gold' : 'silver'}`}>
+              <span className="kpi__value">{u.searchesToday}</span>
+              <span className="kpi__label">webzoekopdrachten vandaag (max {u.settings.maxWebSearchesPerDay})</span>
+            </li>
           </ul>
 
           <div className="company__grid">
@@ -184,6 +188,8 @@ function Limits({ settings, onSaved }: { settings: CostSettings; onSaved: () => 
   const [steps, setSteps] = useState('');
   const [tok, setTok] = useState('');
   const [runs, setRuns] = useState('');
+  const [searchDay, setSearchDay] = useState('');
+  const [searchEach, setSearchEach] = useState('');
   const [deep, setDeep] = useState(true);
   const [saved, setSaved] = useState(false);
   const save = useAction((p: Parameters<typeof api.updateCosts>[0]) => api.updateCosts(p));
@@ -193,13 +199,15 @@ function Limits({ settings, onSaved }: { settings: CostSettings; onSaved: () => 
     setSteps(String(settings.maxStepsPerJob));
     setTok(String(settings.maxTokensPerJob));
     setRuns(String(settings.maxAutomationRunsPerDay));
+    setSearchDay(String(settings.maxWebSearchesPerDay));
+    setSearchEach(String(settings.maxSearchesPerResearch));
     setDeep(settings.allowDeepModel);
     // only when the stored values change, not on every poll
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.dailyBudgetUsd, settings.monthlyBudgetUsd, settings.maxStepsPerJob, settings.maxTokensPerJob, settings.maxAutomationRunsPerDay, settings.allowDeepModel]);
+  }, [settings.dailyBudgetUsd, settings.monthlyBudgetUsd, settings.maxStepsPerJob, settings.maxTokensPerJob, settings.maxAutomationRunsPerDay, settings.maxWebSearchesPerDay, settings.maxSearchesPerResearch, settings.allowDeepModel]);
 
-  const values = { dailyBudgetUsd: num(daily), monthlyBudgetUsd: num(monthly), maxStepsPerJob: Number(steps), maxTokensPerJob: Number(tok), maxAutomationRunsPerDay: Number(runs) };
-  const invalid = Number.isNaN(values.dailyBudgetUsd) || Number.isNaN(values.monthlyBudgetUsd) || !(values.maxStepsPerJob >= 1) || !(values.maxTokensPerJob >= 2000) || !(values.maxAutomationRunsPerDay >= 0);
+  const values = { dailyBudgetUsd: num(daily), monthlyBudgetUsd: num(monthly), maxStepsPerJob: Number(steps), maxTokensPerJob: Number(tok), maxAutomationRunsPerDay: Number(runs), maxWebSearchesPerDay: Number(searchDay), maxSearchesPerResearch: Number(searchEach) };
+  const invalid = Number.isNaN(values.dailyBudgetUsd) || Number.isNaN(values.monthlyBudgetUsd) || !(values.maxStepsPerJob >= 1) || !(values.maxTokensPerJob >= 2000) || !(values.maxAutomationRunsPerDay >= 0) || !(values.maxWebSearchesPerDay >= 0) || !(values.maxSearchesPerResearch >= 1 && values.maxSearchesPerResearch <= 10);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (invalid) return;
@@ -235,6 +243,14 @@ function Limits({ settings, onSaved }: { settings: CostSettings; onSaved: () => 
       <label className="small">
         Maximaal aantal automation-runs per dag
         <input className="ui-input" type="number" min={0} max={100} value={runs} onChange={(e) => setRuns(e.target.value)} />
+      </label>
+      <label className="small">
+        Maximaal aantal webzoekopdrachten per dag (0 = zoeken uit; $0,01 per stuk)
+        <input className="ui-input" type="number" min={0} max={200} value={searchDay} onChange={(e) => setSearchDay(e.target.value)} />
+      </label>
+      <label className="small">
+        Maximaal aantal zoekopdrachten per onderzoek (1–10)
+        <input className="ui-input" type="number" min={1} max={10} value={searchEach} onChange={(e) => setSearchEach(e.target.value)} />
       </label>
       <label className="small check">
         <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> Opus toestaan voor complexe analyses en code

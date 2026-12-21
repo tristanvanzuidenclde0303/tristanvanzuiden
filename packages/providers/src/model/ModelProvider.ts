@@ -26,6 +26,34 @@ export interface GenerateResult {
   usage?: { inputTokens: number; outputTokens: number };
 }
 
+/** A question answered from the web, with the sources the answer cites. */
+export interface ResearchRequest {
+  question: string;
+  system?: string;
+  /** Hard cap on searches for this question. */
+  maxSearches: number;
+  maxTokens?: number;
+  tier?: ModelTier;
+}
+
+export interface ResearchCitation {
+  url: string;
+  title: string;
+  quote?: string;
+}
+
+export interface ResearchResult {
+  /** The answer with [n] marks; n is the 1-based index in sources. */
+  text: string;
+  sources: ResearchCitation[];
+  queries: string[];
+  /** Searches the provider reported (billed). */
+  searches: number;
+  model: string;
+  demo: boolean;
+  usage?: { inputTokens: number; outputTokens: number };
+}
+
 /** Swappable language-model provider. Configure with MODEL_PROVIDER. */
 export interface ModelProvider {
   readonly id: string;
@@ -33,4 +61,6 @@ export interface ModelProvider {
   /** Real connection check; must not cost tokens. */
   check(): Promise<ProviderCheck>;
   generate(request: GenerateRequest): Promise<GenerateResult>;
+  /** Web research with citations; absent when the provider cannot search. */
+  research?(request: ResearchRequest): Promise<ResearchResult>;
 }

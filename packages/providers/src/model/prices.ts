@@ -27,3 +27,6 @@ export function estimateCostUsd(model: string, inputTokens: number, outputTokens
   const p = priceFor(model, env);
   return p ? (inputTokens * p.input + outputTokens * p.output) / 1_000_000 : undefined;
 }
+
+/** Anthropic's web search fee: $10 per 1,000 searches, on top of tokens. Failed searches are free. */
+export const WEB_SEARCH_USD = 0.01;

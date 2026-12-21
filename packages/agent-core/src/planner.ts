@@ -64,6 +64,7 @@ const DEFAULTS: Record<IntentKey, { sources: PlanSource[]; uncertainties: string
   relevant_files: { sources: [{ kind: 'files', label: 'Bronnen en notities in je Second Brain' }], uncertainties: ['Gezocht op koppelingen, tags en woorden, niet op betekenis: een bestand met andere woorden kan gemist worden.'] },
   trading_explain: { sources: [TEXT, MODEL], uncertainties: [NO_ADVICE, MODEL_MAY_ERR] },
   paper_trading: { sources: [TEXT, MODEL], uncertainties: [NO_ADVICE, 'Er wordt nooit een order geplaatst en er is geen koppeling met een broker.'] },
+  web_research: { sources: [{ kind: 'web', label: 'Internet', detail: 'via de zoektool van Anthropic, na jouw goedkeuring' }, MODEL], uncertainties: ['Alleen bronnen die de zoektool echt vond tellen; aannames en onzekerheden staan apart in het rapport.', 'Elke zoekopdracht kost $0,01 plus tokens en telt mee voor je limieten.'] },
   inbox: { sources: [TEXT], uncertainties: ['Niet herkend als opdracht. Bedoelde je iets anders? Kies een voorbeeld of formuleer het als "Maak …", "Schrijf …" of "Welke …".'] },
 };
 
@@ -174,6 +175,15 @@ function understand(input: PlannerInput): PlannedCommand {
     const base = plain('trading_explain', 'Tradingstrategie uitleggen', 'Het taalmodel legt de strategie uit: hoe ze werkt, wanneer niet en de risico\'s. Uitleg, geen advies.', 'trading-analyst', [], 'Een uitleg als conceptnotitie in je Second Brain (tag #trading).');
     if (refers && !ctx && !material(text)) return { ...base, blocked: 'Welke strategie? Open de notitie met de strategie in Second Brain, of typ "Leg de strategie <naam of omschrijving> uit".' };
     return { ...base, context: ctx, steps: [{ label: `Strategie uitleggen${ctx ? ` uit "${ctx.title}"` : ''}`, tool: 'assistant.write', input: { task: 'trading_explain', request: text, contextId: ctx?.id } }] };
+  }
+
+  // ---- web research: always via the Approval Center ----
+  const web = /^(zoek|onderzoek|research)\b[^.?!]*\b(op internet|online|op het web|het web)\b|^(zoek uit|onderzoek)\b|\b(op internet|online) (op)?zoeken\b|\bwat zijn de (laatste|nieuwste|actuele) (trends|ontwikkelingen)\b/i;
+  if (web.test(text)) {
+    const question = text.replace(/^(zoek|onderzoek|research)( (op internet|online|op het web) )?( uit)?:?\s*/i, '').replace(/\s*(op internet|online|op het web)\s*$/i, '').replace(/^(naar|over)\s+/i, '').trim() || text;
+    return plain('web_research', 'Op internet zoeken', 'De Research Agent zoekt op internet en vat de bronnen samen. Eerst keur jij de zoekopdracht goed in het Approval Center.', 'research-assistant', [
+      { label: `Zoeken: "${question.slice(0, 80)}"`, tool: 'web.search', input: { question: question.length >= 3 ? question : text } },
+    ], 'Een onderzoeksrapport onder Research, met genummerde bronnen, aannames en onzekerheden.');
   }
 
   if (/welke bestanden|relevante bestanden|bestanden (zijn )?relevant|welke (bronnen|documenten)/i.test(text)) {

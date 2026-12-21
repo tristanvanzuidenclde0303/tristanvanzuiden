@@ -64,6 +64,11 @@ import type {
   UsageRecord,
   ToolRegistryEntry,
   SkillRegistryInfo,
+  ResearchReport,
+  ResearchPurpose,
+  TopicIdea,
+  PlannedVideo,
+  PlanStage,
 } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
 
@@ -192,6 +197,21 @@ export const api = {
   costRecords: (limit = 50) => request<UsageRecord[]>('GET', `/api/costs/records${qs({ limit })}`),
   updateCosts: (patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'monthlyBudgetUsd'>> & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null }) => request<CostSettings>('PATCH', '/api/costs/settings', patch),
   setPaused: (paused: boolean) => request<CostSettings>('POST', '/api/costs/pause', { paused }),
+  research: () => request<ResearchReport[]>('GET', '/api/research'),
+  researchReport: (id: string) => request<ResearchReport>('GET', `/api/research/${encodeURIComponent(id)}`),
+  deleteResearch: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/research/${encodeURIComponent(id)}`),
+  /** Queues a web search for your approval; nothing is searched yet. */
+  askResearch: (body: { question: string; purpose?: ResearchPurpose; maxSearches?: number }) => request<ToolResult<ResearchReport>>('POST', '/api/research', body),
+  ytTopics: () => request<TopicIdea[]>('GET', '/api/youtube/topics'),
+  ytMakeTopics: (body: { theme: string; researchId?: string; count?: number }) =>
+    request<{ topics: TopicIdea[]; basedOn: { channel: boolean; research?: string; channelDetail?: string } }>('POST', '/api/youtube/topics', body),
+  ytDeleteTopic: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/topics/${encodeURIComponent(id)}`),
+  ytPlan: () => request<PlannedVideo[]>('GET', '/api/youtube/plan'),
+  ytAddPlan: (body: { title: string; date: string; format?: 'long' | 'short'; topicId?: string; notes?: string }) => request<PlannedVideo>('POST', '/api/youtube/plan', body),
+  ytUpdatePlan: (id: string, patch: { title?: string; date?: string; format?: 'long' | 'short'; stage?: PlanStage; notes?: string | null }) =>
+    request<PlannedVideo>('PATCH', `/api/youtube/plan/${encodeURIComponent(id)}`, patch),
+  ytDeletePlan: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/plan/${encodeURIComponent(id)}`),
+  ytThumbnails: (id: string) => request<PlannedVideo>('POST', `/api/youtube/plan/${encodeURIComponent(id)}/thumbnails`, {}),
   skillRegistry: () => request<SkillRegistryInfo[]>('GET', '/api/skills/registry'),
   toolRegistry: () => request<ToolRegistryEntry[]>('GET', '/api/tool-registry'),
   setRunner: (on: boolean) => request<{ runnerOn: boolean }>('POST', '/api/jobs/runner', { on }),
