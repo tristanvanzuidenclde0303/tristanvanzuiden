@@ -141,7 +141,7 @@ export class LibraryService {
     if (!text.trim()) throw new LibraryError('Van dit bestand is geen leesbare tekst, dus er valt niets samen te vatten.', 422);
     let generated: Awaited<ReturnType<ModelProvider['generate']>>;
     try {
-      generated = await this.deps.model.generate({ system: SUMMARY_SYSTEM, prompt: `Vat dit bestand samen: "${e.title}"\n\n${text.slice(0, 60_000)}`, maxTokens: 1200 });
+      generated = await this.deps.model.generate({ tier: 'fast', system: SUMMARY_SYSTEM, prompt: `Vat dit bestand samen: "${e.title}"\n\n${text.slice(0, 60_000)}`, maxTokens: 1200 });
     } catch (err) {
       throw new LibraryError(`Het taalmodel kon geen samenvatting maken: ${(err as Error).message}`, 424);
     }
@@ -257,6 +257,7 @@ export class LibraryService {
     let generated: Awaited<ReturnType<ModelProvider['generate']>>;
     try {
       generated = await this.deps.model.generate({
+        tier: 'standard',
         system: ASK_SYSTEM,
         prompt: [`Vraag aan je bestanden: ${q}`, '', 'Bronnen:', ...sent.map((s) => `[${s.n}] ${s.kind === 'memory' ? 'geheugen' : 'bestand'} "${s.title}":\n${s.excerpt}`)].join('\n'),
         maxTokens: 1200,

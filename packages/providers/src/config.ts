@@ -57,7 +57,11 @@ export function createYouTubeProvider(env: Env): YouTubeProvider {
 export function createModelProvider(env: Env): ModelProvider {
   switch (env.MODEL_PROVIDER || 'none') {
     case 'anthropic':
-      return new AnthropicModelProvider({ apiKey: env.ANTHROPIC_API_KEY || undefined, model: env.ANTHROPIC_MODEL || undefined });
+      return new AnthropicModelProvider({
+        apiKey: env.ANTHROPIC_API_KEY || undefined,
+        model: env.ANTHROPIC_MODEL || undefined,
+        models: { fast: env.ANTHROPIC_MODEL_FAST || undefined, standard: env.ANTHROPIC_MODEL_STANDARD || undefined },
+      });
     case 'none':
     case 'mock': // mock exists only in Demo Mode
       return new UnconfiguredModelProvider();

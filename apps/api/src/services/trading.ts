@@ -273,7 +273,7 @@ export class TradingService {
     ]
       .filter(Boolean)
       .join('\n\n');
-    const generated = await this.deps.model.generate({ system: `Je bent een nuchtere marktanalist en docent. ${TASK[v.kind]} ${RULES}\n${FORMAT}`, prompt, maxTokens: 2500 });
+    const generated = await this.deps.model.generate({ tier: 'deep', system: `Je bent een nuchtere marktanalist en docent. ${TASK[v.kind]} ${RULES}\n${FORMAT}`, prompt, maxTokens: 2500 });
     const parsed = modelAnswer.safeParse(extractJson(generated.text));
     const a = parsed.success ? parsed.data : undefined;
 

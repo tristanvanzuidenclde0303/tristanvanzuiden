@@ -57,7 +57,7 @@ export const planningFeaturePlan = defineTool({
       `Feature: ${input.feature}`,
       context ? `\nContext (${context.kind} "${context.title}"):\n${context.content || '(geen notitie)'}` : '',
     ].join('\n');
-    const generated = await deps.model.generate({ system: PLAN_SYSTEM, prompt, maxTokens: 1500 });
+    const generated = await deps.model.generate({ tier: 'deep', system: PLAN_SYSTEM, prompt, maxTokens: 1500 });
     const base = `Plan: ${input.feature}`.slice(0, 280);
     const existing = (await deps.memory.search({ kind: 'note', q: base })).filter((e) => e.title.startsWith(base));
     const note = await deps.memory.save({

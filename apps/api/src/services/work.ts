@@ -130,6 +130,7 @@ export class WorkService {
     let generated: Awaited<ReturnType<ModelProvider['generate']>>;
     try {
       generated = await this.deps.model.generate({
+        tier: 'standard',
         system: SYSTEM,
         prompt: [`Werkvoorstel`, `Vandaag: ${this.today()}`, `Verzoek: ${request}`, `Open werk (${items.length}):`, ...lines].join('\n'),
         maxTokens: 2000,

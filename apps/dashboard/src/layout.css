@@ -1699,3 +1699,59 @@ kbd {
 .pre-wrap {
   white-space: pre-wrap;
 }
+
+/* global pause and budget signal in the status bar */
+.statusbar__pause,
+.statusbar__budget {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgb(201 209 220 / 0.3);
+  background: rgb(201 209 220 / 0.06);
+  color: #c9d1dc;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.statusbar__pause:hover {
+  border-color: #c9d1dc;
+}
+.statusbar__pause.is-paused {
+  border-color: #f5c451;
+  background: rgb(245 196 81 / 0.12);
+  color: #f5c451;
+}
+.statusbar__budget--50 {
+  border-color: rgb(46 230 214 / 0.4);
+  color: #2ee6d6;
+}
+.statusbar__budget--80 {
+  border-color: rgb(245 196 81 / 0.5);
+  color: #f5c451;
+}
+.statusbar__budget--100 {
+  border-color: rgb(255 92 122 / 0.6);
+  color: #ff5c7a;
+}
+
+/* skill registry: filters and requirements */
+.skill-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.skill-filters .ui-input {
+  flex: 1 1 180px;
+}
+.req-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 10px 0 0;
+}
+.req-list dt {
+  color: var(--muted);
+}
+.req-list dd {
+  margin: 0;
+}

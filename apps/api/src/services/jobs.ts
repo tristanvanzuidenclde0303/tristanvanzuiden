@@ -142,7 +142,9 @@ export class JobService {
       this.note(job, 'jarvis', `Opgedeeld in ${groups.length} deeltaken: ${groups.map((g) => agents.get(g.agentId).name).join(' → ')}.`);
     }
 
-    const blocked = run.blocked ?? this.toolProblem(job);
+    const maxSteps = this.deps.usage.settings().maxStepsPerJob;
+    const tooLong = run.steps.length > maxSteps ? `Dit plan heeft ${run.steps.length} stappen; het maximum per opdracht is ${maxSteps}. Verhoog het onder Kosten of deel de opdracht op.` : undefined;
+    const blocked = run.blocked ?? tooLong ?? this.toolProblem(job);
     if (blocked) {
       job.status = 'blocked';
       job.blocked = blocked;
@@ -158,6 +160,8 @@ export class JobService {
     const job = this.get(id);
     if (!['draft', 'queued', 'scheduled', 'blocked'].includes(job.status) || job.childIds.length) throw new JobError('Alleen een opdracht die nog niet loopt en nog niet is opgedeeld, kun je opdelen.', 409);
     if (parts.length < 2) throw new JobError('Geef minstens twee delen.');
+    const maxSteps = this.deps.usage.settings().maxStepsPerJob;
+    if (parts.length > maxSteps) throw new JobError(`Maximaal ${maxSteps} delen per opdracht (instelling onder Kosten).`);
     let previous: Job | undefined;
     const children: Job[] = [];
     for (const [i, part] of parts.entries()) {
@@ -165,6 +169,11 @@ export class JobService {
       const patched = this.patch(child.id, (c) => ({ ...c, parentId: job.id, dependsOn: previous?.id, title: `${i + 1}. ${c.title}` }));
       children.push(patched);
       previous = patched;
+    }
+    const total = children.reduce((n, c) => n + c.steps.length, 0);
+    if (total > maxSteps) {
+      for (const c of children) this.patch(c.id, (x) => ({ ...x, status: 'cancelled', finishedAt: this.iso() }));
+      throw new JobError(`Samen hebben deze delen ${total} stappen; het maximum per opdracht is ${maxSteps}. Verhoog het onder Kosten of maak minder delen.`);
     }
     const blocked = children.find((c) => c.status === 'blocked');
     return this.patch(id, (j) => {
@@ -311,7 +320,8 @@ export class JobService {
     await this.refreshApprovals();
     this.promoteDue();
     this.settleParents();
-    if (!this.runnerOn || this.busy) return undefined;
+    // Global pause: nothing new starts (a step that is already running finishes).
+    if (!this.runnerOn || this.busy || this.deps.usage.paused) return undefined;
     const next = this.nextRunnable();
     if (!next) return undefined;
     this.busy = true;
@@ -366,6 +376,16 @@ export class JobService {
       job = this.get(id);
       if (job.status !== 'running') return job;
       if (!this.deps.agents.mayUse(job.agentId, step.tool)) return this.fail(id, step, `${agent.name} mag ${step.tool} niet gebruiken.`);
+      // Paused between steps: stop here and continue later from this step.
+      if (this.deps.usage.paused) {
+        return this.patch(id, (j) => {
+          const next: Job = { ...j, status: 'paused' };
+          this.note(next, 'systeem', 'Gepauzeerd door de globale pauzeknop.', 'warning');
+          return next;
+        });
+      }
+      const ran = job.steps.filter((s) => s.status === 'done').length;
+      if (ran >= this.deps.usage.settings().maxStepsPerJob) return this.fail(id, step, 'Het maximum aantal stappen per opdracht is bereikt.');
       job = this.setStep(id, step.id, { status: 'running', startedAt: this.iso() });
       this.patch(id, (j) => (this.note(j, j.agentId, `Stap: ${step.label}.`), j));
       const sourceOrigin: Extract<DataOrigin, 'user' | 'demo'> = this.deps.demoMode ? 'demo' : 'user';

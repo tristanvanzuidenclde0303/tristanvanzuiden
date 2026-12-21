@@ -110,7 +110,7 @@ export async function generateVersion(
   opts: { kind?: ContentVersionKind; rationale?: string; previous?: string; feedback?: string; brand?: BrandContext } = {},
 ): Promise<ContentVersion> {
   const { system, prompt } = buildContentPrompt(brief, opts.previous !== undefined ? { previous: opts.previous, feedback: opts.feedback } : undefined, opts.brand);
-  const result = await model.generate({ system, prompt });
+  const result = await model.generate({ tier: 'standard', system, prompt });
   return {
     id: newId('ver'),
     text: result.text,

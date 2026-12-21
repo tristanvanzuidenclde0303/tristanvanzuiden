@@ -20,6 +20,7 @@ export const videoPrepare = defineTool({
   summarize: (input) => `Videoconcept (${input.operation}): ${input.topic.slice(0, 80)}`,
   async run(input, deps) {
     const result = await deps.model.generate({
+      tier: 'standard',
       system: 'Je bent een video-editor. Geef concrete, korte suggesties in het Nederlands. Verzin geen feiten.',
       prompt:
         input.operation === 'hooks_titles'

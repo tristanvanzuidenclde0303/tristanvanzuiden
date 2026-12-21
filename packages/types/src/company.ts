@@ -167,6 +167,34 @@ export interface UsageRecord {
   purpose: string;
 }
 
+/** Cost controls, changed in the app (Kosten). Values from .env are only the starting point. */
+export interface CostSettings {
+  /** USD per day / month; undefined = no limit. */
+  dailyBudgetUsd?: number;
+  monthlyBudgetUsd?: number;
+  /** Most tool steps one job (all its parts together) may take. */
+  maxStepsPerJob: number;
+  /** Most model tokens (in + out) one job may use. */
+  maxTokensPerJob: number;
+  /** Off = complex work also runs on the standard model (cheaper, a bit less thorough). */
+  allowDeepModel: boolean;
+  /** Most automation runs per day, scheduled and by hand together. */
+  maxAutomationRunsPerDay: number;
+  /** Global pause: no model calls, no new jobs and no automations until you resume. */
+  paused: boolean;
+  pausedAt?: string;
+}
+
+export const COST_DEFAULTS: Omit<CostSettings, 'paused'> = {
+  maxStepsPerJob: 8,
+  maxTokensPerJob: 150_000,
+  allowDeepModel: true,
+  maxAutomationRunsPerDay: 12,
+};
+
+/** How much of a budget is used: 0, or the highest threshold passed (50, 80, 100). */
+export type BudgetLevel = 0 | 50 | 80 | 100;
+
 export interface UsageOverview {
   today: UsageTotals;
   month: UsageTotals;
@@ -176,6 +204,11 @@ export interface UsageOverview {
   monthlyBudgetUsd?: number;
   /** True when the next model call would be refused. */
   overBudget: boolean;
+  dailyLevel: BudgetLevel;
+  monthlyLevel: BudgetLevel;
+  /** Use per model (Haiku / Sonnet / Opus) this month. */
+  byModel: { model: string; usage: UsageTotals }[];
+  settings: CostSettings;
   /** Prices are list prices per million tokens; costs are estimates, not an invoice. */
   priceNote: string;
 }
@@ -183,7 +216,7 @@ export interface UsageOverview {
 // ---- company dashboard ----
 
 export interface CompanyWarning {
-  level: 'warning' | 'error';
+  level: 'info' | 'warning' | 'error';
   text: string;
   link?: ResultLink;
 }
@@ -210,4 +243,48 @@ export interface CompanyOverview {
   goals: GoalProgress[];
   /** True while the queue runner may start jobs. */
   runnerOn: boolean;
+}
+
+// ---- Tool Registry ----
+
+/** verbonden · niet verbonden · toestemming nodig · fout · alleen lezen */
+export type ToolRegistryStatus = 'connected' | 'not_connected' | 'permission' | 'error' | 'read_only';
+
+export interface ToolRegistryEntry {
+  id: string;
+  name: string;
+  description: string;
+  status: ToolRegistryStatus;
+  detail: string;
+  /** What leaves this computer when it is used. */
+  sends: string;
+  /** Highest risk among its tools. */
+  risk: import('./approvals').RiskLevel;
+  needsApproval: boolean;
+  external: boolean;
+  tools: { name: ToolName; description: string; risk: import('./approvals').RiskLevel; policy: import('./tools').ApprovalPolicy; external: boolean }[];
+  /** Agents that use it. */
+  agents: AgentId[];
+}
+
+// ---- Skill Registry ----
+
+/** trusted = shipped in the repository (came in through a code review); proposal = made in the app. Unknown code is never loaded. */
+export type SkillTrust = 'trusted' | 'proposal';
+
+export interface SkillRegistryInfo {
+  name: string;
+  trust: SkillTrust;
+  /** Agents that list this skill. */
+  agents: AgentId[];
+  requirements: {
+    /** Connections the skill's tools need. */
+    connections: import('./status').ProviderKind[];
+    /** The file that defines it. */
+    files: string[];
+    /** Always empty: skills are instructions, never code; packages only arrive through a code review. */
+    packages: string[];
+    /** What it may do, in plain words. */
+    permissions: string[];
+  };
 }

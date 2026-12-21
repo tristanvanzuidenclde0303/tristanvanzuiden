@@ -34,6 +34,8 @@ import { readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildGraph } from '../services/graph';
+import { buildToolRegistry } from '../services/toolCatalog';
+import { buildSkillRegistry } from '../services/skillRegistry';
 
 const entityBody = z.object({
   kind: z.enum(ENTITY_KINDS),
@@ -339,6 +341,7 @@ export function buildRouter(app: App): Router {
   // ---- skills (versioned files) ----
   const skillText = z.object({ text: z.string().min(2).max(200_000) });
   r.get('/api/skills', () => ({ skills: app.skills.list(), problems: app.skills.loadProblems }));
+  r.get('/api/skills/registry', () => buildSkillRegistry(app.skills.list(), app.registry.describe(), app.agents.list()));
   r.get('/api/skills/:name/next-version', ({ params, query }) => ({ version: app.skills.nextVersion(params.name, (query.get('part') as 'major' | 'minor' | 'patch') ?? 'patch') }));
   r.get('/api/skills/:name/versions/:version', ({ params }) => {
     const v = app.skills.getVersion(params.name, params.version);
@@ -529,6 +532,40 @@ export function buildRouter(app: App): Router {
   r.get('/api/company', () => app.company.overview());
   r.get('/api/agents', () => app.company.agents());
   r.get('/api/usage', () => app.usage.overview());
+  r.get('/api/tool-registry', async () =>
+    buildToolRegistry({
+      tools: app.registry.describe(),
+      connections: await app.status.get(),
+      agents: app.agents.list(),
+      calendarConfigured: app.calendar.configured,
+      folderCount: app.folders.list().length,
+    }),
+  );
+  // ---- cost controls: limits, per-task caps and the global pause. This app never buys credit or tops up. ----
+  r.get('/api/costs/records', ({ query }) =>
+    app.usage
+      .records()
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, Math.min(Number(query.get('limit') ?? 50) || 50, 500)),
+  );
+  r.patch('/api/costs/settings', ({ body }) => {
+    const patch = z
+      .object({
+        dailyBudgetUsd: z.number().positive().max(10_000).nullable().optional(),
+        monthlyBudgetUsd: z.number().positive().max(100_000).nullable().optional(),
+        maxStepsPerJob: z.number().int().min(1).max(50).optional(),
+        maxTokensPerJob: z.number().int().min(2_000).max(5_000_000).optional(),
+        maxAutomationRunsPerDay: z.number().int().min(0).max(100).optional(),
+        allowDeepModel: z.boolean().optional(),
+      })
+      .strict()
+      .parse(body);
+    return app.usage.updateSettings(patch);
+  });
+  r.post('/api/costs/pause', ({ body }) => {
+    const { paused } = z.object({ paused: z.boolean() }).parse(body);
+    return app.usage.setPaused(paused);
+  });
   r.get('/api/jobs', ({ query }) => {
     const status = query.get('status');
     const agentId = query.get('agent');

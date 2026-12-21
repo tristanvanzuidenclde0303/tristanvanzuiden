@@ -145,7 +145,7 @@ export function CompanyOverview({ mode, status, navigate }: SectionProps) {
               ) : (
                 <ul className="warn-list">
                   {data.warnings.map((w, i) => (
-                    <li key={i} className={`sig--${w.level === 'error' ? 'rose' : 'gold'}`}>
+                    <li key={i} className={`sig--${w.level === 'error' ? 'rose' : w.level === 'info' ? 'teal' : 'gold'}`}>
                       <span className="sig-dot" aria-hidden="true" />
                       <span className="small">{w.text}</span>
                       {w.link && (

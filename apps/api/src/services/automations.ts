@@ -1,4 +1,5 @@
 import { automationToolProblems } from '@sbos/types';
+import { withUsage } from './usage';
 import { AUTOMATION_TOOLS } from '@sbos/types';
 import type { AutomationDefinition, AutomationDraftRef, AutomationRun, AutomationTrigger, BrainEntity, SchedulerState } from '@sbos/types';
 import { newId, type ToolRegistry } from '@sbos/agent-core';
@@ -73,6 +74,8 @@ export class AutomationService {
     private readonly registry: ToolRegistry,
     private readonly now: () => Date,
     private readonly fromEnv = false,
+    /** Cost controls: global pause and the most runs per day. */
+    private readonly limits: { paused: () => boolean; maxRunsPerDay: () => number } = { paused: () => false, maxRunsPerDay: () => 12 },
   ) {
     this.state = { id: 'automations', enabled: [], lastDay: {}, ...store.getDocument<ScheduleState>(COLLECTIONS.settings, 'automations') };
     this.problems = automationToolProblems(registry.describe());
@@ -185,6 +188,7 @@ export class AutomationService {
 
   /** Runs every enabled job whose time today has come and that has not run today. */
   async tick(): Promise<void> {
+    if (this.limits.paused()) return;
     const now = this.now();
     const today = localDay(now);
     for (const a of AUTOMATIONS) {
@@ -203,11 +207,16 @@ export class AutomationService {
     this.def(id);
     this.assertSafe();
     if (this.inFlight.has(id)) throw new AutomationBusyError('Deze automation draait al. Wacht tot hij klaar is.');
+    if (this.limits.paused()) throw Object.assign(new Error('Second Brain OS staat op pauze. Automations draaien pas weer als je hervat.'), { status: 423 });
+    const today = localDay(this.now());
+    const ranToday = this.runs().filter((r) => localDay(new Date(r.startedAt)) === today).length;
+    if (ranToday >= this.limits.maxRunsPerDay()) throw Object.assign(new Error(`Vandaag zijn al ${ranToday} automations gedraaid; het maximum is ${this.limits.maxRunsPerDay()} per dag (instelling onder Kosten).`), { status: 429 });
     this.inFlight.add(id);
     const run: AutomationRun = { id: newId('run'), automationId: id, trigger, startedAt: this.now().toISOString(), status: 'running', createdDrafts: [], drafts: [], summary: '' };
     this.store.putDocument(COLLECTIONS.automationRuns, run);
     try {
-      const { drafts, summary } = await this.execute(id);
+      // Booked on the Automation Agent, so its costs show up separately.
+      const { drafts, summary } = await withUsage({ agentId: 'automation', purpose: `Automation ${this.def(id).name}` }, () => this.execute(id));
       Object.assign(run, { status: 'ok', createdDrafts: drafts.map((d) => d.id), drafts, summary, finishedAt: this.now().toISOString() });
     } catch (err) {
       Object.assign(run, { status: 'error', error: err instanceof Error ? err.message : String(err), finishedAt: this.now().toISOString() });

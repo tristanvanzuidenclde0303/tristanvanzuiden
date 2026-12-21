@@ -3,6 +3,8 @@ import { isWeightyStep, speechIsUnclear, type ApprovalRequest, type ChangeSet, t
 import { newId, planCommand, type ToolRegistry } from '@sbos/agent-core';
 import type { SkillLibrary } from '@sbos/skills';
 import type { StatusService } from './status';
+import type { AgentId } from '@sbos/types';
+import { withUsage } from './usage';
 
 export const RUNS = 'command_runs';
 
@@ -32,6 +34,8 @@ export interface CommandDeps {
   approvals: { get(id: string): Promise<ApprovalRequest | undefined> };
   now: () => Date;
   demoMode: boolean;
+  /** Which agent a command belongs to, so its model costs land on that agent. */
+  agentFor?: (intent: string) => AgentId;
 }
 
 /**
@@ -189,7 +193,9 @@ export class CommandService {
     let last: { step: RunStep; data: unknown; origin: DataOrigin } | undefined;
     for (const original of initial.steps) {
       const step = update(original, { status: 'running', startedAt: this.deps.now().toISOString() });
-      const result = await this.deps.registry.execute(step.tool, step.input, { requestedBy: 'user', rationale: `Opdracht: "${run.text}"`, sourceOrigin });
+      const result = await withUsage({ agentId: this.deps.agentFor?.(run.intent.key), purpose: `Command Center: "${run.text.slice(0, 80)}"` }, () =>
+        this.deps.registry.execute(step.tool, step.input, { requestedBy: 'user', rationale: `Opdracht: "${run.text}"`, sourceOrigin }),
+      );
       const finishedAt = this.deps.now().toISOString();
       if (result.status === 'pending_approval') {
         update(step, { status: 'awaiting_approval', approvalId: result.approvalId, logId: result.logId });

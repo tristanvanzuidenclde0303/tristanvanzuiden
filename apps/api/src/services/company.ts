@@ -128,8 +128,17 @@ export class CompanyService {
 
   private warnings(jobs: Job[], connections: ConnectionStatus[], overBudget: boolean, usage: CompanyOverview['usage']): CompanyWarning[] {
     const out: CompanyWarning[] = [];
-    if (overBudget) out.push({ level: 'error', text: 'Het modelbudget is op: nieuwe stappen die het taalmodel gebruiken worden geweigerd.', link: { label: 'Instellingen', section: 'settings' } });
-    else if (usage.dailyBudgetUsd && (usage.today.costUsd ?? 0) >= usage.dailyBudgetUsd * 0.8) out.push({ level: 'warning', text: `Meer dan 80% van je dagbudget ($${usage.dailyBudgetUsd}) is gebruikt.` });
+    const link = { label: 'Kosten', section: 'costs' };
+    if (usage.settings.paused) out.push({ level: 'warning', text: 'Second Brain OS staat op pauze: er gaat niets naar het taalmodel en er start geen nieuwe opdracht.', link });
+    for (const [name, lvl, budget] of [
+      ['dagbudget', usage.dailyLevel, usage.dailyBudgetUsd],
+      ['maandbudget', usage.monthlyLevel, usage.monthlyBudgetUsd],
+    ] as const) {
+      if (lvl === 100) out.push({ level: 'error', text: `Je ${name} ($${budget}) is op: nieuwe modelaanroepen worden geweigerd tot de limiet verandert of de periode voorbij is.`, link });
+      else if (lvl === 80) out.push({ level: 'warning', text: `80% van je ${name} ($${budget}) is gebruikt.`, link });
+      else if (lvl === 50) out.push({ level: 'info', text: `50% van je ${name} ($${budget}) is gebruikt.`, link });
+    }
+    void overBudget;
     for (const c of connections.filter((c) => c.state === 'error')) out.push({ level: 'warning', text: `${c.provider}: ${c.detail}`, link: { label: 'Instellingen', section: 'settings' } });
     const since = new Date(this.deps.now().getTime() - 24 * 3600 * 1000).toISOString();
     for (const j of jobs.filter((j) => j.status === 'failed' && !j.parentId && (j.finishedAt ?? '') >= since).slice(0, 5)) out.push({ level: 'error', text: `"${j.title}" mislukte: ${j.error ?? ''}`, link: { label: 'Open opdracht', section: 'queue', id: j.id } });

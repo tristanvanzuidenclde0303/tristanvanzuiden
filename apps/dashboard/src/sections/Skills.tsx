@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import type { SkillStatus, SkillSummary } from "@sbos/types";
+import type { SkillRegistryInfo, SkillStatus, SkillSummary, SkillTrust } from "@sbos/types";
 import {
   Button,
   Chip,
@@ -58,8 +58,38 @@ const TEMPLATE = (name: string) =>
     2,
   );
 
+const TRUST: Record<SkillTrust, { label: string; tone: 'mint' | 'amber'; hint: string }> = {
+  trusted: { label: 'vertrouwd', tone: 'mint', hint: 'Staat in de repository en kwam binnen via een code-review.' },
+  proposal: { label: 'voorstel', tone: 'amber', hint: 'Gemaakt in de app. Doet niets tot jij hem activeert.' },
+};
+const RISK_LABEL: Record<string, string> = { low: 'laag', medium: 'middel', high: 'hoog', critical: 'kritiek' };
+
 export function Skills({ navigate }: SectionProps) {
   const data = useApi(() => api.skills(), []);
+  const registry = useApi(() => api.skillRegistry(), [data.updatedAt]);
+  const agents = useApi(() => api.agents(), []);
+  // Older API or a failed load: the list still works without the extra registry details.
+  const regList = Array.isArray(registry.data) ? registry.data : [];
+  const agentList = Array.isArray(agents.data) ? agents.data : [];
+  const info = new Map(regList.map((r) => [r.name, r]));
+  const agentName = new Map(agentList.map((a) => [a.id, a.name]));
+  const [q, setQ] = useState('');
+  const [agentFilter, setAgentFilter] = useState('');
+  const [riskFilter, setRiskFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [toolFilter, setToolFilter] = useState('');
+  const allTools = [...new Set(data.data?.skills.flatMap((s) => s.allowedTools) ?? [])].sort();
+  const visible = data.data?.skills.filter((s) => {
+    const r = info.get(s.name);
+    const text = `${s.name} ${s.description}`.toLowerCase();
+    return (
+      (!q.trim() || text.includes(q.trim().toLowerCase())) &&
+      (!agentFilter || !!r?.agents.includes(agentFilter as never)) &&
+      (!riskFilter || s.risk === riskFilter) &&
+      (!statusFilter || s.status === statusFilter) &&
+      (!toolFilter || (s.allowedTools as string[]).includes(toolFilter))
+    );
+  });
   const linked = useHashItem();
   const [openName, setOpenName] = useState<string | undefined>(linked);
   useEffect(() => {
@@ -94,10 +124,39 @@ export function Skills({ navigate }: SectionProps) {
       <div className="two-col">
         <div className="stack">
           <Panel
-            title={`Skills${data.data ? ` (${data.data.skills.length})` : ""}`}
+            title={`Skills${data.data ? ` (${visible?.length ?? 0} van ${data.data.skills.length})` : ""}`}
           >
+            <div className="skill-filters" role="search" aria-label="Skills zoeken">
+              <label className="sr-only" htmlFor="skill-q">Zoeken</label>
+              <input id="skill-q" className="ui-input" placeholder="Zoek op naam of doel" value={q} onChange={(e) => setQ(e.target.value)} />
+              <select className="ui-select" aria-label="Agent" value={agentFilter} onChange={(e) => setAgentFilter(e.target.value)}>
+                <option value="">Alle agents</option>
+                {agentList.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+              <select className="ui-select" aria-label="Risico" value={riskFilter} onChange={(e) => setRiskFilter(e.target.value)}>
+                <option value="">Elk risico</option>
+                {['low', 'medium', 'high', 'critical'].map((r) => (
+                  <option key={r} value={r}>{RISK_LABEL[r]}</option>
+                ))}
+              </select>
+              <select className="ui-select" aria-label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">Elke status</option>
+                {(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((k) => (
+                  <option key={k} value={k}>{STATUS[k].label}</option>
+                ))}
+              </select>
+              <select className="ui-select" aria-label="Tool" value={toolFilter} onChange={(e) => setToolFilter(e.target.value)}>
+                <option value="">Elke tool</option>
+                {allTools.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+            {visible?.length === 0 && <p className="muted small">Geen skills die hierbij passen.</p>}
             <ul className="entity-list">
-              {data.data?.skills.map((s) => (
+              {visible?.map((s) => (
                 <li key={s.name} className="entity-row">
                   <button
                     type="button"
@@ -113,6 +172,11 @@ export function Skills({ navigate }: SectionProps) {
                       <Chip tone={STATUS[s.status].tone}>
                         {STATUS[s.status].label}
                       </Chip>
+                      {info.get(s.name) && (
+                        <Chip tone={TRUST[info.get(s.name)!.trust].tone} title={TRUST[info.get(s.name)!.trust].hint}>
+                          {TRUST[info.get(s.name)!.trust].label}
+                        </Chip>
+                      )}
                       {s.versions[0].version !== s.activeVersion && (
                         <Chip tone="amber">nieuwere versie</Chip>
                       )}
@@ -125,12 +189,15 @@ export function Skills({ navigate }: SectionProps) {
           <NewSkill onCreated={(s) => (data.reload(), select(s.name))} />
         </div>
         {open ? (
+          <div className="stack">
+          {info.get(open.name) && <SkillRequirements info={info.get(open.name)!} agentName={agentName} />}
           <SkillDetail
             key={open.name}
             skill={open}
             onChange={data.reload}
             navigate={navigate}
           />
+          </div>
         ) : (
           <Panel title="Skill">
             <EmptyState title="Kies een skill">
@@ -506,6 +573,38 @@ function NewSkill({ onCreated }: { onCreated: (s: SkillSummary) => void }) {
           schrijven, en tests die bij het schema passen.
         </p>
       </div>
+    </Panel>
+  );
+}
+
+const PROVIDER_NAME: Record<string, string> = { model: 'Taalmodel (Anthropic)', graphify: 'Graphify', github: 'GitHub', video: 'Video', youtube: 'YouTube' };
+
+/** What a skill needs and may do, and who may use it. Shown before you activate anything. */
+function SkillRequirements({ info, agentName }: { info: SkillRegistryInfo; agentName: Map<string, string> }) {
+  const trust = TRUST[info.trust];
+  return (
+    <Panel title="Vertrouwen en vereisten">
+      <p className="small">
+        <Chip tone={trust.tone}>{trust.label}</Chip> {trust.hint} Onbekende code wordt nooit geïnstalleerd: een skill is alleen instructies plus een vaste lijst tools.
+      </p>
+      <dl className="req-list small">
+        <dt>Agents</dt>
+        <dd>{info.agents.length ? info.agents.map((a) => agentName.get(a) ?? a).join(', ') : 'Nog geen agent gebruikt deze skill.'}</dd>
+        <dt>Koppelingen</dt>
+        <dd>{info.requirements.connections.length ? info.requirements.connections.map((c) => PROVIDER_NAME[c] ?? c).join(', ') : 'Geen: werkt lokaal.'}</dd>
+        <dt>Bestanden</dt>
+        <dd className="mono">{info.requirements.files.join(', ')}</dd>
+        <dt>Packages</dt>
+        <dd>{info.requirements.packages.length ? info.requirements.packages.join(', ') : 'Geen. Skills bevatten geen code; packages komen alleen via een code-review.'}</dd>
+        <dt>Rechten</dt>
+        <dd>
+          <ul className="plain-list">
+            {info.requirements.permissions.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </dd>
+      </dl>
     </Panel>
   );
 }

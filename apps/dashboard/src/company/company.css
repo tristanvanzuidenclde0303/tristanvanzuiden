@@ -455,3 +455,77 @@
 .queued-note p {
   margin: 0 0 10px;
 }
+
+/* ---- costs ---- */
+.company__wide {
+  grid-column: 1 / -1;
+}
+.limits {
+  display: grid;
+  gap: 10px;
+}
+.limits label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+.limits label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.tier-use {
+  margin: 2px 0 0;
+}
+.side-list .is-off strong {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.pause-notice {
+  border-color: rgb(245 196 81 / 0.5);
+}
+
+/* ---- tool registry ---- */
+.registry-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  align-items: start;
+}
+.registry-card {
+  display: grid;
+  gap: 8px;
+  border-top: 2px solid var(--sig);
+}
+.registry-card p {
+  margin: 0;
+}
+.registry-card__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+.registry-card__name {
+  font-size: 16px;
+  color: #fff;
+}
+.registry-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.registry-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.registry-facts dd {
+  margin: 0;
+}
+.registry-tools li {
+  margin-bottom: 6px;
+}

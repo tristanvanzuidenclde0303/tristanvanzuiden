@@ -1,9 +1,19 @@
 import type { ProviderCheck } from '@sbos/types';
 
+/**
+ * How heavy a task is; the provider picks the model for it (see MODEL_TIERS):
+ * fast = Haiku (simple: short summaries, titles), standard = Sonnet (content, marketing, work),
+ * deep = Opus (complex analyses and code).
+ */
+export type ModelTier = 'fast' | 'standard' | 'deep';
+export const MODEL_TIERS = ['fast', 'standard', 'deep'] as const;
+
 export interface GenerateRequest {
   system?: string;
   prompt: string;
   maxTokens?: number;
+  /** Defaults to "standard". */
+  tier?: ModelTier;
 }
 
 export interface GenerateResult {

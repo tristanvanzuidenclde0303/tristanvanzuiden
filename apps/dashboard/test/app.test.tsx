@@ -58,8 +58,10 @@ describe('App shell', () => {
       'Memory en Files',
       'Projects',
       'Skills',
+      'Tools',
       'Automations',
       'Approval Center',
+      'Kosten',
       'Settings',
     ]);
     expect([...nav.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-labelledby'))).toEqual(['rail-g-company', 'rail-g-studios', 'rail-g-labs', 'rail-g-knowledge', 'rail-g-system']);

@@ -58,6 +58,7 @@ export class YouTubeService {
     let generated: Awaited<ReturnType<ModelProvider['generate']>>;
     try {
       generated = await this.deps.model.generate({
+        tier: 'standard',
         system: brand ? `${SHORTS_SYSTEM}\n\nMerk (uit de Brand-bestanden; volg tone of voice en doelgroep):\n${brand.text.slice(0, 4000)}` : SHORTS_SYSTEM,
         prompt: shortsPrompt(src.title, src.text, input.count),
         maxTokens: 4000,
@@ -150,6 +151,7 @@ export class YouTubeService {
     const rows = s.videos.map((v) => `- ${v.isShort ? 'Short' : 'Video'} "${v.title}" (${v.publishedAt.slice(0, 10)}, ${v.duration ?? '?'}): ${v.views} weergaven, ${v.likes ?? '?'} likes, ${v.comments ?? '?'} reacties`);
     try {
       const g = await this.deps.model.generate({
+        tier: 'deep',
         system:
           'Je analyseert YouTube-kanaalcijfers in het Nederlands, alleen op basis van de cijfers die je krijgt. Verzin geen cijfers of oorzaken die je niet kunt zien; zeg wat je niet kunt weten (bijvoorbeeld kijkduur of CTR, die zitten niet in deze cijfers). Geef: wat opvalt, wat goed werkt (lange video’s vs Shorts), drie concrete vervolgstappen.',
         prompt: `Kanaalanalyse voor "${s.title}"\nAbonnees: ${s.subscribers ?? 'verborgen'}\nTotaal weergaven: ${s.views}\nAantal video’s: ${s.videoCount}\n\nRecente video’s:\n${rows.join('\n')}`,

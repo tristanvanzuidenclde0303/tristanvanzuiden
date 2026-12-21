@@ -7,6 +7,7 @@ export const GO_KEYS: Record<string, { section: string; label: string }> = {
   o: { section: 'company', label: 'Company Overzicht' },
   e: { section: 'agents', label: 'Agents (employees)' },
   q: { section: 'queue', label: 'Task Queue' },
+  u: { section: 'costs', label: 'Kosten (uitgaven)' },
   b: { section: 'brain', label: 'Second Brain' },
   s: { section: 'content', label: 'Content Studio (schrijven)' },
   v: { section: 'video', label: 'Video Studio' },

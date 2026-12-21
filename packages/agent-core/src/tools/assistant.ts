@@ -69,6 +69,7 @@ export const filesSummarize = defineTool({
     const files = (await deps.insights.linked(about)).filter((e) => e.kind === 'source' || e.kind === 'note').slice(0, 20);
     if (!files.length) throw new Error(`Er zijn nog geen bronnen of notities gekoppeld aan "${about.title}".`);
     const generated = await deps.model.generate({
+      tier: 'fast',
       system: `Je vat de bestanden van één project samen, in het Nederlands. Gebruik de kopjes "Kort", "Per bestand" (één regel per bestand, met de titel) en "Open punten". ${HONEST}`,
       prompt: [`Item: ${about.kind} "${about.title}"`, about.content ? `Notitie: ${about.content.slice(0, 3000)}` : '', ...files.map((f) => `\n--- ${f.kind} "${f.title}" ---\n${f.content.slice(0, 4000) || '(geen tekst)'}`)].join('\n'),
       maxTokens: 1500,
@@ -92,6 +93,7 @@ export const codeAnalyzeChange = defineTool({
     if (input.changeId && !change) throw new Error('Die codewijziging bestaat niet meer.');
     const diff = change?.diff ?? input.diff ?? '';
     const generated = await deps.model.generate({
+      tier: 'deep',
       system: `Je bent een zorgvuldige code-reviewer. Schrijf in het Nederlands met de kopjes "Wat verandert er", "Mogelijke fouten", "Risico's", "Tests die ontbreken" en "Onzeker". Baseer je alleen op de diff; zeg het als je iets niet kunt zien. ${HONEST}`,
       prompt: [change ? `Titel: ${change.title}\nSamenvatting: ${change.summary}\nGeraakte bestanden volgens de analyse: ${change.files.map((f) => f.path).join(', ')}` : '', `Diff:\n${diff.slice(0, 40_000)}`].join('\n\n'),
       maxTokens: 1800,
@@ -153,6 +155,7 @@ export const assistantWrite = defineTool({
     const spec = WRITE[input.task];
     const context = input.contextId ? await deps.insights.get(input.contextId) : undefined;
     const generated = await deps.model.generate({
+      tier: input.task === 'trading_explain' || input.task === 'paper_trading' ? 'deep' : 'standard',
       system: spec.system(input.count),
       prompt: [`Opdracht: ${input.request}`, context ? `\nMateriaal (${context.kind} "${context.title}"):\n${context.content.slice(0, 8000) || '(geen tekst)'}` : ''].join('\n'),
       maxTokens: 1800,

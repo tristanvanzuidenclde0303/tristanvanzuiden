@@ -60,6 +60,10 @@ import type {
   Job,
   JobPriority,
   UsageOverview,
+  CostSettings,
+  UsageRecord,
+  ToolRegistryEntry,
+  SkillRegistryInfo,
 } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
 
@@ -185,6 +189,11 @@ export const api = {
   jobAction: (id: string, action: 'start' | 'pause' | 'resume' | 'cancel') => request<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/${action}`, {}),
   updateJob: (id: string, patch: { title?: string; priority?: JobPriority; agentId?: AgentId; scheduledFor?: string | null }) => request<Job>('PATCH', `/api/jobs/${encodeURIComponent(id)}`, patch),
   splitJob: (id: string, parts: { text: string; agentId?: AgentId }[]) => request<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/split`, { parts }),
+  costRecords: (limit = 50) => request<UsageRecord[]>('GET', `/api/costs/records${qs({ limit })}`),
+  updateCosts: (patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'monthlyBudgetUsd'>> & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null }) => request<CostSettings>('PATCH', '/api/costs/settings', patch),
+  setPaused: (paused: boolean) => request<CostSettings>('POST', '/api/costs/pause', { paused }),
+  skillRegistry: () => request<SkillRegistryInfo[]>('GET', '/api/skills/registry'),
+  toolRegistry: () => request<ToolRegistryEntry[]>('GET', '/api/tool-registry'),
   setRunner: (on: boolean) => request<{ runnerOn: boolean }>('POST', '/api/jobs/runner', { on }),
   calendar: (days = 7, refresh = false) => request<CalendarView>('GET', `/api/calendar${qs({ days, refresh: refresh ? 1 : undefined })}`),
   libraryAsk: (question: string, category?: LibraryCategory) => request<LibraryAnswer>('POST', '/api/library/ask', { question, category }),

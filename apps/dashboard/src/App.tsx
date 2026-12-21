@@ -25,6 +25,8 @@ import { ApprovalCenter } from './sections/ApprovalCenter';
 import { CompanyOverview } from './company/CompanyOverview';
 import { AgentsPage } from './company/AgentsPage';
 import { TaskQueue } from './company/TaskQueue';
+import { COSTS_CHANGED, Costs } from './company/Costs';
+import { ToolRegistry } from './company/ToolRegistry';
 
 export interface SectionProps {
   health: Health | undefined;
@@ -53,8 +55,10 @@ const SECTIONS = [
   { id: 'memory', label: 'Memory en Files', glyph: '⛁', group: 'knowledge', Component: Memory },
   { id: 'projects', label: 'Projects', glyph: '▤', group: 'knowledge', Component: Projects },
   { id: 'skills', label: 'Skills', glyph: '✦', group: 'system', Component: Skills },
+  { id: 'tools', label: 'Tools', glyph: '⚒', group: 'system', Component: ToolRegistry },
   { id: 'automations', label: 'Automations', glyph: '↻', group: 'system', Component: Automations },
   { id: 'approvals', label: 'Approval Center', glyph: '✓', group: 'system', Component: ApprovalCenter },
+  { id: 'costs', label: 'Kosten', glyph: '¤', group: 'system', Component: Costs },
   { id: 'settings', label: 'Settings', glyph: '⚙', group: 'system', Component: Settings },
 ] as const satisfies readonly { id: string; label: string; glyph: string; group: string; Component: ComponentType<SectionProps> }[];
 
@@ -103,6 +107,27 @@ export function App() {
   const update = useUpdateAvailable();
   const online = useOnline();
   const pending = useApi(() => api.approvals('pending'), [current], 10_000);
+  // Global pause and budget level, shown on every page.
+  const usage = useApi(() => api.usage(), [mode], 15_000);
+  const [pausing, setPausing] = useState(false);
+  const paused = !!usage.data?.settings?.paused;
+  const budgetLevel = Math.max(usage.data?.dailyLevel ?? 0, usage.data?.monthlyLevel ?? 0);
+  const togglePause = async () => {
+    setPausing(true);
+    try {
+      await api.setPaused(!paused);
+    } finally {
+      setPausing(false);
+      usage.reload();
+      window.dispatchEvent(new Event(COSTS_CHANGED));
+    }
+  };
+  useEffect(() => {
+    const on = () => usage.reload();
+    window.addEventListener(COSTS_CHANGED, on);
+    return () => window.removeEventListener(COSTS_CHANGED, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Sidebar: slim by default and expandable on a computer; a slide-out menu on a phone.
   const [railExpanded, setRailExpanded] = useState(readRail);
@@ -207,6 +232,23 @@ export function App() {
             <span className="statusbar__mic" role="status">
               <span className="ptt__rec" aria-hidden="true" /> Microfoon aan
             </span>
+          )}
+          {budgetLevel >= 50 && (
+            <button type="button" className={`statusbar__budget statusbar__budget--${budgetLevel}`} onClick={() => navigate('costs')}>
+              {budgetLevel === 100 ? 'Budget op' : `${budgetLevel}% van budget`}
+            </button>
+          )}
+          {usage.data?.settings && (
+            <button
+              type="button"
+              className={`statusbar__pause ${paused ? 'is-paused' : ''}`}
+              onClick={() => void togglePause()}
+              disabled={pausing}
+              aria-pressed={paused}
+              title={paused ? 'Alles hervatten' : 'Alles pauzeren: geen modelaanroepen, geen nieuwe opdrachten en geen automations'}
+            >
+              {paused ? '▶ Hervatten' : '❚❚ Pauze'}
+            </button>
           )}
           <button type="button" className={`statusbar__approvals ${pendingCount ? 'has-pending' : ''}`} onClick={() => navigate('approvals')}>
             {pendingCount} wacht op goedkeuring

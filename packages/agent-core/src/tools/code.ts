@@ -115,6 +115,7 @@ export const codeExplain = defineTool({
     if (input.question?.trim()) parts.push(`Vraag: ${input.question.trim()}`);
 
     const generated = await deps.model.generate({
+      tier: 'deep',
       system: `${MODE[input.mode].system} Baseer je alleen op het materiaal hieronder en noem bestanden bij naam. ${HONEST}`,
       prompt: parts.join('\n\n'),
       maxTokens: 2000,
