@@ -259,3 +259,83 @@ export function evaluateTrades(trades: Trade[], kind: TradeKind | 'all', account
     missing,
   };
 }
+
+// ---- phase 4: risk policy, kill switch, alerts and the trading log (still paper only) ----
+
+/** Hard limits for paper trades, enforced by the server. A trade that breaks one is refused and logged. */
+export interface RiskPolicy {
+  /** Most a position may be worth, as % of paper capital. */
+  maxPositionPct: number;
+  /** Most a position may be worth, in the account currency; undefined = no amount limit. */
+  maxPositionAmount?: number;
+  /** Most you may lose on one trade (entry to stop), as % of paper capital. */
+  maxRiskPct: number;
+  /** Stop opening new paper trades after this much realised loss today; undefined = no limit. */
+  dailyLossLimit?: number;
+  maxOpenPositions: number;
+  /** Only these instruments; empty = all. */
+  allowedInstruments: string[];
+  /** Every paper trade needs a stop. */
+  requireStop: boolean;
+  updatedAt?: string;
+}
+
+export const RISK_DEFAULTS: RiskPolicy = { maxPositionPct: 20, maxRiskPct: 1, maxOpenPositions: 5, allowedInstruments: [], requireStop: true };
+
+export interface KillSwitch {
+  on: boolean;
+  at?: string;
+  reason?: string;
+}
+
+/** What the risk policy says about a planned trade. */
+export interface RiskCheck {
+  ok: boolean;
+  /** Broken limits: the trade is refused. */
+  blocks: string[];
+  /** Notes that do not block. */
+  notes: string[];
+  positionValue: number;
+  positionPct?: number;
+  riskAmount?: number;
+  riskPct?: number;
+  openPositions: number;
+  lossToday: number;
+}
+
+export const ALERT_KINDS = ['price_above', 'price_below'] as const;
+export type AlertKind = (typeof ALERT_KINDS)[number];
+
+export interface PriceAlert {
+  id: string;
+  instrument: string;
+  kind: AlertKind;
+  price: number;
+  note?: string;
+  status: 'active' | 'triggered' | 'dismissed';
+  /** The quote that triggered it, with its source and time. */
+  triggeredBy?: { price: number; source: string; asOf: string };
+  triggeredAt?: string;
+  lastChecked?: { price: number; source: string; asOf: string; at: string };
+  createdAt: string;
+}
+
+/** A risk alert computed from your own trades and limits (no market data needed). */
+export interface RiskAlert {
+  level: 'info' | 'warning' | 'error';
+  text: string;
+}
+
+export const TRADING_LOG_KINDS = ['analysis', 'order_intent', 'blocked', 'kill_switch', 'policy', 'alert', 'quote'] as const;
+export type TradingLogKind = (typeof TRADING_LOG_KINDS)[number];
+
+/** Everything that happens in Trading Lab, with its sources. Read-only for you; never deleted by the app. */
+export interface TradingLogEntry {
+  id: string;
+  at: string;
+  kind: TradingLogKind;
+  text: string;
+  /** Where numbers came from: "jij", a market-data source, the model. */
+  sources?: string[];
+  details?: Record<string, unknown>;
+}

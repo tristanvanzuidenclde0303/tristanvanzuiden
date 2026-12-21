@@ -69,6 +69,13 @@ import type {
   TopicIdea,
   PlannedVideo,
   PlanStage,
+  RiskPolicy,
+  KillSwitch,
+  RiskAlert,
+  RiskCheck,
+  PriceAlert,
+  AlertKind,
+  TradingLogEntry,
 } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
 
@@ -367,6 +374,18 @@ export const api = {
   tradingAnalyses: () => request<TradingAnalysis[]>('GET', '/api/trading/analyses'),
   analyzeTrading: (a: { kind: AnalysisKind; subject: string; userData?: string; question?: string; tradeKind?: TradeKind | 'all' }) => request<TradingAnalysis>('POST', '/api/trading/analyses', a),
   deleteTradingAnalysis: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/trading/analyses/${id}`),
+  tradingGuard: () =>
+    request<{ policy: RiskPolicy; kill: KillSwitch; market: { configured: boolean; id: string; label: string; check: ProviderCheck }; riskAlerts: RiskAlert[]; lossToday: number }>('GET', '/api/trading/guard'),
+  setRiskPolicy: (p: Omit<RiskPolicy, 'updatedAt' | 'maxPositionAmount' | 'dailyLossLimit'> & { maxPositionAmount?: number | null; dailyLossLimit?: number | null }) => request<RiskPolicy>('PATCH', '/api/trading/policy', p),
+  setKillSwitch: (body: { on: boolean; reason?: string; confirm?: string }) => request<KillSwitch>('POST', '/api/trading/kill', body),
+  riskCheck: (t: { instrument: string; direction: 'long' | 'short'; entryPrice: number; quantity: number; stopPrice?: number }) => request<RiskCheck>('POST', '/api/trading/risk-check', t),
+  quote: (symbol: string) => request<MarketQuoteView>('GET', `/api/trading/quote${qs({ symbol })}`),
+  priceAlerts: () => request<PriceAlert[]>('GET', '/api/trading/alerts'),
+  createPriceAlert: (a: { instrument: string; kind: AlertKind; price: number; note?: string }) => request<PriceAlert>('POST', '/api/trading/alerts', a),
+  checkPriceAlerts: () => request<{ checked: number; triggered: PriceAlert[]; errors: string[] }>('POST', '/api/trading/alerts/check', {}),
+  dismissPriceAlert: (id: string) => request<PriceAlert>('POST', `/api/trading/alerts/${id}/dismiss`, {}),
+  deletePriceAlert: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/trading/alerts/${id}`),
+  tradingLog: (limit = 100) => request<TradingLogEntry[]>('GET', `/api/trading/log${qs({ limit })}`),
   changeChecks: (id: string) => request<ChangeChecks>('GET', `/api/code/changes/${id}/checks`),
   deleteChange: (id: string) => request<void>('DELETE', `/api/code/changes/${id}`),
   readRepoFile: (path: string) => request<ToolResult<{ path: string; content: string; sha?: string }>>('POST', '/api/tools/github.read', { input: { path }, rationale: 'Huidige inhoud laden in de Code Lab' }),
@@ -385,3 +404,15 @@ export const api = {
   exportUrl: '/api/export',
   wipeAll: () => request<{ deleted: boolean }>('DELETE', '/api/data?confirm=DELETE-ALL'),
 };
+
+/** A price from the read-only market-data source, always with its source and time. */
+export interface MarketQuoteView {
+  symbol: string;
+  price: number;
+  currency?: string;
+  asOf: string;
+  source: string;
+  delayed: boolean;
+  origin: 'external' | 'demo';
+  fetchedAt: string;
+}

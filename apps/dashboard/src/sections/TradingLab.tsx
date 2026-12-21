@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { HYPOTHESIS_OUTCOMES, HYPOTHESIS_OUTCOME_LABELS, type HypothesisOutcome } from '@sbos/types';
 import { Button, Chip, ErrorState, Field, LoadingState, OriginBadge, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api, type TradeWithMetrics } from '../api';
 import { useAction, useApi } from '../useApi';
 import { SectionHeader, formatDate } from '../components/common';
+import { KILL_CHANGED, KillSwitchPanel, MarketPanel, RiskAlerts, RiskPolicyPanel, TradingLogPanel } from '../trading/safety';
 import { AccountPanel, AnalysisForm, AnalysisView, EvaluationPanel, MetricsView, NewTrade, TradingRules, money } from '../trading/panels';
 
 type Filter = 'open' | 'closed' | 'all';
@@ -20,6 +21,15 @@ export function TradingLab({ mode }: SectionProps) {
   const list = (trades.data ?? []).filter((t) => filter === 'all' || t.status === filter);
   const open = trades.data?.find((t) => t.id === openId) ?? list[0];
   const removeAnalysis = useAction(async (id: string) => (await api.deleteTradingAnalysis(id), analyses.reload()));
+  const guard = useApi(() => api.tradingGuard(), [trades.data, analyses.data]);
+  useEffect(() => {
+    const on = () => guard.reload();
+    window.addEventListener(KILL_CHANGED, on);
+    return () => window.removeEventListener(KILL_CHANGED, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const g = guard.data?.kill && guard.data.policy && guard.data.market ? guard.data : undefined;
+  const logVersion = [g?.kill.at, g?.policy.updatedAt, trades.data?.length, (trades.data ?? []).map((t) => t.updatedAt).join(), analyses.data?.length].join('|');
 
   return (
     <div className="stack">
@@ -28,8 +38,13 @@ export function TradingLab({ mode }: SectionProps) {
         intro="Marktanalyses, strategieën, scenario’s en risico’s; oefenen met paper trading; een handelslogboek met hypotheses en aannames; en evaluatie van eerdere trades. Bij alles zie je de risico’s, aannames, onzekerheden en wat er ontbreekt."
       />
       <TradingRules />
+      {guard.error && <ErrorState error={guard.error} onRetry={guard.reload} />}
+      {g && <KillSwitchPanel kill={g.kill} onChanged={guard.reload} />}
+      {g && <RiskAlerts alerts={g.riskAlerts ?? []} />}
       <div className="two-col">
         <div className="stack">
+          {g && <RiskPolicyPanel policy={g.policy} lossToday={g.lossToday ?? 0} currency={currency} onSaved={guard.reload} />}
+          {g && <MarketPanel market={g.market} />}
           <AccountPanel account={account.data} equity={paperEval.data?.equity} onSaved={() => (account.reload(), trades.reload())} />
           <NewTrade account={account.data} onCreated={() => (trades.reload(), setFilter('open'), setOpenId(undefined))} />
           <AnalysisForm onCreated={() => analyses.reload()} />
@@ -64,6 +79,7 @@ export function TradingLab({ mode }: SectionProps) {
             </ul>
           </Panel>
           {open && <TradeDetail key={open.id} t={open} currency={currency} onChanged={trades.reload} />}
+          <TradingLogPanel version={logVersion} />
           <EvaluationPanel currency={currency} demo={mode === 'demo'} version={(trades.data ?? []).map((t) => t.id + t.updatedAt).join()} />
           <Panel title="Analyses">
             {analyses.loading && !analyses.data && <LoadingState />}

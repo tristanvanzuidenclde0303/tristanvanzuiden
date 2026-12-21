@@ -1755,3 +1755,49 @@ kbd {
 .req-list dd {
   margin: 0;
 }
+
+/* trading kill switch (status bar + Trading Lab) */
+.statusbar__kill {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgb(255 92 122 / 0.45);
+  background: rgb(255 92 122 / 0.06);
+  color: #ff5c7a;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.statusbar__kill:hover { background: rgb(255 92 122 / 0.14); }
+.statusbar__kill.is-on {
+  background: #ff5c7a;
+  border-color: #ff5c7a;
+  color: #0a0d12;
+  font-weight: 600;
+}
+.kill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  border: 1px solid rgb(255 92 122 / 0.35);
+  border-left: 4px solid #ff5c7a;
+  border-radius: 12px;
+  background: rgb(255 92 122 / 0.04);
+}
+.kill > div { flex: 1 1 320px; }
+.kill p { margin: 4px 0 0; max-width: 70ch; }
+.kill__title { margin: 0; font-size: 16px; color: #ff5c7a; }
+.kill--on { background: rgb(255 92 122 / 0.14); border-color: #ff5c7a; }
+.kill--on .kill__title { font-size: 18px; }
+.kill .ui-input--inline { width: auto; min-width: 140px; }
+.risk-alerts { margin: 0; }
+.risk-alerts li { display: flex; gap: 8px; align-items: baseline; }
+.alerts h3 { margin: 12px 0 0; font-weight: 600; }
+.alert-list { margin: 0; }
+.alert-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.alert-row--triggered { border-left: 3px solid #f5c451; padding-left: 8px; }
+.alert-row--dismissed { opacity: 0.6; }
+.quote { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.trading-log { max-height: 420px; overflow: auto; }

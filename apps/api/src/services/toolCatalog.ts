@@ -97,11 +97,9 @@ const CATALOG: CatalogItem[] = [
   {
     id: 'trading',
     name: 'Tradingdata',
-    description: 'Koersen en marktdata voor analyses en paper trading. Nooit echte orders.',
-    tools: [],
-    agents: ['trading'],
-    sends: 'Nog niets.',
-    fixed: { status: 'not_connected', detail: 'Nog niet gekoppeld: komt in fase 4, via een officiële bron en alleen lezen.' },
+    description: 'Koersen uit een officiële bron, alleen lezen, voor analyses, alerts en paper trading. Nooit echte orders.',
+    tools: ['market.read'],
+    sends: 'Alleen het symbool (bijvoorbeeld AAPL of XBTEUR) naar de gekozen databron.',
   },
   {
     id: 'planning',
@@ -143,6 +141,7 @@ export function buildToolRegistry(input: {
   calendarConfigured: boolean;
   folderCount: number;
   webSearch?: { perDay: number; today: number };
+  market?: { configured: boolean; label: string; state: string; detail: string };
 }): ToolRegistryEntry[] {
   const byName = new Map(input.tools.map((t) => [t.name, t]));
   return CATALOG.map((item) => {
@@ -160,6 +159,14 @@ export function buildToolRegistry(input: {
           : ws && ws.perDay === 0
             ? { status: 'not_connected', detail: 'Uitgezet onder Kosten (0 zoekopdrachten per dag).' }
             : { status: 'permission', detail: `Elke zoekopdracht vraagt eerst jouw goedkeuring.${ws ? ` Vandaag ${ws.today} van maximaal ${ws.perDay}.` : ''}` };
+    }
+    if (item.id === 'trading') {
+      const m = input.market;
+      state = !m || !m.configured
+        ? { status: 'not_connected', detail: 'Geen marktdata verbonden. Kies een bron met MARKET_DATA_PROVIDER in .env: alphavantage (aandelen, gratis sleutel) of kraken (crypto, zonder sleutel).' }
+        : m.state === 'error'
+          ? { status: 'error', detail: m.detail }
+          : { status: 'read_only', detail: `${m.label}: ${m.detail}${m.state === 'demo' ? ' (DEMO DATA)' : ''}` };
     }
     if (item.id === 'planning') state = input.calendarConfigured ? { status: 'read_only', detail: 'Planning werkt lokaal; agenda gekoppeld (alleen lezen).' } : { status: 'connected', detail: 'Planning werkt lokaal. Agenda nog niet gekoppeld: zet je iCal-links in .env.' };
     const agents = input.agents.filter((a) => (item.agents ?? []).includes(a.id) || a.tools.some((t) => names.has(t))).map((a) => a.id);

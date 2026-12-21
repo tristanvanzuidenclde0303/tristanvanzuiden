@@ -31,6 +31,7 @@ export const TOOL_NAMES = [
   'code.explain',
   'github.branches',
   'web.search',
+  'market.read',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 

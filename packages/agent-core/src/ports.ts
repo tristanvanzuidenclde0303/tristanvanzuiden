@@ -93,6 +93,8 @@ export interface ToolDeps {
   insights: InsightsPort;
   /** Where web research reports are kept; optional so older setups still run. */
   research?: { save(report: import('@sbos/types').ResearchReport): Promise<import('@sbos/types').ResearchReport> };
+  /** Read-only market data (quote only; there is no order method). */
+  market?: { quote(symbol: string): Promise<import('@sbos/providers').MarketQuote> };
   /** Your Brand files for audience, tone of voice and house style; undefined when there are none. */
   brand?: () => Promise<BrandContext | undefined>;
   now: () => Date;

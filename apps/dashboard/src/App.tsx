@@ -26,6 +26,7 @@ import { CompanyOverview } from './company/CompanyOverview';
 import { AgentsPage } from './company/AgentsPage';
 import { TaskQueue } from './company/TaskQueue';
 import { COSTS_CHANGED, Costs } from './company/Costs';
+import { KILL_CHANGED } from './trading/safety';
 import { Research } from './sections/Research';
 import { ToolRegistry } from './company/ToolRegistry';
 
@@ -128,6 +129,28 @@ export function App() {
     const on = () => usage.reload();
     window.addEventListener(COSTS_CHANGED, on);
     return () => window.removeEventListener(COSTS_CHANGED, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Trading kill switch: one click stops every trading action; switching it off happens in Trading Lab, with confirmation.
+  const guard = useApi(() => api.tradingGuard(), [mode], 30_000);
+  const guardOk = !!guard.data?.kill && !!guard.data.policy;
+  const killOn = guardOk && !!guard.data?.kill.on;
+  const [killing, setKilling] = useState(false);
+  const stopTrading = async () => {
+    setKilling(true);
+    try {
+      await api.setKillSwitch({ on: true, reason: 'Via de statusbalk' });
+    } finally {
+      setKilling(false);
+      guard.reload();
+      window.dispatchEvent(new Event(KILL_CHANGED));
+    }
+  };
+  useEffect(() => {
+    const on = () => guard.reload();
+    window.addEventListener(KILL_CHANGED, on);
+    return () => window.removeEventListener(KILL_CHANGED, on);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -252,6 +275,16 @@ export function App() {
               {paused ? '▶ Hervatten' : '❚❚ Pauze'}
             </button>
           )}
+          {guardOk &&
+            (killOn ? (
+              <button type="button" className="statusbar__kill is-on" onClick={() => navigate('trading')} title="De kill switch staat aan. Uitzetten kan in Trading Lab, met bevestiging.">
+                ■ Trading gestopt
+              </button>
+            ) : (
+              <button type="button" className="statusbar__kill" onClick={() => void stopTrading()} disabled={killing} title="Kill switch: stopt meteen alle trading-acties, ook paper trading. Uitzetten kan alleen in Trading Lab, met bevestiging.">
+                ■ Stop trading
+              </button>
+            ))}
           <button type="button" className={`statusbar__approvals ${pendingCount ? 'has-pending' : ''}`} onClick={() => navigate('approvals')}>
             {pendingCount} wacht op goedkeuring
           </button>

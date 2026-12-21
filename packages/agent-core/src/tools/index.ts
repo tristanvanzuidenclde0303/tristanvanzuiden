@@ -10,6 +10,7 @@ import { notificationsPrepare } from './notifications';
 import { projectsCreate, tasksCreate } from './planning';
 import { videoPrepare, videoRender } from './video';
 import { webSearch } from './research';
+import { marketRead } from './market';
 
 export const ALL_TOOLS: ToolDefinition[] = [
   memorySearch,
@@ -41,6 +42,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   filesSummarize,
   codeAnalyzeChange,
   webSearch,
+  marketRead,
 ] as ToolDefinition[];
 
 export * from './assistant';
@@ -54,3 +56,4 @@ export * from './notifications';
 export * from './planning';
 export * from './video';
 export * from './research';
+export * from './market';

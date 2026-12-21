@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Env, GraphifyOAuth, Providers } from '@sbos/providers';
+import type { Env, GraphifyOAuth, MarketDataProvider, Providers } from '@sbos/providers';
 import { APP_MODES, type AppMode } from '@sbos/types';
 import { createApp, type App } from './app';
 
@@ -10,6 +10,8 @@ export interface RuntimeOptions {
   dataDir: string;
   now?: () => Date;
   providers?: Partial<Providers>;
+  /** Read-only market data (tests); defaults to MARKET_DATA_PROVIDER. */
+  market?: MarketDataProvider;
   repoDir?: string;
   /** Override the starting mode (tests). */
   mode?: AppMode;
@@ -70,6 +72,7 @@ export class Runtime {
       skillsDir: this.options.dataDir === ':memory:' ? undefined : join(this.options.dataDir, `${mode}-skills`),
       now: this.options.now,
       providers: this.options.providers,
+      market: this.options.market,
       repoDir: this.options.repoDir,
       seedDemo: this.options.seedDemo,
       graphifyOAuth: this.options.graphifyOAuth,

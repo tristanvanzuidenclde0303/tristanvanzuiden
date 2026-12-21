@@ -8,6 +8,7 @@
     "trading-analyst"
   ],
   "tools": [
+    "market.read",
     "assistant.write",
     "memory.search",
     "files.relevant"

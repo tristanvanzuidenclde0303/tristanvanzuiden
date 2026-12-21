@@ -1,3 +1,4 @@
+import { TradingGuard } from './services/tradingGuard';
 import { ResearchService } from './services/research';
 import { YouTubePlanService } from './services/youtubePlan';
 import { YouTubeService } from './services/youtube';
@@ -12,7 +13,7 @@ import { TradingService } from './services/trading';
 import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
-import { createProviders, type Env, type GraphifyOAuth, type Providers } from '@sbos/providers';
+import { createMarketData, createProviders, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,6 +29,8 @@ import { DiskBlobStore, MemoryBlobStore, type BlobStore } from './store/BlobStor
 import { documentAdapters } from './store/documentAdapters';
 
 export interface AppOptions {
+  /** Read-only market data; defaults to MARKET_DATA_PROVIDER from env. */
+  market?: MarketDataProvider;
   env: Env;
   mode: AppMode;
   dbPath: string;
@@ -95,6 +98,7 @@ export function createApp(options: AppOptions) {
     },
     brand: async () => library.brandContext(),
     research: { save: async (r) => research.save(r) },
+    market: { quote: (symbol) => tradingGuard.quote(symbol) },
     now,
   };
   const registry = new ToolRegistry(deps, docs.approvals, docs.logs);
@@ -144,7 +148,14 @@ export function createApp(options: AppOptions) {
   if (options.folderSync) folders.start();
   const calendar = new CalendarService({ feeds: mode === 'demo' ? [] : calendarFeedsFromEnv(options.env), now, fetchImpl: options.calendarFetch });
   const work = new WorkService({ store, model: providers.model, now, demo: mode === 'demo' });
-  const trading = new TradingService({ store, model: providers.model, now, demo: mode === 'demo' });
+  const trading = new TradingService({ store, model: providers.model, now, demo: mode === 'demo', guard: () => tradingGuard });
+  const tradingGuard = new TradingGuard({
+    store,
+    market: options.market ?? createMarketData(options.env, mode, now),
+    now,
+    account: () => trading.account(),
+    trades: () => trading.trades(),
+  });
   const agents = AgentRegistry.fromDir(options.agentsDir);
   const commands = new CommandService({ store, registry, skills, status, approvals: docs.approvals, now, demoMode: mode === 'demo', agentFor: (intent) => agents.forIntent(intent) });
   const jobs = new JobService({ store, registry, agents, commands, approvals: docs.approvals, usage, now, demoMode: mode === 'demo' });
@@ -192,6 +203,7 @@ export function createApp(options: AppOptions) {
     youtube,
     youtubePlan,
     research,
+    tradingGuard,
     registry,
     skills,
     automations,

@@ -20,3 +20,4 @@ export * from './errors';
 export * from './unconfigured';
 export * from './graphify/parse';
 export * from './youtube/YouTubeProvider';
+export * from './market/MarketDataProvider';

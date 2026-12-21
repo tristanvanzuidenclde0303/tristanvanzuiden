@@ -579,6 +579,7 @@ export function buildRouter(app: App): Router {
       calendarConfigured: app.calendar.configured,
       folderCount: app.folders.list().length,
       webSearch: { perDay: app.usage.settings().maxWebSearchesPerDay, today: app.usage.searchesToday() },
+      market: await app.tradingGuard.marketCheck().then((c) => ({ ...app.tradingGuard.market(), state: c.state, detail: c.detail })),
     }),
   );
   // ---- cost controls: limits, per-task caps and the global pause. This app never buys credit or tops up. ----
@@ -953,6 +954,31 @@ export function buildRouter(app: App): Router {
     trading.deleteAnalysis(params.id);
     return { deleted: true };
   });
+  // ---- risk policy, kill switch, read-only market data, alerts and the log (still paper only) ----
+  const tg = app.tradingGuard;
+  r.get('/api/trading/guard', async () => ({
+    policy: tg.policy(),
+    kill: tg.kill(),
+    market: { ...tg.market(), check: await tg.marketCheck() },
+    riskAlerts: tg.riskAlerts(),
+    lossToday: tg.lossToday(),
+  }));
+  r.patch('/api/trading/policy', ({ body }) => tg.setPolicy(body));
+  r.post('/api/trading/kill', ({ body }) => {
+    const input = z.object({ on: z.boolean(), reason: z.string().max(300).optional(), confirm: z.string().max(20).optional() }).strict().parse(body);
+    return tg.setKill(input);
+  });
+  r.post('/api/trading/risk-check', ({ body }) => {
+    const t = z.object({ instrument: z.string().trim().min(1).max(60), direction: z.enum(['long', 'short']), entryPrice: z.number().positive(), quantity: z.number().positive(), stopPrice: z.number().positive().optional() }).parse(body);
+    return tg.check(t);
+  });
+  r.get('/api/trading/quote', ({ query }) => tg.quote(query.get('symbol') ?? ''));
+  r.get('/api/trading/alerts', () => tg.alerts());
+  r.post('/api/trading/alerts', ({ body }) => tg.createAlert(body));
+  r.post('/api/trading/alerts/check', () => tg.checkAlerts());
+  r.post('/api/trading/alerts/:id/dismiss', ({ params }) => tg.dismissAlert(params.id));
+  r.delete('/api/trading/alerts/:id', ({ params }) => tg.deleteAlert(params.id));
+  r.get('/api/trading/log', ({ query }) => tg.logs(Math.min(Number(query.get('limit') ?? 200) || 200, 1000)));
 
   // ---- Graphify sign-in (official OAuth; read-only scope graphify:query) ----
   r.get('/api/graphify/oauth', () => {

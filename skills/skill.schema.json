@@ -56,7 +56,8 @@
           "code.analyze_change",
           "code.explain",
           "github.branches",
-          "web.search"
+          "web.search",
+          "market.read"
         ]
       }
     },
@@ -106,7 +107,8 @@
               "code.analyze_change",
               "code.explain",
               "github.branches",
-              "web.search"
+              "web.search",
+              "market.read"
             ]
           }
         },

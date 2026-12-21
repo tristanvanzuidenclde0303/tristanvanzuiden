@@ -22,7 +22,7 @@ export function TradingRules() {
   return (
     <section className="trading-rules" aria-label="Wat Trading Lab is en niet is">
       <p>
-        <strong>Alleen analyse, educatie en paper trading.</strong> Paper trading is oefenen met nepgeld. Er is geen koppeling met een broker of exchange en geen live marktdata: elke koers komt van jou.
+        <strong>Alleen analyse, educatie en paper trading.</strong> Paper trading is oefenen met nepgeld. Er is geen koppeling met een broker of exchange. Koersen typ je zelf, of je leest ze uit een officiële bron die alleen kan lezen; elke koers toont dan de bron en het tijdstip.
       </p>
       <ul>
         <li>Plaatst nooit een echte order en handelt nooit automatisch.</li>

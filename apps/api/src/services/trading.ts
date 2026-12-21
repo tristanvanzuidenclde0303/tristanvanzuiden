@@ -17,6 +17,7 @@ import {
 import type { ModelProvider } from '@sbos/providers';
 import { newId } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
+import type { TradingGuard } from './tradingGuard';
 
 export const TRADING_COLLECTIONS = { account: 'trading_account', trades: 'trading_trades', analyses: 'trading_analyses' } as const;
 
@@ -139,7 +140,7 @@ function extractJson(raw: string): unknown {
  * broker, an exchange or a market-data service, and no method places an order or moves money.
  */
 export class TradingService {
-  constructor(private readonly deps: { store: BrainStore; model: ModelProvider; now: () => Date; demo: boolean }) {}
+  constructor(private readonly deps: { store: BrainStore; model: ModelProvider; now: () => Date; demo: boolean; guard?: () => TradingGuard }) {}
 
   private nowIso() {
     return this.deps.now().toISOString();
@@ -179,6 +180,11 @@ export class TradingService {
     const closed = v.exitPrice !== undefined;
     if (v.kind === 'paper' && closed) throw new TradingError('Een paper trade open je eerst; sluit hem daarna met de slotkoers.');
     if (v.closedAt && !closed) throw new TradingError('Een slotdatum zonder slotkoers kan niet.');
+    // Paper trades are order intents: the kill switch and the risk policy decide. Past trades are only a log.
+    if (v.kind === 'paper') {
+      this.deps.guard?.().assertActive('een nieuwe paper trade openen');
+      this.deps.guard?.().enforce(v);
+    }
     const t: Trade = {
       id: newId('trd'),
       kind: v.kind,
@@ -223,7 +229,9 @@ export class TradingService {
     const t = this.trade(id);
     if (t.status === 'closed') throw new TradingError('Deze trade is al gesloten.', 409);
     const c = closeSchema.parse(input);
+    if (t.kind === 'paper') this.deps.guard?.().assertActive('een paper trade sluiten');
     const now = this.nowIso();
+    if (t.kind === 'paper') this.deps.guard?.().log('order_intent', `Paper trade gesloten: ${t.instrument} @ ${c.exitPrice} (nepgeld).`, ['jij (slotkoers)']);
     return this.deps.store.putDocument(TRADING_COLLECTIONS.trades, { ...t, status: 'closed', exitPrice: c.exitPrice, closedAt: c.closedAt ?? now, fees: c.fees ?? t.fees, updatedAt: now });
   }
 
@@ -261,6 +269,7 @@ export class TradingService {
 
   async analyze(input: unknown): Promise<TradingAnalysis> {
     const v = analysisSchema.parse(input);
+    this.deps.guard?.().assertActive('een analyse maken');
     const data = v.kind === 'evaluation' ? this.evaluationData(v.tradeKind) : v.userData;
     if (v.kind === 'evaluation' && !this.trades().some((t) => t.status === 'closed' && (v.tradeKind === 'all' || t.kind === v.tradeKind))) {
       throw new TradingError('Er zijn nog geen gesloten trades om te evalueren.');
@@ -302,6 +311,8 @@ export class TradingService {
       model: generated.model,
       createdAt: this.nowIso(),
     };
-    return this.deps.store.putDocument(TRADING_COLLECTIONS.analyses, analysis);
+    const saved = this.deps.store.putDocument(TRADING_COLLECTIONS.analyses, analysis);
+    this.deps.guard?.().log('analysis', `${ANALYSIS_KIND_LABELS[v.kind]}: ${v.subject}${saved.certaintyWarnings.length ? ` (${saved.certaintyWarnings.length} zekerheidswaarschuwing${saved.certaintyWarnings.length === 1 ? '' : 'en'})` : ''}.`, [data ? 'jouw gegevens' : 'geen gegevens', generated.demo ? 'DEMO DATA (mock-model)' : `taalmodel ${generated.model}`], { analysisId: saved.id });
+    return saved;
   }
 }

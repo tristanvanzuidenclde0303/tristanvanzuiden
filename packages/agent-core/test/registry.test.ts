@@ -1,10 +1,10 @@
 import { setup } from './helpers';
 
 describe('ToolRegistry', () => {
-  it('registers all 29 tools with schema, policy and required connections', () => {
+  it('registers all 30 tools with schema, policy and required connections', () => {
     const { registry } = setup();
     const tools = registry.describe();
-    expect(tools).toHaveLength(29);
+    expect(tools).toHaveLength(30);
     expect(tools.find((t) => t.name === 'content.draft')?.requires).toEqual(['model']);
     expect(tools.find((t) => t.name === 'brain.today')?.requires).toEqual([]);
     for (const t of tools) {

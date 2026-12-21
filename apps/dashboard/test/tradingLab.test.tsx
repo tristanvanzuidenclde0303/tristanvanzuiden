@@ -24,7 +24,15 @@ const trade = (extra: Partial<Trade> = {}): Trade => ({
 });
 const account = { startingCapital: 10_000, currency: 'EUR', maxRiskPct: 1, updatedAt: at, isDefault: false };
 
-function setup(trades: Trade[], analyses: unknown[] = []) {
+const guardData = (killOn: boolean) => ({
+  policy: { maxPositionPct: 20, maxRiskPct: 1, maxOpenPositions: 5, allowedInstruments: [], requireStop: true },
+  kill: killOn ? { on: true, at, reason: 'test' } : { on: false },
+  market: { configured: false, id: 'none', label: 'Geen marktdata', check: { state: 'not_configured', id: 'none', detail: 'Geen marktdata verbonden.' } },
+  riskAlerts: killOn ? [{ level: 'error', text: 'De kill switch staat aan: alle trading-acties zijn gestopt.' }] : [],
+  lossToday: 0,
+});
+
+function setup(trades: Trade[], analyses: unknown[] = [], killOn = false) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -34,6 +42,9 @@ function setup(trades: Trade[], analyses: unknown[] = []) {
       calls.push({ method, url, body });
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
       if (url === '/api/trading/account') return json(account);
+      if (url === '/api/trading/guard') return json(guardData(killOn));
+      if (url === '/api/trading/kill') return json({ on: !!body?.on, at });
+      if (url.startsWith('/api/trading/log') || url === '/api/trading/alerts') return json([]);
       if (url === '/api/trading/trades' && method === 'GET') return json(trades.map((t) => ({ ...t, metrics: tradeMetrics(t, account) })));
       if (url === '/api/trading/trades' && method === 'POST') return json({ ...trade(), metrics: tradeMetrics(trade(), account) });
       if (url.startsWith('/api/trading/evaluation')) return json(evaluateTrades(trades, 'all', account));
@@ -106,5 +117,26 @@ describe('Trading Lab', () => {
     for (const h of ['Risico’s', 'Aannames', 'Onzekerheden', 'Ontbrekende gegevens']) expect(within(art).getByText(h)).toBeTruthy();
     expect(within(art).getByText(/schreef dit als zekerheid/)).toBeTruthy();
     expect(within(art).getByText('geen advies')).toBeTruthy();
+  });
+
+  it('shows the kill switch, the risk policy and "geen marktdata verbonden"', async () => {
+    const calls = setup([]);
+    expect(await screen.findByRole('heading', { name: 'Kill switch staat uit' })).toBeTruthy();
+    expect(screen.getByText('Risicobeleid')).toBeTruthy();
+    expect(screen.getAllByText(/geen marktdata verbonden/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Alert toevoegen' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Alles stoppen' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/kill' && (c.body as { on: boolean }).on === true)).toBe(true));
+  });
+
+  it('switching the kill switch off needs the word HERVAT', async () => {
+    const calls = setup([], [], true);
+    expect(await screen.findByRole('heading', { name: 'Kill switch staat AAN' })).toBeTruthy();
+    const off = screen.getByRole('button', { name: 'Kill switch uitzetten' }) as HTMLButtonElement;
+    expect(off.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/Typ HERVAT/), { target: { value: 'HERVAT' } });
+    expect(off.disabled).toBe(false);
+    fireEvent.click(off);
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/kill' && (c.body as { confirm?: string }).confirm === 'HERVAT')).toBe(true));
   });
 });

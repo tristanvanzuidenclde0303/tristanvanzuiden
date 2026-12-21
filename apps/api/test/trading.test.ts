@@ -48,6 +48,8 @@ describe('Trading Lab', () => {
     const s = await startServer();
     try {
       await s.call('PATCH', '/api/trading/account', { startingCapital: 1000, currency: 'EUR', maxRiskPct: 1 });
+      // A lenient risk policy, so the per-trade warnings can be seen (the policy itself is tested in tradingGuard.test.ts).
+      await s.call('PATCH', '/api/trading/policy', { maxPositionPct: 100, maxRiskPct: 100, maxOpenPositions: 10, allowedInstruments: [], requireStop: false });
       const t = (await s.call('POST', '/api/trading/trades', { kind: 'paper', instrument: 'BTC', direction: 'long', entryPrice: 100, quantity: 5 })).json;
       expect(t.metrics.risk).toBeUndefined();
       expect(t.metrics.missing.join(' ')).toMatch(/Geen stop/);
@@ -55,8 +57,10 @@ describe('Trading Lab', () => {
       expect(t.metrics.missing.join(' ')).toMatch(/Geen invalidatie/);
       const risky = (await s.call('POST', '/api/trading/trades', { ...paper, stopPrice: 90 })).json;
       expect(risky.metrics.warnings.join(' ')).toMatch(/boven je eigen grens/);
-      const wrongSide = (await s.call('POST', '/api/trading/trades', { ...paper, stopPrice: 105 })).json;
-      expect(wrongSide.metrics.warnings.join(' ')).toMatch(/verkeerde kant/);
+      // A stop on the wrong side is now refused outright by the risk policy.
+      const wrongSide = await s.call('POST', '/api/trading/trades', { ...paper, stopPrice: 105 });
+      expect(wrongSide.status).toBe(422);
+      expect(wrongSide.json.error).toMatch(/verkeerde kant/);
     } finally {
       await s.close();
     }

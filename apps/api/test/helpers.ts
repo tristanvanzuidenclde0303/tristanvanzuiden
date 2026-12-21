@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'node:net';
-import type { Providers } from '@sbos/providers';
+import type { MarketDataProvider, Providers } from '@sbos/providers';
 import type { AppMode } from '@sbos/types';
 import { createApp } from '../src/app';
 import { Runtime } from '../src/runtime';
@@ -18,6 +18,7 @@ export interface ServerOptions {
   mode?: AppMode;
   dataDir?: string;
   providers?: Partial<Providers>;
+  market?: MarketDataProvider;
   security?: SecurityOptions;
 }
 
@@ -30,6 +31,7 @@ export async function startServer(env: Record<string, string> = {}, options: Ser
     mode: opts.mode ?? (opts.dataDir ? undefined : 'demo'),
     seedDemo: env.DEMO_MODE === 'true',
     providers: opts.providers,
+    market: opts.market,
   });
   const server = createHttpServer(runtime, { apiToken: opts.token, ...opts.security });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
