@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react';
 import type { AgentState } from '@sbos/types';
 import { OriginBadge } from '@sbos/ui';
-import { AGENT_STATUS, JOB_STATUS, TOOL_STATE, when } from './labels';
+import { AGENT_STATUS, JOB_STATUS, TOOL_STATE, usageLine, when } from './labels';
 
 /** Short card for grids: who, status and what it is doing now. */
 export function AgentTile({ agent, href }: { agent: AgentState; href: string }) {
@@ -38,7 +39,7 @@ export function Progress({ value }: { value: number }) {
 }
 
 /** Everything about one agent: skills, tools, task, sources, result, error and log. */
-export function AgentDetail({ agent, onOpenJob }: { agent: AgentState; onOpenJob: (id: string) => void }) {
+export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent: AgentState; onOpenJob: (id: string) => void; onApprovals?: () => void; actions?: ReactNode }) {
   const s = AGENT_STATUS[agent.status];
   return (
     <article className={`agent-detail glass sig--${s.signal}`} aria-labelledby={`agent-${agent.id}`}>
@@ -54,6 +55,33 @@ export function AgentDetail({ agent, onOpenJob }: { agent: AgentState; onOpenJob
         </span>
       </header>
       <p className="agent-detail__desc">{agent.description}</p>
+      {actions && <div className="agent-detail__actions">{actions}</div>}
+      {agent.paused && <p className="small muted">Gepauzeerd{agent.pausedAt ? ` sinds ${when(agent.pausedAt)}` : ''}: zijn taken en automations wachten tot je hem hervat.</p>}
+
+      <section className="agent-plan" aria-label="Plan">
+        <h3 className="small">Plan</h3>
+        {agent.plan.length === 0 ? (
+          <p className="muted small">Geen plan: deze agent heeft nu geen taak. Bij een nieuwe opdracht maakt hij eerst een plan dat jij ziet voordat er iets gebeurt.</p>
+        ) : (
+          <ol className="orch-plan">
+            {agent.plan.map((p, i) => (
+              <li key={i} className={`orch-plan__step orch-plan__step--${p.status}`}>
+                <span className="orch-plan__mark" aria-hidden="true">
+                  {p.status === 'done' ? '✓' : p.status === 'failed' ? '✕' : p.status === 'awaiting_approval' ? '!' : '·'}
+                </span>
+                <span>{p.label}</span>
+                <span className="mono small muted">{p.tool}</span>
+                {p.needsApproval && <span className="orch-plan__approval">via Approval Center</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+        {agent.plan.some((p) => p.status === 'awaiting_approval') && onApprovals && (
+          <button type="button" className="ui-btn ui-btn--primary ui-btn--small" onClick={onApprovals}>
+            Naar Approval Center
+          </button>
+        )}
+      </section>
 
       <dl className="agent-facts">
         <div>
@@ -137,6 +165,13 @@ export function AgentDetail({ agent, onOpenJob }: { agent: AgentState; onOpenJob
             ) : (
               <span className="muted">Nog geen</span>
             )}
+          </dd>
+        </div>
+        <div>
+          <dt>Kosten</dt>
+          <dd>
+            <span className="block small">Vandaag: {usageLine(agent.cost.today)}</span>
+            <span className="block small muted">Deze maand: {usageLine(agent.cost.month)}</span>
           </dd>
         </div>
         <div>

@@ -537,6 +537,20 @@ export function buildRouter(app: App): Router {
   });
   r.get('/api/company', () => app.company.overview());
   r.get('/api/agents', () => app.company.agents());
+  r.get('/api/orchestrator', () => app.company.orchestrations());
+  const agentParam = (id: string | undefined) => {
+    const parsed = z.enum(AGENT_IDS).safeParse(id);
+    if (!parsed.success) throw new HttpError(404, 'Onbekende agent.');
+    return parsed.data;
+  };
+  r.post('/api/agents/:id/pause', ({ params }) => {
+    const id = agentParam(params.id);
+    return { paused: app.jobs.pauseAgent(id).length };
+  });
+  r.post('/api/agents/:id/resume', ({ params }) => {
+    const id = agentParam(params.id);
+    return { resumed: app.jobs.resumeAgent(id).length };
+  });
   r.get('/api/usage', () => app.usage.overview());
   // ---- research: asking only queues an approval; nothing is searched before you approve ----
   r.get('/api/research', () => app.research.list());

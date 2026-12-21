@@ -11,6 +11,9 @@ import {
   type ConnectionStatus,
   type GoalProgress,
   type Job,
+  type Orchestration,
+  type OrchestrationPhase,
+  type AgentPlanStep,
   type ToolDescriptor,
 } from '@sbos/types';
 import type { AgentRegistry } from '@sbos/agent-core';
@@ -29,6 +32,7 @@ export interface CompanyDeps {
   automations: () => AutomationDefinition[];
   entities: () => BrainEntity[];
   now: () => Date;
+  pausedAt?: (agentId: AgentState['id']) => string | undefined;
 }
 
 const RECENT_MS = 7 * 24 * 3600 * 1000;
@@ -40,6 +44,90 @@ export class CompanyService {
   async agents(): Promise<AgentState[]> {
     const [connections, approvals] = await Promise.all([this.deps.connections(), this.deps.approvals()]);
     return this.build(this.deps.jobs.list(), connections, approvals, this.deps.automations());
+  }
+
+  /** The Orchestrator's recent commands, each with its six phases and every agent's part. */
+  async orchestrations(limit = 8): Promise<Orchestration[]> {
+    const approvals = await this.deps.approvals();
+    const pending = new Set(approvals.filter((a) => a.status === 'pending').map((a) => a.id));
+    const jobs = this.deps.jobs.list();
+    const byId = new Map(jobs.map((j) => [j.id, j]));
+    const plan = this.planOf();
+    return jobs
+      .filter((j) => !j.parentId && j.source !== 'automation')
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, limit)
+      .map((job) => {
+        const children = job.childIds.map((c) => byId.get(c)).filter((c): c is Job => !!c);
+        const parts = (children.length ? children : [job]).map((p) => ({
+          jobId: p.id,
+          title: p.title,
+          agentId: p.agentId,
+          status: p.status,
+          progress: p.progress,
+          plan: plan(p),
+          summary: p.report?.summary,
+          error: p.error ?? p.blocked,
+        }));
+        const approvalsWaiting = parts.reduce((n, p) => n + p.plan.filter((s) => s.status === 'awaiting_approval' && (!s.approvalId || pending.has(s.approvalId))).length, 0);
+        return {
+          jobId: job.id,
+          title: job.title,
+          text: job.text,
+          status: job.status,
+          progress: job.progress,
+          phases: this.phases(job, parts),
+          parts,
+          report: job.report,
+          approvalsWaiting,
+          createdAt: job.createdAt,
+          updatedAt: job.updatedAt,
+        };
+      });
+  }
+
+  private phases(job: Job, parts: Orchestration['parts']): OrchestrationPhase[] {
+    const name = (id: Job['agentId']) => this.deps.agents.get(id).name;
+    const done = parts.filter((p) => p.status === 'completed').length;
+    const failed = job.status === 'failed';
+    const blocked = job.status === 'blocked';
+    const finished = JOB_DONE.includes(job.status) || blocked;
+    const monitor: OrchestrationPhase['state'] =
+      job.status === 'draft' ? 'pending' : blocked || failed ? 'failed' : job.status === 'cancelled' ? 'skipped' : job.status === 'completed' ? 'done' : job.status === 'awaiting_approval' || job.status === 'paused' ? 'waiting' : 'active';
+    const monitorDetail =
+      job.status === 'draft'
+        ? 'Wacht tot jij het plan start.'
+        : blocked
+          ? (job.blocked ?? 'Kan niet starten.')
+          : job.status === 'awaiting_approval'
+            ? 'Wacht op jouw goedkeuring in het Approval Center.'
+            : job.status === 'paused'
+              ? 'Gepauzeerd.'
+              : `${done} van ${parts.length} klaar · ${job.progress}%`;
+    return [
+      { id: 'understand', label: 'Begrijpen', state: job.intent ? 'done' : 'failed', detail: job.intent ? `Begrepen als: ${job.intent.label}` : 'Niet begrepen.' },
+      { id: 'split', label: 'Opsplitsen', state: 'done', detail: parts.length > 1 ? `In ${parts.length} deeltaken` : 'Eén taak, niet opgedeeld' },
+      { id: 'assign', label: 'Toewijzen', state: 'done', detail: parts.map((p) => name(p.agentId)).join(' → ') },
+      { id: 'monitor', label: 'Bewaken', state: monitor, detail: monitorDetail },
+      {
+        id: 'merge',
+        label: 'Samenvoegen',
+        state: job.status === 'completed' ? 'done' : failed || blocked || job.status === 'cancelled' ? 'skipped' : 'pending',
+        detail: job.status === 'completed' ? (parts.length > 1 ? `${parts.length} resultaten samengevoegd` : 'Eén resultaat') : 'Na de laatste deeltaak',
+      },
+      {
+        id: 'report',
+        label: 'Eindrapport',
+        state: job.report ? (failed ? 'failed' : job.status === 'cancelled' ? 'skipped' : 'done') : finished ? 'skipped' : 'pending',
+        detail: job.report?.summary ?? 'Volgt als alles klaar is',
+      },
+    ];
+  }
+
+  /** A job's steps as its agent's plan, with which ones go through the Approval Center. */
+  private planOf(): (job: Job) => AgentPlanStep[] {
+    const policy = new Map(this.deps.tools().map((t) => [t.name, t.policy]));
+    return (job) => job.steps.map((s) => ({ label: s.label, tool: s.tool, status: s.status, needsApproval: policy.get(s.tool) === 'approval', approvalId: s.approvalId }));
   }
 
   async overview(): Promise<CompanyOverview> {
@@ -78,8 +166,10 @@ export class CompanyService {
       return states.find((s) => s === 'error') ?? states.find((s) => s === 'not_configured') ?? states.find((s) => s === 'demo') ?? 'connected';
     };
     const pending = approvals.filter((a) => a.status === 'pending');
+    const plan = this.planOf();
 
     return this.deps.agents.list().map((def) => {
+      const agentPaused = this.deps.jobs.isAgentPaused(def.id);
       const mine = jobs.filter((j) => j.agentId === def.id && !j.childIds.length);
       const active = mine.find((j) => j.status === 'running') ?? mine.find((j) => j.status === 'awaiting_approval');
       const paused = mine.find((j) => j.status === 'paused');
@@ -96,6 +186,7 @@ export class CompanyService {
       if (def.id === 'automation' && automations.some((a) => a.running)) status = 'working';
       if (def.id === 'approval' && pending.length) status = 'waiting';
       if (def.id === 'jarvis' && jobs.some((j) => j.childIds.length && j.status === 'running')) status = 'working';
+      if (agentPaused) status = 'paused';
 
       const known = def.skills.filter((s) => this.deps.skills.get(s));
       const activeSkills = known.filter((s) => this.deps.skills.get(s)?.status === 'active');
@@ -109,6 +200,10 @@ export class CompanyService {
       return {
         ...def,
         status,
+        paused: agentPaused,
+        pausedAt: agentPaused ? this.deps.pausedAt?.(def.id) : undefined,
+        cost: this.deps.usage.agentTotals(def.id),
+        plan: focus ? plan(focus) : [],
         tools_: def.tools.map((name) => {
           const d = descriptors.get(name);
           return { name, state: state(d), needsApproval: d?.policy === 'approval', external: !!d?.external };

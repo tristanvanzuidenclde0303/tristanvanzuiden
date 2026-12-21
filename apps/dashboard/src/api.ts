@@ -59,6 +59,7 @@ import type {
   CompanyOverview,
   Job,
   JobPriority,
+  Orchestration,
   UsageOverview,
   CostSettings,
   UsageRecord,
@@ -193,6 +194,9 @@ export const api = {
   // ---- AI Company OS ----
   company: () => request<CompanyOverview>('GET', '/api/company'),
   agents: () => request<AgentState[]>('GET', '/api/agents'),
+  orchestrator: () => request<Orchestration[]>('GET', '/api/orchestrator'),
+  pauseAgent: (id: AgentId) => request<{ paused: number }>('POST', `/api/agents/${encodeURIComponent(id)}/pause`, {}),
+  resumeAgent: (id: AgentId) => request<{ resumed: number }>('POST', `/api/agents/${encodeURIComponent(id)}/resume`, {}),
   usage: () => request<UsageOverview>('GET', '/api/usage'),
   jobs: (q: { status?: string; agent?: string; limit?: number } = {}) => request<Job[]>('GET', `/api/jobs${qs(q)}`),
   job: (id: string) => request<{ job: Job; children: Job[] }>('GET', `/api/jobs/${encodeURIComponent(id)}`),

@@ -158,6 +158,22 @@ export class UsageService {
     return t;
   }
 
+  /** What one agent cost today and this month (jobs and automations). */
+  agentTotals(agentId: AgentId): { today: UsageTotals; month: UsageTotals } {
+    const now = this.deps.now();
+    const dayStart = new Date(now);
+    dayStart.setHours(0, 0, 0, 0);
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const today = empty();
+    const month = empty();
+    for (const r of this.records(monthStart.toISOString())) {
+      if (r.agentId !== agentId) continue;
+      add(month, r);
+      if (r.at >= dayStart.toISOString()) add(today, r);
+    }
+    return { today, month };
+  }
+
   overview(): UsageOverview {
     const now = this.deps.now();
     const dayStart = new Date(now);

@@ -107,7 +107,7 @@ export class AutomationService {
     private readonly now: () => Date,
     private readonly fromEnv = false,
     /** Cost controls: global pause and the most runs per day. */
-    private readonly limits: { paused: () => boolean; maxRunsPerDay: () => number } = { paused: () => false, maxRunsPerDay: () => 12 },
+    private readonly limits: { paused: () => boolean; maxRunsPerDay: () => number; agentPaused?: (agentId: string) => boolean } = { paused: () => false, maxRunsPerDay: () => 12 },
     /** Read-only sources for the per-agent jobs, and each agent's tool list for the safety check. */
     private readonly sources: AutomationSources = {},
   ) {
@@ -254,6 +254,8 @@ export class AutomationService {
     const today = localDay(now);
     for (const a of AUTOMATIONS) {
       if (!this.state.enabled.includes(a.id) || !onDay(a, now)) continue;
+      // A paused agent's automations wait; they are not counted as run today.
+      if (this.limits.agentPaused?.(a.agentId)) continue;
       if (this.state.lastDay?.[a.id] === today || this.inFlight.has(a.id)) continue;
       const due = at(now, a.schedule.time);
       if (due > now) continue;
@@ -269,6 +271,7 @@ export class AutomationService {
     this.assertSafe();
     if (this.inFlight.has(id)) throw new AutomationBusyError('Deze automation draait al. Wacht tot hij klaar is.');
     if (this.limits.paused()) throw Object.assign(new Error('Second Brain OS staat op pauze. Automations draaien pas weer als je hervat.'), { status: 423 });
+    if (this.limits.agentPaused?.(this.def(id).agentId)) throw Object.assign(new Error('De agent van deze automation is gepauzeerd. Hervat de agent onder Agents.'), { status: 423 });
     const today = localDay(this.now());
     const ranToday = this.runs().filter((r) => localDay(new Date(r.startedAt)) === today).length;
     if (ranToday >= this.limits.maxRunsPerDay()) throw Object.assign(new Error(`Vandaag zijn al ${ranToday} automations gedraaid; het maximum is ${this.limits.maxRunsPerDay()} per dag (instelling onder Kosten).`), { status: 429 });

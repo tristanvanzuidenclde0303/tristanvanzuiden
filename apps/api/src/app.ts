@@ -6,6 +6,7 @@ import { LibraryService } from './services/library';
 import { FolderSyncService } from './services/folders';
 import { MeteredModelProvider, UsageService } from './services/usage';
 import { JobService } from './services/jobs';
+import { AgentPause } from './services/agentPause';
 import { CompanyService } from './services/company';
 import { CalendarService, calendarFeedsFromEnv } from './services/calendar';
 import { WorkService } from './services/work';
@@ -113,12 +114,13 @@ export function createApp(options: AppOptions) {
     },
   });
   const agents = AgentRegistry.fromDir(options.agentsDir);
+  const agentPause = new AgentPause(store);
   const automations = new AutomationService(
     store,
     registry,
     now,
     options.env.AUTOMATIONS_ENABLED === 'true',
-    { paused: () => usage.paused, maxRunsPerDay: () => usage.settings().maxAutomationRunsPerDay },
+    { paused: () => usage.paused, maxRunsPerDay: () => usage.settings().maxAutomationRunsPerDay, agentPaused: (id) => agentPause.isPaused(id) },
     {
       youtubeStats: () => youtube.stats(),
       plannedVideos: () => youtubePlan.plan(),
@@ -167,7 +169,7 @@ export function createApp(options: AppOptions) {
     trades: () => trading.trades(),
   });
   const commands = new CommandService({ store, registry, skills, status, approvals: docs.approvals, now, demoMode: mode === 'demo', agentFor: (intent) => agents.forIntent(intent) });
-  const jobs = new JobService({ store, registry, agents, commands, approvals: docs.approvals, usage, now, demoMode: mode === 'demo' });
+  const jobs = new JobService({ store, registry, agents, commands, approvals: docs.approvals, usage, now, demoMode: mode === 'demo', agentPause });
   if (options.jobRunner) jobs.startRunner();
   const company = new CompanyService({
     agents,
@@ -180,6 +182,7 @@ export function createApp(options: AppOptions) {
     automations: () => automations.list(),
     entities: () => store.all(),
     now,
+    pausedAt: (id) => agentPause.pausedAt(id),
   });
 
   return {

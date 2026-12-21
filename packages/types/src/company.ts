@@ -4,7 +4,7 @@
  * code path: every step still goes through the tool registry and the Approval Center.
  */
 import type { DataOrigin } from './origin';
-import type { PlanSource, ResultLink, RunResult, RunStep } from './command';
+import type { PlanSource, ResultLink, RunResult, RunStep, StepStatus } from './command';
 import type { ToolName } from './tools';
 import type { ConnectionState } from './status';
 
@@ -58,9 +58,26 @@ export interface AgentTool {
   external: boolean;
 }
 
+/** One step of an agent's own plan, as it is shown before and while it runs. */
+export interface AgentPlanStep {
+  label: string;
+  tool: ToolName;
+  status: StepStatus;
+  /** Goes through the Approval Center before it runs. */
+  needsApproval: boolean;
+  approvalId?: string;
+}
+
 /** An agent with what it is doing now, derived from its jobs (never invented). */
 export interface AgentState extends AgentDefinition {
   status: AgentStatus;
+  /** You paused this agent: its jobs and automations wait until you resume it. */
+  paused: boolean;
+  pausedAt?: string;
+  /** Model costs booked on this agent (jobs and automations together). */
+  cost: { today: UsageTotals; month: UsageTotals };
+  /** The plan of its current (or paused) job, step by step. */
+  plan: AgentPlanStep[];
   tools_: AgentTool[];
   /** Skills that exist and are switched on; others are listed in missingSkills. */
   activeSkills: string[];
@@ -151,6 +168,46 @@ export interface Job {
 }
 
 export type JobSummary = Pick<Job, 'id' | 'title' | 'agentId' | 'priority' | 'status' | 'progress' | 'scheduledFor' | 'updatedAt' | 'parentId'> & { step?: string };
+
+// ---- the Orchestrator (Jarvis): one command, split over agents ----
+
+export const ORCHESTRATION_PHASES = ['understand', 'split', 'assign', 'monitor', 'merge', 'report'] as const;
+export type OrchestrationPhaseId = (typeof ORCHESTRATION_PHASES)[number];
+
+export interface OrchestrationPhase {
+  id: OrchestrationPhaseId;
+  label: string;
+  /** done · active (busy now) · waiting (on you) · pending · failed · skipped */
+  state: 'done' | 'active' | 'waiting' | 'pending' | 'failed' | 'skipped';
+  detail: string;
+}
+
+/** One agent's part of a command: its own plan and how far it is. */
+export interface OrchestrationPart {
+  jobId: string;
+  title: string;
+  agentId: AgentId;
+  status: JobStatus;
+  progress: number;
+  plan: AgentPlanStep[];
+  summary?: string;
+  error?: string;
+}
+
+export interface Orchestration {
+  jobId: string;
+  title: string;
+  text: string;
+  status: JobStatus;
+  progress: number;
+  phases: OrchestrationPhase[];
+  parts: OrchestrationPart[];
+  report?: JobReport;
+  /** Steps waiting in the Approval Center. */
+  approvalsWaiting: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
 // ---- usage and cost ----
 

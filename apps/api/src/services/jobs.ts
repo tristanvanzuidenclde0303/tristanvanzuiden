@@ -17,6 +17,7 @@ import { newId, type AgentRegistry, type ToolRegistry } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
 import { describe, type CommandService } from './commands';
 import { withUsage, type UsageService } from './usage';
+import type { AgentPause } from './agentPause';
 
 export const JOBS = 'jobs';
 
@@ -54,7 +55,12 @@ export interface JobDeps {
   usage: UsageService;
   now: () => Date;
   demoMode: boolean;
+  /** Agents you paused; optional so older callers keep working. */
+  agentPause?: AgentPause;
 }
+
+/** Jobs that are still moving (and can therefore be paused). */
+const ACTIVE: readonly JobStatus[] = ['queued', 'scheduled', 'running', 'awaiting_approval'];
 
 /**
  * The task queue Jarvis fills. A job is a planned command assigned to one agent; a plan that
@@ -125,7 +131,8 @@ export class JobService {
     let job: Job;
     if (groups.length <= 1) {
       job = base(groups[0]?.agentId ?? lead, run.steps, title);
-      this.note(job, 'jarvis', `Plan gemaakt: ${run.intent.label}. Toegewezen aan ${agents.get(job.agentId).name}.`);
+      this.note(job, 'jarvis', `Begrepen als: ${run.intent.label}. Toegewezen aan ${agents.get(job.agentId).name}.`);
+      this.notePlan(job);
     } else {
       job = base('jarvis', [], title);
       let previous: Job | undefined;
@@ -135,10 +142,12 @@ export class JobService {
         child.dependsOn = previous?.id;
         child.source = 'jarvis';
         this.note(child, 'jarvis', `Deeltaak ${i + 1} van ${groups.length} voor ${agents.get(g.agentId).name}.`);
+        this.notePlan(child);
         this.save(child);
         job.childIds.push(child.id);
         previous = child;
       });
+      this.note(job, 'jarvis', `Begrepen als: ${run.intent.label}.`);
       this.note(job, 'jarvis', `Opgedeeld in ${groups.length} deeltaken: ${groups.map((g) => agents.get(g.agentId).name).join(' → ')}.`);
     }
 
@@ -257,6 +266,48 @@ export class JobService {
     return out;
   }
 
+  // ---- pausing one agent ----
+
+  isAgentPaused(agentId: AgentId): boolean {
+    return !!this.deps.agentPause?.isPaused(agentId);
+  }
+
+  /** Pauses an agent: its running job stops after the current step, its queued jobs wait. */
+  pauseAgent(agentId: AgentId): Job[] {
+    const pause = this.need();
+    if (pause.isPaused(agentId)) throw new JobError(`${this.deps.agents.get(agentId).name} is al gepauzeerd.`, 409);
+    pause.set(agentId, true, this.iso());
+    const paused: Job[] = [];
+    for (const job of this.list({ agentId }).filter((j) => !j.childIds.length && ACTIVE.includes(j.status))) {
+      paused.push(
+        this.patch(job.id, (j) => {
+          const next: Job = { ...j, status: 'paused' };
+          this.note(next, 'jij', j.status === 'running' ? 'Agent gepauzeerd: stopt na de huidige stap.' : 'Agent gepauzeerd.');
+          return next;
+        }),
+      );
+    }
+    pause.rememberJobs(paused.map((j) => j.id));
+    this.settleParents();
+    return paused;
+  }
+
+  /** Resumes an agent and the jobs that were paused along with it (not ones you paused yourself). */
+  resumeAgent(agentId: AgentId): Job[] {
+    const pause = this.need();
+    if (!pause.isPaused(agentId)) throw new JobError(`${this.deps.agents.get(agentId).name} is niet gepauzeerd.`, 409);
+    pause.set(agentId, false, this.iso());
+    const ids = pause.takeJobs((id) => this.deps.store.getDocument<Job>(JOBS, id)?.agentId === agentId);
+    const resumed = ids.map((id) => this.deps.store.getDocument<Job>(JOBS, id)).filter((j): j is Job => j?.status === 'paused').map((j) => this.resume(j.id));
+    this.kick();
+    return resumed;
+  }
+
+  private need(): AgentPause {
+    if (!this.deps.agentPause) throw new JobError('Agents pauzeren is niet beschikbaar.', 501);
+    return this.deps.agentPause;
+  }
+
   /** Stops before the next step. A step that already ran is not undone (its result stays a draft). */
   cancel(id: string): Job {
     const job = this.get(id);
@@ -345,7 +396,7 @@ export class JobService {
 
   private nextRunnable(): Job | undefined {
     return this.list()
-      .filter((j) => j.status === 'queued' && !j.childIds.length && this.dependencyDone(j))
+      .filter((j) => j.status === 'queued' && !j.childIds.length && !this.isAgentPaused(j.agentId) && this.dependencyDone(j))
       .sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.createdAt.localeCompare(b.createdAt))[0];
   }
 
@@ -370,12 +421,29 @@ export class JobService {
       return next;
     });
     const agent = this.deps.agents.get(job.agentId);
+    // Every agent works from its own plan; without one it does nothing.
+    if (!job.steps.length) {
+      return this.patch(id, (j) => {
+        const next: Job = { ...j, status: 'failed', error: `${agent.name} heeft geen plan voor deze opdracht.`, finishedAt: this.iso() };
+        this.note(next, j.agentId, 'Geen plan: niets uitgevoerd.', 'error');
+        return next;
+      });
+    }
     for (const step of job.steps) {
       if (step.status !== 'pending') continue;
       // Paused or cancelled while the previous step ran: stop here.
       job = this.get(id);
       if (job.status !== 'running') return job;
       if (!this.deps.agents.mayUse(job.agentId, step.tool)) return this.fail(id, step, `${agent.name} mag ${step.tool} niet gebruiken.`);
+      if (this.isAgentPaused(job.agentId)) {
+        const out = this.patch(id, (j) => {
+          const next: Job = { ...j, status: 'paused' };
+          this.note(next, 'systeem', `${agent.name} is gepauzeerd: gaat verder als je de agent hervat.`, 'warning');
+          return next;
+        });
+        this.deps.agentPause?.rememberJobs([id]);
+        return out;
+      }
       // Paused between steps: stop here and continue later from this step.
       if (this.deps.usage.paused) {
         return this.patch(id, (j) => {
@@ -509,14 +577,7 @@ export class JobService {
           next.usage = usage;
           next.error = failed ? `Deeltaak "${failed.title}" mislukte: ${failed.error ?? ''}` : undefined;
           next.result = children.at(-1)?.result;
-          next.report = {
-            summary: status === 'completed' ? `Alle ${children.length} deeltaken zijn klaar. ${children.at(-1)?.report?.summary ?? ''}`.trim() : (next.error ?? 'Geannuleerd.'),
-            done: children.filter((c) => c.status === 'completed').map((c) => `${c.title} (${this.deps.agents.get(c.agentId).name})`),
-            sources: children.flatMap((c) => c.sources),
-            uncertainties: children.flatMap((c) => c.uncertainties),
-            usage,
-            at: this.iso(),
-          };
+          next.report = mergeReport(children, status, next.error, usage, (a) => this.deps.agents.get(a).name, this.iso());
           this.note(next, 'jarvis', `Rapport: ${next.report.summary}`, status === 'failed' ? 'error' : 'info');
         }
         return next;
@@ -544,6 +605,14 @@ export class JobService {
       if (bad) return `${this.deps.agents.get(j.agentId).name} mag ${bad.tool} niet gebruiken.`;
     }
     return undefined;
+  }
+
+  /** Writes the agent's own plan in its log, so you see it before anything runs. */
+  private notePlan(job: Job): void {
+    if (!job.steps.length) return;
+    const name = this.deps.agents.get(job.agentId).name;
+    const approval = job.steps.filter((s) => this.deps.registry.describe().find((t) => t.name === s.tool)?.policy === 'approval');
+    this.note(job, job.agentId, `Plan van ${name}: ${job.steps.map((s, i) => `${i + 1}. ${s.label}`).join(' ')}${approval.length ? ` (${approval.length} ${approval.length === 1 ? 'stap vraagt' : 'stappen vragen'} jouw goedkeuring)` : ''}`);
   }
 
   private setStep(id: string, stepId: string, patch: Partial<RunStep>): Job {
@@ -576,6 +645,35 @@ export class JobService {
   private iso(): string {
     return this.deps.now().toISOString();
   }
+}
+
+/**
+ * The Orchestrator's final report: what each agent delivered, all sources once,
+ * every uncertainty once, and what did not get done.
+ */
+export function mergeReport(children: Job[], status: JobStatus, error: string | undefined, usage: Job['usage'], name: (a: AgentId) => string, at: string): NonNullable<Job['report']> {
+  const ok = children.filter((c) => c.status === 'completed');
+  const open = children.filter((c) => c.status !== 'completed');
+  const agents = [...new Set(ok.map((c) => name(c.agentId)))];
+  const seen = new Set<string>();
+  const sources = children.flatMap((c) => c.sources).filter((s) => {
+    const key = `${s.label}|${s.detail ?? ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const summary =
+    status === 'completed'
+      ? `Eindrapport: alle ${children.length} deeltaken zijn klaar (${agents.join(', ')}). ${children.at(-1)?.report?.summary ?? ''}`.trim()
+      : (error ?? 'Geannuleerd.');
+  return {
+    summary,
+    done: ok.map((c) => `${name(c.agentId)}: ${c.report?.summary ?? c.title}`),
+    sources,
+    uncertainties: [...new Set([...children.flatMap((c) => c.uncertainties), ...open.map((c) => `Niet afgerond: ${c.title} (${name(c.agentId)}${c.error ? ` – ${c.error}` : ''})`)])],
+    usage,
+    at,
+  };
 }
 
 export const isPriority = (v: string): v is JobPriority => (JOB_PRIORITIES as readonly string[]).includes(v);
