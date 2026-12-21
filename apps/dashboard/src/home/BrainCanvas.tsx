@@ -1,6 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { BRAIN_REGIONS, buildBrain, type BrainRegion, type RegionId, type Vec3 } from './brainModel';
+import type { AgentState } from '@sbos/types';
 import type { BrainState } from './BrainCore';
+import { AGENT_STATUS } from '../company/labels';
+
+/** What an area shows while its agents work: violet = working, gold = waits for you, rose = error. */
+type Activity = 'working' | 'waiting' | 'error';
+
+export function regionActivity(agents: AgentState[] | undefined): Partial<Record<RegionId, Activity>> {
+  const out: Partial<Record<RegionId, Activity>> = {};
+  const rank: Record<Activity, number> = { working: 1, waiting: 2, error: 3 };
+  for (const a of agents ?? []) {
+    const act: Activity | undefined = a.status === 'working' ? 'working' : a.status === 'waiting' ? 'waiting' : a.status === 'error' ? 'error' : undefined;
+    if (!act) continue;
+    const region = BRAIN_REGIONS.find((r) => r.agents.includes(a.id))?.id;
+    if (region && (!out[region] || rank[act] > rank[out[region]!])) out[region] = act;
+  }
+  return out;
+}
 
 /** Start view: mostly from the side, front to the left, as in the reference picture. */
 const START = { yaw: -1.08, pitch: 0.16, zoom: 1 };
@@ -40,6 +57,8 @@ export interface BrainCanvasProps {
   state: BrainState;
   /** Counts per area key (see buildAreas); undefined while unknown. */
   counts: Record<string, number | undefined>;
+  /** The agents and their status; areas glow softly while their agents work. */
+  agents?: AgentState[];
   onCommand: () => void;
   onVoice: () => void;
 }
@@ -48,7 +67,7 @@ export interface BrainCanvasProps {
  * The interactive brain: drag to turn it, scroll or pinch to zoom, click an area to open it.
  * Everything you can do with the pointer can also be done with the keyboard and the area buttons.
  */
-export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasProps) {
+export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: BrainCanvasProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const hotspots = useRef<Partial<Record<RegionId, HTMLButtonElement | null>>>({});
@@ -64,13 +83,16 @@ export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasPr
   const panelHeading = useRef<HTMLHeadingElement>(null);
   const activeRef = useRef<RegionId | null>(null);
 
+  const activity = useMemo(() => regionActivity(agents), [agents]);
+  const activityRef = useRef(activity);
   stateRef.current = state;
   activeRef.current = active;
+  activityRef.current = activity;
   const region = useMemo(() => BRAIN_REGIONS.find((r) => r.id === active), [active]);
 
   useEffect(() => {
     dirty.current = true;
-  }, [state, active, hovered]);
+  }, [state, active, hovered, activity]);
 
   useEffect(() => {
     if (region) panelHeading.current?.focus();
@@ -83,7 +105,16 @@ export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasPr
     const ctx = el?.getContext?.('2d');
     if (!el || !box || !ctx) return; // no canvas (tests, very old browsers): the area buttons still work
     const { nodes, edges } = brain();
-    const glow = { blue: sprite('rgba(110,170,255,1)'), amber: sprite('rgba(255,180,84,1)'), teal: sprite('rgba(46,230,214,1)'), core: sprite('rgba(79,227,255,1)') };
+    const glow = {
+      blue: sprite('rgba(110,170,255,1)'),
+      amber: sprite('rgba(255,180,84,1)'),
+      teal: sprite('rgba(46,230,214,1)'),
+      core: sprite('rgba(79,227,255,1)'),
+      violet: sprite('rgba(155,107,255,1)'),
+      gold: sprite('rgba(245,196,81,1)'),
+      rose: sprite('rgba(255,92,122,1)'),
+    };
+    const actGlow = { working: glow.violet, waiting: glow.gold, error: glow.rose } as const;
     const sx = new Float32Array(nodes.length);
     const sy = new Float32Array(nodes.length);
     const sz = new Float32Array(nodes.length);
@@ -198,16 +229,19 @@ export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasPr
         }
       }
 
-      // nodes
+      // nodes; an area whose agent is working breathes softly in its signal colour
+      const acts = activityRef.current;
+      const breath = still ? 1 : 0.78 + 0.22 * Math.sin(performance.now() / 650);
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
         const depth = (sz[i] + 1.2) / 2.4; // 0 back … 1 front
         const isLit = !!lit && n.region === lit;
+        const act = acts[n.region];
         const base = ss[i] / CAMERA / 60;
-        const img = isLit ? glow.teal : n.part === 'core' ? glow.core : n.spark ? glow.amber : glow.blue;
+        const img = isLit ? glow.teal : act ? actGlow[act] : n.part === 'core' ? glow.core : n.spark ? glow.amber : glow.blue;
         if (!img) continue;
-        const size = (n.spark || isLit ? 16 : 7) * base * (0.55 + depth * 0.6) * (n.part === 'core' ? 1.2 : 1);
-        ctx.globalAlpha = Math.max(0.12, Math.min(1, 0.25 + depth * 0.85)) * (isLit ? 1 : n.spark ? 0.95 : 0.7);
+        const size = (n.spark || isLit ? 16 : act ? 10 : 7) * base * (0.55 + depth * 0.6) * (n.part === 'core' ? 1.2 : 1);
+        ctx.globalAlpha = Math.max(0.12, Math.min(1, 0.25 + depth * 0.85)) * (isLit ? 1 : act ? 0.8 * breath : n.spark ? 0.95 : 0.7);
         ctx.drawImage(img, sx[i] - size / 2, sy[i] - size / 2, size, size);
       }
 
@@ -416,7 +450,7 @@ export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasPr
                 ref={(b) => {
                   hotspots.current[r.id] = b;
                 }}
-                className={`hotspot hotspot--${r.id} ${active === r.id ? 'is-open' : ''} ${hovered === r.id ? 'is-hover' : ''}`}
+                className={`hotspot hotspot--${r.id} ${active === r.id ? 'is-open' : ''} ${hovered === r.id ? 'is-hover' : ''} ${activity[r.id] ? `hotspot--act-${activity[r.id]}` : ''}`}
                 aria-expanded={active === r.id}
                 aria-controls="brain-region-panel"
                 onClick={() => setActive(active === r.id ? null : r.id)}
@@ -439,6 +473,7 @@ export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasPr
               >
                 <span className="hotspot__dot" aria-hidden="true" />
                 <span className="hotspot__label">{r.label}</span>
+                {activity[r.id] && <span className="sr-only">{activity[r.id] === 'working' ? ' (agent aan het werk)' : activity[r.id] === 'waiting' ? ' (wacht op jou)' : ' (fout)'}</span>}
               </button>
             </li>
           ))}
@@ -461,7 +496,7 @@ export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasPr
       </div>
       <p className="brain3d__hint small">Sleep om te draaien · scroll of knijp om te zoomen · klik op een gebied</p>
 
-      {region && <RegionPanel region={region} counts={counts} headingRef={panelHeading} onClose={close} onCommand={onCommand} onVoice={onVoice} />}
+      {region && <RegionPanel region={region} counts={counts} agents={agents} headingRef={panelHeading} onClose={close} onCommand={onCommand} onVoice={onVoice} />}
     </div>
   );
 }
@@ -469,6 +504,7 @@ export function BrainCanvas({ state, counts, onCommand, onVoice }: BrainCanvasPr
 function RegionPanel({
   region,
   counts,
+  agents,
   headingRef,
   onClose,
   onCommand,
@@ -476,6 +512,7 @@ function RegionPanel({
 }: {
   region: BrainRegion;
   counts: Record<string, number | undefined>;
+  agents?: AgentState[];
   headingRef: RefObject<HTMLHeadingElement | null>;
   onClose: () => void;
   onCommand: () => void;
@@ -504,6 +541,22 @@ function RegionPanel({
           ×
         </button>
       </header>
+      <ul className="region-panel__agents" aria-label="Agents in dit gebied">
+        {region.agents.map((id) => {
+          const a = agents?.find((x) => x.id === id);
+          const s = a ? AGENT_STATUS[a.status] : undefined;
+          return (
+            <li key={id}>
+              <a className={`region-agent sig--${s?.signal ?? 'silver'}`} href={`#/agents/${id}`}>
+                <span className="sig-dot" aria-hidden="true" />
+                <span className="region-agent__name">{a?.name ?? id}</span>
+                <span className="region-agent__status small">{s?.label ?? '…'}</span>
+                {a?.activeJob && <span className="region-agent__job small">{a.activeJob.step ?? a.activeJob.title}</span>}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
       <ul className="region-panel__links">
         {region.links.map((l) => {
           const count = l.count ? counts[l.count] : undefined;

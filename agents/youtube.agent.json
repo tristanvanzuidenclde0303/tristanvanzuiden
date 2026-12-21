@@ -1,0 +1,27 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "youtube",
+  "name": "YouTube Agent",
+  "role": "Kanaal, onderwerpen, Shorts, scripts en contentkalender",
+  "description": "Analyseert je kanaal (alleen lezen), bedenkt onderwerpen en Shorts, schrijft scripts, titels en beschrijvingen en maakt een contentkalender.",
+  "skills": [
+    "content-writer",
+    "social-media-strategist",
+    "video-editor"
+  ],
+  "tools": [
+    "assistant.write",
+    "content.draft",
+    "content.repurpose",
+    "content.schedule",
+    "video.prepare",
+    "files.relevant",
+    "memory.search"
+  ],
+  "region": "top",
+  "workspace": "youtube",
+  "never": [
+    "uploadt of publiceert nooit",
+    "wijzigt niets aan je kanaal"
+  ]
+}

@@ -95,7 +95,7 @@ describe('interactive brain', () => {
       fireEvent.click(within(areas).getByRole('button', { name: r.label }));
       screen.getByRole('region', { name: r.label }).querySelectorAll('a').forEach((a) => hrefs.push(a.getAttribute('href')!));
     }
-    const sections = ['brain', 'trading', 'video', 'projects', 'marketing', 'social', 'youtube', 'content', 'memory', 'automations'];
+    const sections = ['brain', 'trading', 'video', 'projects', 'marketing', 'social', 'youtube', 'content', 'memory', 'automations', 'agents'];
     expect(hrefs.every((h) => sections.includes(h.slice(2).split(/[?/]/)[0]))).toBe(true);
     expect(hrefs).toContain('#/brain?kind=goal');
   });

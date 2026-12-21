@@ -1,3 +1,4 @@
+import type { AgentState } from '@sbos/types';
 import { BrainCanvas } from './BrainCanvas';
 
 export type BrainState = 'ready' | 'busy' | 'attention' | 'offline';
@@ -17,18 +18,20 @@ export function BrainCore({
   state,
   detail,
   counts = {},
+  agents,
   onCommand = () => {},
   onVoice = () => {},
 }: {
   state: BrainState;
   detail: string;
   counts?: Record<string, number | undefined>;
+  agents?: AgentState[];
   onCommand?: () => void;
   onVoice?: () => void;
 }) {
   return (
     <section className={`brain brain--${state}`} aria-labelledby="brain-state">
-      <BrainCanvas state={state} counts={counts} onCommand={onCommand} onVoice={onVoice} />
+      <BrainCanvas state={state} counts={counts} agents={agents} onCommand={onCommand} onVoice={onVoice} />
       <div className="brain__status" role="status" aria-live="polite">
         <span className="brain__dot" aria-hidden="true" />
         <h2 id="brain-state" className="brain__state">

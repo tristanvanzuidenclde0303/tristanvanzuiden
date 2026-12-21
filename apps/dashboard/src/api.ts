@@ -54,6 +54,12 @@ import type {
   CalendarView,
   FolderLink,
   FolderPreset,
+  AgentId,
+  AgentState,
+  CompanyOverview,
+  Job,
+  JobPriority,
+  UsageOverview,
 } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
 
@@ -168,6 +174,18 @@ export const api = {
   linkFolder: (path: string, label?: string) => request<FolderLink>('POST', '/api/folders', { path, label }),
   syncFolder: (id: string) => request<FolderLink>('POST', `/api/folders/${id}/sync`, {}),
   unlinkFolder: (id: string, forget: boolean) => request<{ removed: number }>('POST', `/api/folders/${id}/unlink`, { forget }),
+  // ---- AI Company OS ----
+  company: () => request<CompanyOverview>('GET', '/api/company'),
+  agents: () => request<AgentState[]>('GET', '/api/agents'),
+  usage: () => request<UsageOverview>('GET', '/api/usage'),
+  jobs: (q: { status?: string; agent?: string; limit?: number } = {}) => request<Job[]>('GET', `/api/jobs${qs(q)}`),
+  job: (id: string) => request<{ job: Job; children: Job[] }>('GET', `/api/jobs/${encodeURIComponent(id)}`),
+  createJob: (body: { text: string; agentId?: AgentId; priority?: JobPriority; scheduledFor?: string; contextId?: string; start?: boolean }) => request<Job>('POST', '/api/jobs', body),
+  jobFromRun: (runId: string, body: { agentId?: AgentId; priority?: JobPriority; scheduledFor?: string; start?: boolean } = {}) => request<Job>('POST', `/api/jobs/from-run/${encodeURIComponent(runId)}`, body),
+  jobAction: (id: string, action: 'start' | 'pause' | 'resume' | 'cancel') => request<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/${action}`, {}),
+  updateJob: (id: string, patch: { title?: string; priority?: JobPriority; agentId?: AgentId; scheduledFor?: string | null }) => request<Job>('PATCH', `/api/jobs/${encodeURIComponent(id)}`, patch),
+  splitJob: (id: string, parts: { text: string; agentId?: AgentId }[]) => request<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/split`, { parts }),
+  setRunner: (on: boolean) => request<{ runnerOn: boolean }>('POST', '/api/jobs/runner', { on }),
   calendar: (days = 7, refresh = false) => request<CalendarView>('GET', `/api/calendar${qs({ days, refresh: refresh ? 1 : undefined })}`),
   libraryAsk: (question: string, category?: LibraryCategory) => request<LibraryAnswer>('POST', '/api/library/ask', { question, category }),
   remember: (text: string, sourceIds: string[] = []) => request<BrainEntity>('POST', '/api/library/remember', { text, sourceIds }),

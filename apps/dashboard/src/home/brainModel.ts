@@ -4,6 +4,8 @@
  * Coordinates: x to the brain's right, y up, z to the front (the face).
  */
 
+import type { AgentId } from '@sbos/types';
+
 export type Vec3 = [number, number, number];
 
 export type RegionId = 'trading' | 'video' | 'work' | 'marketing' | 'top' | 'core' | 'back' | 'bottom';
@@ -25,11 +27,13 @@ export interface BrainRegion {
   /** Where its label hangs, in brain coordinates. */
   anchor: Vec3;
   links: RegionLink[];
+  /** The agents that work in this area (see agents/*.agent.json, field "region"). */
+  agents: AgentId[];
 }
 
 export const BRAIN_REGIONS: readonly BrainRegion[] = [
-  { id: 'trading', label: 'Trading', place: 'linker voorkant', anchor: [-0.4, 0.14, 0.88], links: [{ label: 'Trading Lab', href: '#/trading', count: 'trading' }] },
-  { id: 'video', label: 'Video', place: 'rechter voorkant', anchor: [0.4, 0.14, 0.88], links: [{ label: 'Video Studio', href: '#/video', count: 'video' }] },
+  { id: 'trading', label: 'Trading', place: 'linker voorkant', anchor: [-0.4, 0.14, 0.88], links: [{ label: 'Trading Lab', href: '#/trading', count: 'trading' }], agents: ['trading'] },
+  { id: 'video', label: 'Video', place: 'rechter voorkant', anchor: [0.4, 0.14, 0.88], links: [{ label: 'Video Studio', href: '#/video', count: 'video' }], agents: ['video'] },
   {
     id: 'work',
     label: 'Werk en Projecten',
@@ -39,6 +43,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'Werk', href: '#/brain?tag=werk', count: 'werk' },
       { label: 'Projecten', href: '#/projects', count: 'projects' },
     ],
+    agents: ['work', 'code'],
   },
   {
     id: 'marketing',
@@ -49,6 +54,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'Marketing Studio', href: '#/marketing' },
       { label: 'Social Media Studio', href: '#/social', count: 'social' },
     ],
+    agents: ['marketing', 'social'],
   },
   {
     id: 'top',
@@ -59,6 +65,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'YouTube Studio', href: '#/youtube', count: 'youtube' },
       { label: 'Content Studio', href: '#/content', count: 'content' },
     ],
+    agents: ['youtube'],
   },
   {
     id: 'core',
@@ -69,6 +76,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'Opdracht typen', action: 'command' },
       { label: 'Jarvis: praten met push-to-talk', action: 'voice' },
     ],
+    agents: ['jarvis'],
   },
   {
     id: 'back',
@@ -80,6 +88,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'Knowledge (Second Brain)', href: '#/brain' },
       { label: 'Memory', href: '#/memory' },
     ],
+    agents: ['research', 'memory'],
   },
   {
     id: 'bottom',
@@ -90,6 +99,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'Automations', href: '#/automations' },
       { label: 'Goals', href: '#/brain?kind=goal', count: 'goals' },
     ],
+    agents: ['automation', 'approval'],
   },
 ];
 

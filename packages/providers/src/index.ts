@@ -1,6 +1,7 @@
 export * from './model/ModelProvider';
 export * from './model/MockModelProvider';
 export * from './model/AnthropicModelProvider';
+export * from './model/prices';
 export * from './video/VideoProvider';
 export * from './video/MockVideoProvider';
 export * from './video/FfmpegVideoProvider';

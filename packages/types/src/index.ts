@@ -18,3 +18,4 @@ export * from './library';
 export * from './youtube';
 export * from './trading';
 export * from './connected';
+export * from './company';

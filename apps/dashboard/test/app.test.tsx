@@ -37,28 +37,32 @@ afterEach(() => {
 });
 
 describe('App shell', () => {
-  it('shows all 11 sections in the navigation', async () => {
+  it('shows all sections in the navigation, grouped', async () => {
     mockFetch(defaultHandler);
     render(<App />);
     const nav = screen.getByRole('navigation', { name: 'Hoofdnavigatie' });
     const links = nav.querySelectorAll('a');
     expect([...links].map((a) => a.textContent?.replace(/\d+$/, '').trim().slice(1))).toEqual([
       'Command Center',
-      'Second Brain',
-      'Content Studio',
+      'Overzicht',
+      'Agents',
+      'Task Queue',
       'Marketing Studio',
-      'Social Media Studio',
-      'YouTube Studio',
+      'Content Studio',
       'Video Studio',
-      'Code Lab',
+      'YouTube Studio',
+      'Social Media Studio',
       'Trading Lab',
+      'Code Lab',
+      'Second Brain',
+      'Memory en Files',
       'Projects',
       'Skills',
       'Automations',
-      'Memory',
-      'Settings',
       'Approval Center',
+      'Settings',
     ]);
+    expect([...nav.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-labelledby'))).toEqual(['rail-g-company', 'rail-g-studios', 'rail-g-labs', 'rail-g-knowledge', 'rail-g-system']);
     await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent('DEMO DATA'));
     expect(await screen.findByRole('heading', { name: 'Klaar', level: 2 })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Gebieden' })).toHaveTextContent('Trading');

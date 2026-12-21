@@ -1,10 +1,13 @@
 import { YouTubeService } from './services/youtube';
 import { LibraryService } from './services/library';
 import { FolderSyncService } from './services/folders';
+import { MeteredModelProvider, UsageService } from './services/usage';
+import { JobService } from './services/jobs';
+import { CompanyService } from './services/company';
 import { CalendarService, calendarFeedsFromEnv } from './services/calendar';
 import { WorkService } from './services/work';
 import { TradingService } from './services/trading';
-import { ALL_TOOLS, ToolRegistry, createInsights, type ToolDeps } from '@sbos/agent-core';
+import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
 import { createProviders, type Env, type GraphifyOAuth, type Providers } from '@sbos/providers';
@@ -44,6 +47,10 @@ export interface AppOptions {
   graphifyOAuth?: GraphifyOAuth;
   /** Keep linked folders up to date in the background. Omitted: folders sync only when asked (tests, Demo Mode). */
   folderSync?: { exclude: string[] };
+  /** Start the job queue runner (the app; tests call jobs.tick themselves). */
+  jobRunner?: boolean;
+  /** Override the shipped agents folder (tests). */
+  agentsDir?: string;
   /** Override where the calendar feeds come from (tests). */
   calendarFetch?: typeof fetch;
 }
@@ -61,7 +68,10 @@ export function createApp(options: AppOptions) {
   const maxVideoBytes = Math.max(1, Number(options.env.VIDEO_MAX_MB ?? 2048)) * 1024 * 1024;
   const videoBlobs: BlobStore = options.videoDir ? new DiskBlobStore(options.videoDir) : new MemoryBlobStore();
   const docs = documentAdapters(store);
-  const providers: Providers = { ...createProviders(options.env, mode, { graphifyOAuth: options.graphifyOAuth }), ...options.providers };
+  const created: Providers = { ...createProviders(options.env, mode, { graphifyOAuth: options.graphifyOAuth }), ...options.providers };
+  // Every model call is booked (tokens, estimated cost, agent) and checked against the optional budget.
+  const usage = new UsageService({ store, now, env: options.env });
+  const providers: Providers = { ...created, model: new MeteredModelProvider(created.model, usage) };
   const video = new VideoService({ store, blobs: videoBlobs, provider: providers.video, approvals: docs.approvals, now, demo: mode === 'demo' });
   const deps: ToolDeps = {
     memory: store,
@@ -121,6 +131,21 @@ export function createApp(options: AppOptions) {
   const work = new WorkService({ store, model: providers.model, now, demo: mode === 'demo' });
   const trading = new TradingService({ store, model: providers.model, now, demo: mode === 'demo' });
   const commands = new CommandService({ store, registry, skills, status, approvals: docs.approvals, now, demoMode: mode === 'demo' });
+  const agents = AgentRegistry.fromDir(options.agentsDir);
+  const jobs = new JobService({ store, registry, agents, commands, approvals: docs.approvals, usage, now, demoMode: mode === 'demo' });
+  if (options.jobRunner) jobs.startRunner();
+  const company = new CompanyService({
+    agents,
+    jobs,
+    usage,
+    skills,
+    tools: () => registry.describe(),
+    connections: () => status.get(),
+    approvals: () => docs.approvals.list(),
+    automations: () => automations.list(),
+    entities: () => store.all(),
+    now,
+  });
 
   return {
     mode,
@@ -145,6 +170,10 @@ export function createApp(options: AppOptions) {
     library,
     folders,
     calendar,
+    usage,
+    agents,
+    jobs,
+    company,
     youtube,
     registry,
     skills,
@@ -153,6 +182,7 @@ export function createApp(options: AppOptions) {
     close() {
       automations.stop();
       folders.stop();
+      jobs.stop();
       video.stop();
       store.close();
     },

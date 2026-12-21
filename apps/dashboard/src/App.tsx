@@ -22,6 +22,9 @@ import { Automations } from './sections/Automations';
 import { Memory } from './sections/Memory';
 import { Settings } from './sections/Settings';
 import { ApprovalCenter } from './sections/ApprovalCenter';
+import { CompanyOverview } from './company/CompanyOverview';
+import { AgentsPage } from './company/AgentsPage';
+import { TaskQueue } from './company/TaskQueue';
 
 export interface SectionProps {
   health: Health | undefined;
@@ -35,22 +38,34 @@ export interface SectionProps {
 }
 
 const SECTIONS = [
-  { id: 'command', label: 'Command Center', glyph: '◎', Component: CommandCenter },
-  { id: 'brain', label: 'Second Brain', glyph: '◇', Component: SecondBrain },
-  { id: 'content', label: 'Content Studio', glyph: '✎', Component: ContentStudio },
-  { id: 'marketing', label: 'Marketing Studio', glyph: '◈', Component: MarketingStudio },
-  { id: 'social', label: 'Social Media Studio', glyph: '❖', Component: SocialStudio },
-  { id: 'youtube', label: 'YouTube Studio', glyph: '▶', Component: YouTubeStudio },
-  { id: 'video', label: 'Video Studio', glyph: '▷', Component: VideoStudio },
-  { id: 'code', label: 'Code Lab', glyph: '⌥', Component: CodeLab },
-  { id: 'trading', label: 'Trading Lab', glyph: '◬', Component: TradingLab },
-  { id: 'projects', label: 'Projects', glyph: '▤', Component: Projects },
-  { id: 'skills', label: 'Skills', glyph: '✦', Component: Skills },
-  { id: 'automations', label: 'Automations', glyph: '↻', Component: Automations },
-  { id: 'memory', label: 'Memory', glyph: '⛁', Component: Memory },
-  { id: 'settings', label: 'Settings', glyph: '⚙', Component: Settings },
-  { id: 'approvals', label: 'Approval Center', glyph: '✓', Component: ApprovalCenter },
-] as const satisfies readonly { id: string; label: string; glyph: string; Component: ComponentType<SectionProps> }[];
+  { id: 'command', label: 'Command Center', glyph: '◎', group: 'company', Component: CommandCenter },
+  { id: 'company', label: 'Overzicht', glyph: '▦', group: 'company', Component: CompanyOverview },
+  { id: 'agents', label: 'Agents', glyph: '◉', group: 'company', Component: AgentsPage },
+  { id: 'queue', label: 'Task Queue', glyph: '☰', group: 'company', Component: TaskQueue },
+  { id: 'marketing', label: 'Marketing Studio', glyph: '◈', group: 'studios', Component: MarketingStudio },
+  { id: 'content', label: 'Content Studio', glyph: '✎', group: 'studios', Component: ContentStudio },
+  { id: 'video', label: 'Video Studio', glyph: '▷', group: 'studios', Component: VideoStudio },
+  { id: 'youtube', label: 'YouTube Studio', glyph: '▶', group: 'studios', Component: YouTubeStudio },
+  { id: 'social', label: 'Social Media Studio', glyph: '❖', group: 'studios', Component: SocialStudio },
+  { id: 'trading', label: 'Trading Lab', glyph: '◬', group: 'labs', Component: TradingLab },
+  { id: 'code', label: 'Code Lab', glyph: '⌥', group: 'labs', Component: CodeLab },
+  { id: 'brain', label: 'Second Brain', glyph: '◇', group: 'knowledge', Component: SecondBrain },
+  { id: 'memory', label: 'Memory en Files', glyph: '⛁', group: 'knowledge', Component: Memory },
+  { id: 'projects', label: 'Projects', glyph: '▤', group: 'knowledge', Component: Projects },
+  { id: 'skills', label: 'Skills', glyph: '✦', group: 'system', Component: Skills },
+  { id: 'automations', label: 'Automations', glyph: '↻', group: 'system', Component: Automations },
+  { id: 'approvals', label: 'Approval Center', glyph: '✓', group: 'system', Component: ApprovalCenter },
+  { id: 'settings', label: 'Settings', glyph: '⚙', group: 'system', Component: Settings },
+] as const satisfies readonly { id: string; label: string; glyph: string; group: string; Component: ComponentType<SectionProps> }[];
+
+/** Sidebar groups, in order. */
+const GROUPS = [
+  { id: 'company', label: 'Company' },
+  { id: 'studios', label: "Studio's" },
+  { id: 'labs', label: 'Labs' },
+  { id: 'knowledge', label: 'Kennis' },
+  { id: 'system', label: 'Systeem' },
+] as const;
 
 export type SectionId = (typeof SECTIONS)[number]['id'];
 
@@ -211,19 +226,26 @@ export function App() {
         >
           <span className="rail__toggle-icon" aria-hidden="true" />
         </button>
-        <ul>
-          {SECTIONS.map((s) => (
-            <li key={s.id}>
-              <a href={`#/${s.id}`} aria-current={s.id === current ? 'page' : undefined} className="rail__link" title={railExpanded || drawerOpen ? undefined : s.label}>
-                <span className="rail__glyph" aria-hidden="true">
-                  {s.glyph}
-                </span>
-                <span className="rail__label">{s.label}</span>
-                {s.id === 'approvals' && pendingCount > 0 && <span className="rail__badge">{pendingCount}</span>}
-              </a>
-            </li>
-          ))}
-        </ul>
+        {GROUPS.map((g) => (
+          <div key={g.id} className="rail__group" role="group" aria-labelledby={`rail-g-${g.id}`}>
+            <div id={`rail-g-${g.id}`} className="rail__group-label">
+              {g.label}
+            </div>
+            <ul>
+              {SECTIONS.filter((s) => s.group === g.id).map((s) => (
+                <li key={s.id}>
+                  <a href={`#/${s.id}`} aria-current={s.id === current ? 'page' : undefined} className="rail__link" title={railExpanded || drawerOpen ? undefined : s.label}>
+                    <span className="rail__glyph" aria-hidden="true">
+                      {s.glyph}
+                    </span>
+                    <span className="rail__label">{s.label}</span>
+                    {s.id === 'approvals' && pendingCount > 0 && <span className="rail__badge">{pendingCount}</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
         <button type="button" className="rail__shortcuts link-btn small" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}>
           <span className="rail__label">Sneltoetsen</span> <kbd>?</kbd>
         </button>

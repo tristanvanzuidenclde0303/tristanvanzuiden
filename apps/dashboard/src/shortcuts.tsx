@@ -4,6 +4,9 @@ import { Button } from '@sbos/ui';
 /** Second key after "g": go to a section. Mnemonic in Dutch where it helps. */
 export const GO_KEYS: Record<string, { section: string; label: string }> = {
   c: { section: 'command', label: 'Command Center' },
+  o: { section: 'company', label: 'Company Overzicht' },
+  e: { section: 'agents', label: 'Agents (employees)' },
+  q: { section: 'queue', label: 'Task Queue' },
   b: { section: 'brain', label: 'Second Brain' },
   s: { section: 'content', label: 'Content Studio (schrijven)' },
   v: { section: 'video', label: 'Video Studio' },

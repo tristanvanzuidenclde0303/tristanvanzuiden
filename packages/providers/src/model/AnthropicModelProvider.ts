@@ -50,7 +50,9 @@ export class AnthropicModelProvider implements ModelProvider {
       .flatMap((block) => (block.type === 'text' ? [block.text] : []))
       .join('\n')
       .trim();
-    return { text, model: response.model, demo: false };
+    const u = response.usage;
+    const inputTokens = (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0);
+    return { text, model: response.model, demo: false, usage: { inputTokens, outputTokens: u?.output_tokens ?? 0 } };
   }
 }
 

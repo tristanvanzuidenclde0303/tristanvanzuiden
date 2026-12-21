@@ -74,6 +74,7 @@ export class Runtime {
       seedDemo: this.options.seedDemo,
       graphifyOAuth: this.options.graphifyOAuth,
       // Linked folders are only walked for your real data, never in Demo Mode or tests.
+      jobRunner: this.options.dataDir !== ':memory:',
       folderSync: mode === 'live' && this.options.dataDir !== ':memory:' ? { exclude: [this.options.dataDir, ...(this.options.repoDir ? [this.options.repoDir] : [])] } : undefined,
     });
   }

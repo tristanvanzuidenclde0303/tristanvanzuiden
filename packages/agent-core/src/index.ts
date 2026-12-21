@@ -14,3 +14,4 @@ export * from './insightsAdapter';
 export * from './tools';
 export * from './memoryAdapters';
 export * from './secrets';
+export * from './agents';

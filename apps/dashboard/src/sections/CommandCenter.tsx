@@ -29,6 +29,8 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
   const approvals = useApi(() => api.approvals('pending'), [mode], 10_000);
   const logs = useApi(() => api.logs(5), [mode], 8000);
   const recent = useApi(() => api.runs(4), [mode]);
+  // Agents and their status light up the brain's areas (from the real task queue).
+  const agents = useApi(() => api.agents(), [mode], 5000);
   const [text, setText] = useState('');
   const [contextId, setContextId] = useState('');
   const [run, setRun] = useState<CommandRun | null>(null);
@@ -37,6 +39,8 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
   const input = useRef<HTMLInputElement>(null);
   const plan = useAction((t: string, c?: string) => api.planCommand(t, c));
   const start = useAction((id: string) => api.startRun(id));
+  const queue = useAction((id: string) => api.jobFromRun(id, { start: true }));
+  const [queued, setQueued] = useState<{ id: string; title: string; agentId: string } | null>(null);
 
   const refreshAll = useCallback(() => {
     briefing.reload();
@@ -87,7 +91,18 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
     }
   };
 
+  const toQueue = async () => {
+    if (!run) return;
+    const job = await queue.run(run.id);
+    if (job) {
+      setQueued({ id: job.id, title: job.title, agentId: job.agentId });
+      setRun(null);
+      setText('');
+    }
+  };
+
   const newCommand = () => {
+    setQueued(null);
     setRun(null);
     setText('');
     setContextId('');
@@ -101,6 +116,7 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
 
   // ---- the brain's state, from real signals only ----
   const pendingCount = approvals.data?.length ?? 0;
+  const workingAgents = (Array.isArray(agents.data) ? agents.data : []).filter((a) => a.status === 'working');
   const failing = status.data?.providers.filter((p) => p.state === 'error') ?? [];
   let brain: BrainState = 'ready';
   let detail = 'Klaar voor je volgende opdracht.';
@@ -110,6 +126,9 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
   } else if (plan.busy || start.busy || runStatus === 'running' || voiceBusy) {
     brain = 'busy';
     detail = plan.busy ? 'Plan maken…' : voiceBusy ? 'Luistert en denkt na…' : `Bezig met: ${run?.text ?? 'je opdracht'}`;
+  } else if (workingAgents.length > 0) {
+    brain = 'busy';
+    detail = `${workingAgents.map((a) => a.name).join(', ')} ${workingAgents.length === 1 ? 'is' : 'zijn'} aan het werk.`;
   } else if (runStatus === 'awaiting_approval' || pendingCount > 0) {
     brain = 'attention';
     detail = pendingCount === 1 ? '1 verzoek wacht op je goedkeuring.' : `${pendingCount || 1} verzoeken wachten op je goedkeuring.`;
@@ -141,7 +160,7 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
       <h1 className="sr-only">Command Center</h1>
 
       <div className="home__center">
-        <BrainCore state={brain} detail={detail} counts={counts} onCommand={focusCommand} onVoice={focusVoice} />
+        <BrainCore state={brain} detail={detail} counts={counts} agents={Array.isArray(agents.data) ? agents.data : undefined} onCommand={focusCommand} onVoice={focusVoice} />
       </div>
 
       <section className="home__dock glass" aria-label="Commandobalk">
@@ -194,13 +213,29 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
         {mode && <PushToTalk key={mode} mode={mode} compact onCommandDone={refreshAll} onBusyChange={setVoiceBusy} />}
       </section>
 
-      {(plan.error || start.error || run) && (
+      {(plan.error || start.error || queue.error || run || queued) && (
         <div className="home__result">
           {plan.error && <ErrorState error={plan.error} />}
           {start.error && <ErrorState error={start.error} />}
+          {queue.error && <ErrorState error={queue.error} />}
+          {queued && !run && (
+            <div className="glass home__run queued-note" role="status">
+              <p>
+                Jarvis heeft <strong>{queued.title}</strong> in de wachtrij gezet. De agent begint zodra hij aan de beurt is; acties die goedkeuring nodig hebben, wachten op jou.
+              </p>
+              <div className="inline-actions">
+                <Button small variant="primary" onClick={() => navigate('queue', queued.id)}>
+                  Volgen in Task Queue
+                </Button>
+                <Button small onClick={() => setQueued(null)}>
+                  Sluiten
+                </Button>
+              </div>
+            </div>
+          )}
           {run && (
             <div className="glass home__run">
-              <CommandRunView run={run} busy={start.busy} onRun={() => void execute()} onDismiss={() => setRun(null)} navigate={navigate} />
+              <CommandRunView run={run} busy={start.busy || queue.busy} onRun={() => void execute()} onQueue={() => void toQueue()} onDismiss={() => setRun(null)} navigate={navigate} />
             </div>
           )}
         </div>

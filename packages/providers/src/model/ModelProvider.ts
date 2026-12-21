@@ -12,6 +12,8 @@ export interface GenerateResult {
   model: string;
   /** True when the text came from the deterministic mock, not a real model. */
   demo: boolean;
+  /** Tokens the provider reported; absent for the mock (it costs nothing). */
+  usage?: { inputTokens: number; outputTokens: number };
 }
 
 /** Swappable language-model provider. Configure with MODEL_PROVIDER. */

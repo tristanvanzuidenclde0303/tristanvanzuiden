@@ -1,0 +1,23 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "research",
+  "name": "Research Agent",
+  "role": "Bronnen zoeken, vergelijken en samenvatten",
+  "description": "Zoekt en vergelijkt bronnen in je bestanden en geheugen, vat trends samen, markeert aannames en toont altijd bronverwijzingen. Zoeken op internet komt in fase 3.",
+  "skills": [
+    "research-assistant"
+  ],
+  "tools": [
+    "files.relevant",
+    "files.summarize",
+    "memory.search",
+    "brain.related_ideas",
+    "assistant.write"
+  ],
+  "region": "back",
+  "workspace": "memory",
+  "never": [
+    "verzint geen bronnen",
+    "stuurt alleen tekst naar het model die je vooraf ziet"
+  ]
+}

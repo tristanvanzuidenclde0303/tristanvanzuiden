@@ -50,12 +50,14 @@ interface Props {
   run: CommandRun;
   busy?: boolean;
   onRun: () => void;
+  /** Hand the plan to Jarvis: it goes to the task queue and runs there (shown in Task Queue). */
+  onQueue?: () => void;
   onDismiss: () => void;
   navigate: (id: SectionId, itemId?: string) => void;
 }
 
 /** One command: the plan before it runs, then progress and the result. */
-export function CommandRunView({ run, busy, onRun, onDismiss, navigate }: Props) {
+export function CommandRunView({ run, busy, onRun, onQueue, onDismiss, navigate }: Props) {
   const runButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (run.status === 'planned') runButton.current?.focus();
@@ -144,6 +146,11 @@ export function CommandRunView({ run, busy, onRun, onDismiss, navigate }: Props)
           <Button ref={runButton} variant="primary" onClick={onRun} disabled={busy}>
             {busy ? 'Starten…' : 'Uitvoeren'}
           </Button>
+          {onQueue && (
+            <Button onClick={onQueue} disabled={busy} title="Jarvis zet dit in de Task Queue en wijst het toe aan de juiste agent">
+              In wachtrij zetten
+            </Button>
+          )}
           <Button onClick={onDismiss}>Annuleren</Button>
         </div>
       )}

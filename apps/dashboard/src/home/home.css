@@ -252,6 +252,23 @@
   box-shadow: 0 0 18px rgb(79 227 255 / 0.7);
 }
 
+/* an area whose agent works: the dot takes the signal colour (violet / gold / rose) */
+.hotspot--act-working .hotspot__dot { --act: #9b6bff; }
+.hotspot--act-waiting .hotspot__dot { --act: #f5c451; }
+.hotspot--act-error .hotspot__dot { --act: #ff5c7a; }
+.hotspot[class*='hotspot--act-'] .hotspot__dot {
+  border-color: var(--act);
+  background: radial-gradient(circle, var(--act) 0 4px, rgb(3 8 20 / 0.6) 5px);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--act) 70%, transparent);
+  animation: hotspot-breathe 2.4s ease-in-out infinite;
+}
+@keyframes hotspot-breathe {
+  50% { box-shadow: 0 0 22px color-mix(in srgb, var(--act) 90%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hotspot[class*='hotspot--act-'] .hotspot__dot { animation: none; }
+}
+
 /* zoom and reset: bottom right, out of the brain's way */
 .brain3d__controls {
   position: absolute;
@@ -349,6 +366,43 @@
 }
 .region-panel__close:focus-visible {
   outline: 2px solid var(--teal);
+}
+.region-panel__agents {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  display: grid;
+  gap: 4px;
+  border-bottom: 1px solid var(--glass-line, rgb(120 180 255 / 0.16));
+}
+.region-agent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+.region-agent:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+.region-agent .sig-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sig, #c9d1dc);
+}
+.region-agent__name {
+  font-weight: 600;
+}
+.region-agent__status {
+  color: var(--sig, var(--muted));
+}
+.region-agent__job {
+  grid-column: 2 / -1;
+  color: var(--muted);
 }
 .region-panel__links {
   list-style: none;

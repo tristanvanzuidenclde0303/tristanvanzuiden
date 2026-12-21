@@ -1,0 +1,24 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "marketing",
+  "name": "Marketing Agent",
+  "role": "Campagnes, doelgroep en marketingideeën",
+  "description": "Bedenkt campagnes en marketingideeën met je Brand-bestanden als basis en schrijft concepten.",
+  "skills": [
+    "marketing-planner",
+    "content-writer"
+  ],
+  "tools": [
+    "assistant.write",
+    "content.draft",
+    "content.repurpose",
+    "files.relevant",
+    "memory.search"
+  ],
+  "region": "marketing",
+  "workspace": "marketing",
+  "never": [
+    "publiceert nooit iets",
+    "geeft geen geld uit aan advertenties"
+  ]
+}

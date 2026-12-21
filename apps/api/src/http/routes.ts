@@ -19,6 +19,9 @@ import {
   type ChangeSet,
   type ContentDraft,
   type VoiceTurn,
+  AGENT_IDS,
+  JOB_PRIORITIES,
+  JOB_STATUSES,
 } from '@sbos/types';
 import { ContentStateError, newId, reviseDraft } from '@sbos/agent-core';
 import type { App } from '../app';
@@ -511,6 +514,65 @@ export function buildRouter(app: App): Router {
   });
   r.post('/api/folders/:id/sync', ({ params }) => app.folders.sync(params.id));
   r.post('/api/folders/:id/unlink', ({ params, body }) => app.folders.unlink(params.id, z.object({ forget: z.boolean().default(false) }).parse(body ?? {}).forget));
+
+  // ---- AI Company OS: agents, the job queue Jarvis fills, and model usage ----
+  // Jobs run step by step through the tool registry, so approvals and risk rules stay the same.
+  const jobBody = z.object({
+    text: z.string().trim().min(2).max(5000),
+    agentId: z.enum(AGENT_IDS).optional(),
+    priority: z.enum(JOB_PRIORITIES).optional(),
+    scheduledFor: z.iso.datetime({ offset: true }).optional(),
+    deadline: z.iso.datetime({ offset: true }).optional(),
+    contextId: z.string().max(100).optional(),
+    start: z.boolean().optional(),
+  });
+  r.get('/api/company', () => app.company.overview());
+  r.get('/api/agents', () => app.company.agents());
+  r.get('/api/usage', () => app.usage.overview());
+  r.get('/api/jobs', ({ query }) => {
+    const status = query.get('status');
+    const agentId = query.get('agent');
+    return app.jobs.list({
+      status: status && (JOB_STATUSES as readonly string[]).includes(status) ? (status as (typeof JOB_STATUSES)[number]) : undefined,
+      agentId: agentId && app.agents.has(agentId) ? agentId : undefined,
+    }).slice(0, Math.min(Number(query.get('limit') ?? 100) || 100, 500));
+  });
+  r.post('/api/jobs', ({ body }) => app.jobs.create({ ...jobBody.parse(body), source: 'user' }));
+  // A plan you already saw in the Command Center goes to the queue as it is.
+  r.post('/api/jobs/from-run/:runId', ({ params, body }) => {
+    const run = app.commands.get(params.runId);
+    if (!run) throw new HttpError(404, 'Deze opdracht bestaat niet.');
+    const opts = jobBody.omit({ text: true, contextId: true }).parse(body ?? {});
+    return app.jobs.fromRun(run, { ...opts, source: run.source === 'voice' ? 'voice' : 'user' });
+  });
+  r.get('/api/jobs/:id', ({ params }) => {
+    const job = app.jobs.get(params.id);
+    return { job, children: job.childIds.map((c) => app.jobs.get(c)) };
+  });
+  r.post('/api/jobs/:id/start', ({ params }) => app.jobs.start(params.id));
+  r.post('/api/jobs/:id/pause', ({ params }) => app.jobs.pause(params.id));
+  r.post('/api/jobs/:id/resume', ({ params }) => app.jobs.resume(params.id));
+  r.post('/api/jobs/:id/cancel', ({ params }) => app.jobs.cancel(params.id));
+  r.post('/api/jobs/:id/split', ({ params, body }) => {
+    const { parts } = z.object({ parts: z.array(z.object({ text: z.string().trim().min(2).max(2000), agentId: z.enum(AGENT_IDS).optional() })).min(2).max(8) }).parse(body);
+    return app.jobs.split(params.id, parts);
+  });
+  r.patch('/api/jobs/:id', ({ params, body }) => {
+    const patch = z
+      .object({
+        title: z.string().trim().min(1).max(160).optional(),
+        priority: z.enum(JOB_PRIORITIES).optional(),
+        agentId: z.enum(AGENT_IDS).optional(),
+        scheduledFor: z.iso.datetime({ offset: true }).nullable().optional(),
+        deadline: z.iso.datetime({ offset: true }).nullable().optional(),
+      })
+      .parse(body);
+    return app.jobs.update(params.id, patch);
+  });
+  r.post('/api/jobs/runner', ({ body }) => {
+    app.jobs.setRunner(z.object({ on: z.boolean() }).parse(body).on);
+    return { runnerOn: app.jobs.isRunnerOn };
+  });
 
   // ---- calendar: read-only, from private iCal links in .env; nothing is ever written to a calendar ----
   r.get('/api/calendar', ({ query }) => app.calendar.view(Number(query.get('days') ?? 7) || 7, query.get('refresh') === '1'));

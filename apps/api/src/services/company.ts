@@ -1,0 +1,161 @@
+import {
+  JOB_DONE,
+  type AgentState,
+  type AgentStatus,
+  type AgentTool,
+  type ApprovalRequest,
+  type AutomationDefinition,
+  type BrainEntity,
+  type CompanyOverview,
+  type CompanyWarning,
+  type ConnectionStatus,
+  type GoalProgress,
+  type Job,
+  type ToolDescriptor,
+} from '@sbos/types';
+import type { AgentRegistry } from '@sbos/agent-core';
+import type { SkillLibrary } from '@sbos/skills';
+import type { JobService } from './jobs';
+import type { UsageService } from './usage';
+
+export interface CompanyDeps {
+  agents: AgentRegistry;
+  jobs: JobService;
+  usage: UsageService;
+  skills: SkillLibrary;
+  tools: () => ToolDescriptor[];
+  connections: () => Promise<ConnectionStatus[]>;
+  approvals: () => Promise<ApprovalRequest[]>;
+  automations: () => AutomationDefinition[];
+  entities: () => BrainEntity[];
+  now: () => Date;
+}
+
+const RECENT_MS = 7 * 24 * 3600 * 1000;
+
+/** Builds the company dashboard from real state only: jobs, approvals, connections, usage. */
+export class CompanyService {
+  constructor(private readonly deps: CompanyDeps) {}
+
+  async agents(): Promise<AgentState[]> {
+    const [connections, approvals] = await Promise.all([this.deps.connections(), this.deps.approvals()]);
+    return this.build(this.deps.jobs.list(), connections, approvals, this.deps.automations());
+  }
+
+  async overview(): Promise<CompanyOverview> {
+    const [connections, approvals] = await Promise.all([this.deps.connections(), this.deps.approvals()]);
+    const jobs = this.deps.jobs.list();
+    const automations = this.deps.automations();
+    const sum = (j: Job) => this.deps.jobs.summary(j);
+    const byStatus = (s: Job['status']) => jobs.filter((j) => j.status === s && !j.parentId).map(sum);
+    const since = new Date(this.deps.now().getTime() - RECENT_MS).toISOString();
+    const recent = jobs
+      .filter((j) => JOB_DONE.includes(j.status) && !j.parentId && (j.finishedAt ?? j.updatedAt) >= since)
+      .sort((a, b) => (b.finishedAt ?? b.updatedAt).localeCompare(a.finishedAt ?? a.updatedAt))
+      .slice(0, 8)
+      .map((j) => ({ ...sum(j), summary: j.report?.summary ?? j.error, origin: j.result?.origin }));
+    const usage = this.deps.usage.overview();
+    return {
+      agents: this.build(jobs, connections, approvals, automations),
+      running: jobs.filter((j) => j.status === 'running' && !j.childIds.length).map(sum),
+      queued: byStatus('queued'),
+      scheduled: byStatus('scheduled'),
+      awaiting: jobs.filter((j) => j.status === 'awaiting_approval' && !j.childIds.length).map(sum),
+      recent,
+      approvalsPending: approvals.filter((a) => a.status === 'pending').length,
+      usage,
+      warnings: this.warnings(jobs, connections, usage.overBudget, usage),
+      goals: this.goals(),
+      runnerOn: this.deps.jobs.isRunnerOn,
+    };
+  }
+
+  private build(jobs: Job[], connections: ConnectionStatus[], approvals: ApprovalRequest[], automations: AutomationDefinition[]): AgentState[] {
+    const descriptors = new Map(this.deps.tools().map((t) => [t.name, t]));
+    const state = (t: ToolDescriptor | undefined): AgentTool['state'] => {
+      if (!t?.requires.length) return 'local';
+      const states = t.requires.map((p) => connections.find((c) => c.provider === p)?.state ?? 'not_configured');
+      return states.find((s) => s === 'error') ?? states.find((s) => s === 'not_configured') ?? states.find((s) => s === 'demo') ?? 'connected';
+    };
+    const pending = approvals.filter((a) => a.status === 'pending');
+
+    return this.deps.agents.list().map((def) => {
+      const mine = jobs.filter((j) => j.agentId === def.id && !j.childIds.length);
+      const active = mine.find((j) => j.status === 'running') ?? mine.find((j) => j.status === 'awaiting_approval');
+      const paused = mine.find((j) => j.status === 'paused');
+      const lastDone = mine.filter((j) => j.status === 'completed').sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''))[0];
+      const lastFail = mine.filter((j) => j.status === 'failed').sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''))[0];
+      // An error only shows while it is the agent's most recent outcome.
+      const errorIsLatest = lastFail && (!lastDone || (lastFail.finishedAt ?? '') > (lastDone.finishedAt ?? ''));
+
+      let status: AgentStatus = 'idle';
+      if (active?.status === 'running') status = 'working';
+      else if (active?.status === 'awaiting_approval') status = 'waiting';
+      else if (paused) status = 'paused';
+      else if (errorIsLatest) status = 'error';
+      if (def.id === 'automation' && automations.some((a) => a.running)) status = 'working';
+      if (def.id === 'approval' && pending.length) status = 'waiting';
+      if (def.id === 'jarvis' && jobs.some((j) => j.childIds.length && j.status === 'running')) status = 'working';
+
+      const known = def.skills.filter((s) => this.deps.skills.get(s));
+      const activeSkills = known.filter((s) => this.deps.skills.get(s)?.status === 'active');
+      const focus = active ?? paused;
+      const log = mine
+        .flatMap((j) => j.log.map((l) => ({ ...l, text: `${j.title}: ${l.text}` })))
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .slice(0, 12);
+      if (def.id === 'approval') for (const a of pending.slice(0, 6)) log.push({ at: a.createdAt, by: 'approval', text: `Wacht: ${a.summary}`, level: 'warning' });
+
+      return {
+        ...def,
+        status,
+        tools_: def.tools.map((name) => {
+          const d = descriptors.get(name);
+          return { name, state: state(d), needsApproval: d?.policy === 'approval', external: !!d?.external };
+        }),
+        activeSkills,
+        missingSkills: def.skills.filter((s) => !activeSkills.includes(s)),
+        activeJob: focus ? this.deps.jobs.summary(focus) : undefined,
+        queued: mine.filter((j) => j.status === 'queued' || j.status === 'scheduled').length,
+        progress: focus?.progress,
+        sources: focus?.sources ?? lastDone?.sources ?? [],
+        lastResult: lastDone?.report ? { jobId: lastDone.id, title: lastDone.title, summary: lastDone.report.summary, at: lastDone.finishedAt ?? lastDone.updatedAt, origin: lastDone.result?.origin ?? 'user' } : undefined,
+        lastError: errorIsLatest ? { jobId: lastFail.id, title: lastFail.title, error: lastFail.error ?? 'Mislukt.', at: lastFail.finishedAt ?? lastFail.updatedAt } : undefined,
+        log,
+      };
+    });
+  }
+
+  private warnings(jobs: Job[], connections: ConnectionStatus[], overBudget: boolean, usage: CompanyOverview['usage']): CompanyWarning[] {
+    const out: CompanyWarning[] = [];
+    if (overBudget) out.push({ level: 'error', text: 'Het modelbudget is op: nieuwe stappen die het taalmodel gebruiken worden geweigerd.', link: { label: 'Instellingen', section: 'settings' } });
+    else if (usage.dailyBudgetUsd && (usage.today.costUsd ?? 0) >= usage.dailyBudgetUsd * 0.8) out.push({ level: 'warning', text: `Meer dan 80% van je dagbudget ($${usage.dailyBudgetUsd}) is gebruikt.` });
+    for (const c of connections.filter((c) => c.state === 'error')) out.push({ level: 'warning', text: `${c.provider}: ${c.detail}`, link: { label: 'Instellingen', section: 'settings' } });
+    const since = new Date(this.deps.now().getTime() - 24 * 3600 * 1000).toISOString();
+    for (const j of jobs.filter((j) => j.status === 'failed' && !j.parentId && (j.finishedAt ?? '') >= since).slice(0, 5)) out.push({ level: 'error', text: `"${j.title}" mislukte: ${j.error ?? ''}`, link: { label: 'Open opdracht', section: 'queue', id: j.id } });
+    for (const j of jobs.filter((j) => j.status === 'blocked' && !j.parentId).slice(0, 3)) out.push({ level: 'warning', text: `"${j.title}" kan niet starten: ${j.blocked ?? ''}`, link: { label: 'Open opdracht', section: 'queue', id: j.id } });
+    for (const j of jobs.filter((j) => j.status === 'paused' && j.log.at(-1)?.by === 'systeem').slice(0, 3)) out.push({ level: 'warning', text: `"${j.title}" is onderbroken doordat de app stopte.`, link: { label: 'Open opdracht', section: 'queue', id: j.id } });
+    return out;
+  }
+
+  /** Goals from your Second Brain, with progress only when tasks are linked to them. */
+  private goals(): GoalProgress[] {
+    const all = this.deps.entities();
+    const byId = new Map(all.map((e) => [e.id, e]));
+    return all
+      .filter((e) => e.kind === 'goal' && e.status !== 'archived' && e.status !== 'done')
+      .slice(0, 6)
+      .map((g) => {
+        const linked = new Set<string>();
+        for (const e of all) if (e.kind === 'task' && e.relations.some((r) => r.targetId === g.id)) linked.add(e.id);
+        for (const r of g.relations) if (byId.get(r.targetId)?.kind === 'task') linked.add(r.targetId);
+        const tasks = [...linked].map((id) => byId.get(id)!).filter(Boolean);
+        return {
+          id: g.id,
+          title: g.title,
+          ...(tasks.length ? { done: tasks.filter((t) => t.status === 'done').length, total: tasks.length } : {}),
+          dueDate: typeof g.meta.dueDate === 'string' ? g.meta.dueDate : undefined,
+        };
+      });
+  }
+}
