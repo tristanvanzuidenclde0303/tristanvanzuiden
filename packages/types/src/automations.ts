@@ -43,8 +43,16 @@ export function automationToolProblems(registered: { name: string; policy: strin
   return problems;
 }
 
+/** Settings you can change per automation. Only scheduled research has any today. */
+export interface AutomationSettings {
+  /** Scheduled research: what to propose research about (max 5). Empty = your open projects. */
+  topics?: string[];
+}
+
 export interface AutomationDefinition {
   id: string;
+  /** The agent this job works for; its costs are booked on that agent. */
+  agentId: string;
   name: string;
   description: string;
   schedule: Schedule;
@@ -55,6 +63,9 @@ export interface AutomationDefinition {
   tools: string[];
   /** What leaves this computer when it runs, if anything. */
   sends?: string;
+  /** Which settings this job has (shown as a small form). */
+  configurable?: ('topics')[];
+  settings?: AutomationSettings;
   /** Next scheduled run (ISO), when enabled. */
   nextRunAt?: string;
   lastRunAt?: string;
@@ -70,6 +81,11 @@ export interface AutomationDraftRef {
   section: 'brain' | 'content';
   /** Current status, so the list shows what you already kept or threw away. */
   status?: string;
+  /**
+   * Research questions this draft proposes. Nothing is searched: you can send each one to the Approval Center
+   * yourself, where a web search still needs your approval.
+   */
+  proposals?: string[];
 }
 
 export interface AutomationRun {

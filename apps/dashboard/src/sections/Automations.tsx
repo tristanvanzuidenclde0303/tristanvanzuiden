@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { AUTOMATION_NEVER, type AutomationDefinition, type AutomationRun, type AutomationTrigger } from '@sbos/types';
 import { Button, Chip, EmptyState, ErrorState, LoadingState, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
@@ -38,6 +39,12 @@ const DRAFT_LABEL: Record<string, string> = { draft: 'concept', open: 'behouden'
 
 export function Automations({ navigate }: SectionProps) {
   const data = useApi(() => api.automations(), [], 15_000);
+  const agents = useApi(() => api.agents(), []);
+  const agentName = new Map<string, string>((Array.isArray(agents.data) ? agents.data : []).map((a) => [a.id, a.name]));
+  const disableAgent = useAction(api.disableAgentAutomations);
+  // Grouped per agent, in the order the agents first appear.
+  const groups = new Map<string, AutomationDefinition[]>();
+  for (const a of data.data?.automations ?? []) groups.set(a.agentId, [...(groups.get(a.agentId) ?? []), a]);
   const scheduler = useAction(api.setScheduler);
   const stopAll = useAction(api.stopAllAutomations);
   const anyOn = !!data.data?.automations.some((a) => a.enabled) || !!data.data?.scheduler.enabled;
@@ -90,9 +97,26 @@ export function Automations({ navigate }: SectionProps) {
           {(scheduler.error ?? stopAll.error) && <ErrorState error={(scheduler.error ?? stopAll.error)!} />}
         </Panel>
       )}
-      <div className="card-grid">
-        {data.data?.automations.map((a) => <AutomationCard key={a.id} a={a} plannerOn={!!s?.running} onChange={data.reload} />)}
-      </div>
+      {disableAgent.error && <ErrorState error={disableAgent.error} />}
+      {[...groups].map(([agentId, list]) => (
+        <section key={agentId} className="agent-automations" aria-labelledby={`auto-${agentId}`}>
+          <div className="row-between">
+            <h2 id={`auto-${agentId}`} className="agent-automations__title">
+              {agentName.get(agentId) ?? agentId} <span className="muted small">· {list.length} automation{list.length === 1 ? '' : 's'}, kosten op deze agent</span>
+            </h2>
+            {list.some((a) => a.enabled) && (
+              <Button small variant="danger" disabled={disableAgent.busy} onClick={async () => (await disableAgent.run(agentId)) && data.reload()}>
+                Alles van deze agent uit
+              </Button>
+            )}
+          </div>
+          <div className="card-grid">
+            {list.map((a) => (
+              <AutomationCard key={a.id} a={a} plannerOn={!!s?.running} onChange={data.reload} />
+            ))}
+          </div>
+        </section>
+      ))}
       <Panel title="Recente runs">
         {data.data?.runs.length === 0 && <EmptyState title="Nog geen runs">Klik op “Nu uitvoeren” om een taak te proberen. Er ontstaan alleen concepten.</EmptyState>}
         <ul className="run-list">
@@ -121,7 +145,7 @@ function AutomationCard({ a, plannerOn, onChange }: { a: AutomationDefinition; p
         </div>
         <dl className="run__plan small">
           <dt>Mag gebruiken</dt>
-          <dd>{a.tools.length ? a.tools.map((t) => TOOL_LABEL[t] ?? t).join(', ') : 'alleen je eigen gegevens lezen en een conceptnotitie maken'}</dd>
+          <dd>{a.tools.length ? a.tools.map((t) => TOOL_LABEL[t] ?? t).join(', ') : a.sends ? 'alleen lezen (zie hieronder) en een conceptnotitie maken' : 'alleen je eigen gegevens lezen en een conceptnotitie maken'}</dd>
           <dt>Wat het verstuurt</dt>
           <dd>{a.sends ?? 'Niets: werkt alleen met je eigen gegevens op deze computer.'}</dd>
           <dt>Volgende keer</dt>
@@ -141,6 +165,7 @@ function AutomationCard({ a, plannerOn, onChange }: { a: AutomationDefinition; p
             {a.enabled ? 'Uitzetten' : 'Inplannen'}
           </Button>
         </div>
+        {a.configurable?.includes('topics') && <TopicsForm a={a} onSaved={onChange} />}
         {(run.error ?? toggle.error) && <ErrorState error={(run.error ?? toggle.error)!} />}
       </div>
     </Panel>
@@ -182,11 +207,68 @@ function RunRow({ run, name, onChange, navigate }: { run: AutomationRun; name: s
                 )}
                 {d.section === 'content' && d.status === 'draft' && <span className="muted small">beoordelen in Content Studio</span>}
               </span>
+              {!!d.proposals?.length && <Proposals questions={d.proposals} navigate={navigate} />}
             </li>
           ))}
         </ul>
       )}
       {decide.error && <ErrorState error={decide.error} />}
     </li>
+  );
+}
+
+/** Scheduled research only proposes: you send a question to the Approval Center yourself, where the search still waits for you. */
+function Proposals({ questions, navigate }: { questions: string[]; navigate: SectionProps['navigate'] }) {
+  const ask = useAction(api.askResearch);
+  const [sent, setSent] = useState<Record<number, boolean>>({});
+  return (
+    <ul className="plain-list proposals" aria-label="Voorgestelde onderzoeksvragen">
+      {questions.map((q, i) => (
+        <li key={i} className="row-between">
+          <span className="small">{q}</span>
+          {sent[i] ? (
+            <Button small onClick={() => navigate('approvals')}>
+              Naar goedkeuringen
+            </Button>
+          ) : (
+            <Button small disabled={ask.busy} onClick={async () => (await ask.run({ question: q, purpose: 'general' })) && setSent({ ...sent, [i]: true })}>
+              Ter goedkeuring aanbieden
+            </Button>
+          )}
+        </li>
+      ))}
+      <li className="muted small">Er wordt pas gezocht (en betaald) als jij de zoekopdracht in de Approval Center goedkeurt.</li>
+      {ask.error && <ErrorState error={ask.error} />}
+    </ul>
+  );
+}
+
+function TopicsForm({ a, onSaved }: { a: AutomationDefinition; onSaved: () => void }) {
+  const [text, setText] = useState((a.settings?.topics ?? []).join('\n'));
+  const save = useAction(api.setAutomationSettings);
+  const topics = text
+    .split('\n')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  return (
+    <form
+      className="stack-xs"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await save.run(a.id, { topics })) onSaved();
+      }}
+    >
+      <label className="small" htmlFor={`topics-${a.id}`}>
+        Onderwerpen (één per regel, maximaal 5; leeg = je actieve projecten)
+      </label>
+      <textarea id={`topics-${a.id}`} className="ui-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="row">
+        <Button small type="submit" disabled={save.busy || topics.length > 5 || topics.some((t) => t.length < 2 || t.length > 120)}>
+          Onderwerpen opslaan
+        </Button>
+        {topics.length > 5 && <span className="small text-rose">Maximaal 5 onderwerpen.</span>}
+      </div>
+      {save.error && <ErrorState error={save.error} />}
+    </form>
   );
 }

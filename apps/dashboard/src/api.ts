@@ -395,6 +395,8 @@ export const api = {
   setScheduler: (enabled: boolean) => request<SchedulerState>('POST', '/api/automations/scheduler', { enabled }),
   decideAutomationDraft: (runId: string, draftId: string, keep: boolean) => request<AutomationDraftRef>('POST', `/api/automations/runs/${runId}/drafts/${draftId}`, { keep }),
   runAutomation: (id: string) => request<AutomationRun>('POST', `/api/automations/${id}/run`, {}),
+  setAutomationSettings: (id: string, settings: { topics: string[] }) => request<AutomationDefinition>('PATCH', `/api/automations/${encodeURIComponent(id)}/settings`, settings),
+  disableAgentAutomations: (agentId: string) => request<AutomationDefinition[]>('POST', `/api/automations/agent/${encodeURIComponent(agentId)}/disable`, {}),
   setAutomationEnabled: (id: string, enabled: boolean) => request<AutomationDefinition>('POST', `/api/automations/${id}/enabled`, { enabled }),
 
   voiceTurns: () => request<VoiceTurn[]>('GET', '/api/voice/turns'),

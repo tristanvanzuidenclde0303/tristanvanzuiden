@@ -3,6 +3,7 @@ import { Automations } from '../src/sections/Automations';
 
 const automation = {
   id: 'daily-briefing',
+  agentId: 'work',
   name: 'Dagelijkse briefing',
   description: 'Briefing als concept.',
   schedule: { time: '07:00' },
@@ -10,6 +11,27 @@ const automation = {
   draftsOnly: true,
   tools: [],
   nextRunAt: '2026-12-18T06:00:00.000Z',
+};
+const research = {
+  id: 'scheduled-research',
+  agentId: 'research',
+  name: 'Geplande research',
+  description: 'Voorstel met onderzoeksvragen.',
+  schedule: { time: '08:00', weekdays: [5] },
+  enabled: false,
+  draftsOnly: true,
+  tools: [],
+  configurable: ['topics'],
+  settings: { topics: ['AI-video'] },
+};
+const researchRun = {
+  id: 'run2',
+  automationId: 'scheduled-research',
+  startedAt: '2026-12-17T08:00:00.000Z',
+  status: 'ok',
+  createdDrafts: ['n2'],
+  drafts: [{ id: 'n2', title: 'Researchvoorstel 2026-12-17', section: 'brain', status: 'draft', proposals: ['Wat is er nieuw rond "AI-video"?'] }],
+  summary: '1 onderzoeksvragen voorgesteld, niets gezocht',
 };
 const run = {
   id: 'run1',
@@ -25,7 +47,7 @@ const run = {
   summary: '3 focuspunten',
 };
 
-function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean; problems?: string[] } = { running: false, enabled: false, fromEnv: false }) {
+function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean; problems?: string[] } = { running: false, enabled: false, fromEnv: false }, withResearch = false) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -33,7 +55,9 @@ function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean
       const method = init?.method ?? 'GET';
       calls.push({ method, url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
-      if (url === '/api/automations') return json({ automations: [automation], runs: [run], scheduler });
+      if (url === '/api/automations') return json(withResearch ? { automations: [automation, research], runs: [run, researchRun], scheduler } : { automations: [automation], runs: [run], scheduler });
+      if (url === '/api/agents') return json([{ id: 'work', name: 'Work Agent' }, { id: 'research', name: 'Research Agent' }]);
+      if (url === '/api/research') return json({ status: 'pending_approval', approvalId: 'apr1', logId: 'l1' });
       if (url === '/api/automations/scheduler') return json({ ...scheduler, running: true, enabled: true });
       return json({ id: 'n1', status: 'open' });
     }),
@@ -93,5 +117,16 @@ describe('Automations', () => {
     setup({ running: false, enabled: false, fromEnv: false, problems: ['content.draft vraagt om goedkeuring.'] });
     expect((await screen.findByRole('alert')).textContent).toMatch(/veiligheidscontrole: content.draft/);
     expect((screen.getByRole('button', { name: 'Planner aanzetten' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('groups jobs per agent and sends a research proposal to the Approval Center only on your click', async () => {
+    const { calls } = setup(undefined, true);
+    expect(await screen.findByRole('heading', { name: /Research Agent/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Work Agent/ })).toBeTruthy();
+    expect((screen.getByLabelText(/Onderwerpen/) as HTMLTextAreaElement).value).toBe('AI-video');
+    expect(calls.some((c) => c.url === '/api/research')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Ter goedkeuring aanbieden' }));
+    await waitFor(() => expect(calls.find((c) => c.url === '/api/research')?.body).toEqual({ question: 'Wat is er nieuw rond "AI-video"?', purpose: 'general' }));
+    expect(await screen.findByRole('button', { name: 'Naar goedkeuringen' })).toBeTruthy();
   });
 });

@@ -1801,3 +1801,9 @@ kbd {
 .alert-row--dismissed { opacity: 0.6; }
 .quote { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .trading-log { max-height: 420px; overflow: auto; }
+
+/* automations grouped per agent */
+.agent-automations { display: grid; gap: 10px; }
+.agent-automations__title { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
+.proposals { margin: 6px 0 0 12px; }
+.proposals li { gap: 10px; }

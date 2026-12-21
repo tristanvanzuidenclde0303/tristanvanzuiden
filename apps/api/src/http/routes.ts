@@ -1030,6 +1030,10 @@ export function buildRouter(app: App): Router {
   r.post('/api/automations/stop-all', () => app.automations.stopAll());
   r.post('/api/automations/scheduler', ({ body }) => app.automations.setScheduler(z.object({ enabled: z.boolean() }).parse(body).enabled));
   r.post('/api/automations/:id/run', ({ params }) => app.automations.run(params.id, 'manual'));
+  r.patch('/api/automations/:id/settings', ({ params, body }) =>
+    app.automations.setSettings(params.id, z.object({ topics: z.array(z.string().trim().min(2).max(120)).max(5) }).strict().parse(body)),
+  );
+  r.post('/api/automations/agent/:agentId/disable', ({ params }) => app.automations.disableAgent(params.agentId));
   r.post('/api/automations/runs/:runId/drafts/:draftId', ({ params, body }) =>
     app.automations.decideDraft(params.runId, params.draftId, z.object({ keep: z.boolean() }).parse(body).keep),
   );

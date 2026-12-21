@@ -112,10 +112,20 @@ export function createApp(options: AppOptions) {
       delete: (name) => void store.deleteDocument('skill_state', name),
     },
   });
-  const automations = new AutomationService(store, registry, now, options.env.AUTOMATIONS_ENABLED === 'true', {
-    paused: () => usage.paused,
-    maxRunsPerDay: () => usage.settings().maxAutomationRunsPerDay,
-  });
+  const agents = AgentRegistry.fromDir(options.agentsDir);
+  const automations = new AutomationService(
+    store,
+    registry,
+    now,
+    options.env.AUTOMATIONS_ENABLED === 'true',
+    { paused: () => usage.paused, maxRunsPerDay: () => usage.settings().maxAutomationRunsPerDay },
+    {
+      youtubeStats: () => youtube.stats(),
+      plannedVideos: () => youtubePlan.plan(),
+      researchReports: () => research.list(),
+      agentTools: (id) => agents.list().find((a) => a.id === id)?.tools,
+    },
+  );
   if (mode === 'demo' && (options.seedDemo ?? true)) seedDemoData(store, now());
   const localHead = options.repoDir ? gitHead(options.repoDir) : undefined;
   const status = new StatusService(providers, mode, now, localHead);
@@ -156,7 +166,6 @@ export function createApp(options: AppOptions) {
     account: () => trading.account(),
     trades: () => trading.trades(),
   });
-  const agents = AgentRegistry.fromDir(options.agentsDir);
   const commands = new CommandService({ store, registry, skills, status, approvals: docs.approvals, now, demoMode: mode === 'demo', agentFor: (intent) => agents.forIntent(intent) });
   const jobs = new JobService({ store, registry, agents, commands, approvals: docs.approvals, usage, now, demoMode: mode === 'demo' });
   if (options.jobRunner) jobs.startRunner();

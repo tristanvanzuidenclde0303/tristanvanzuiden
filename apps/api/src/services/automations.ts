@@ -1,22 +1,53 @@
 import { automationToolProblems } from '@sbos/types';
 import { withUsage } from './usage';
 import { AUTOMATION_TOOLS } from '@sbos/types';
-import type { AutomationDefinition, AutomationDraftRef, AutomationRun, AutomationTrigger, BrainEntity, SchedulerState } from '@sbos/types';
+import type { AgentId, AutomationDefinition, AutomationDraftRef, AutomationRun, AutomationSettings, AutomationTrigger, BrainEntity, ChannelStats, ContentDraft, PlannedVideo, ResearchReport, SchedulerState } from '@sbos/types';
 import { newId, type ToolRegistry } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
 import { COLLECTIONS } from '../store/documentAdapters';
 import { dailyBriefing, findStale } from './insights';
 
-type Definition = Omit<AutomationDefinition, 'enabled' | 'nextRunAt' | 'lastRunAt' | 'running'>;
+type Definition = Omit<AutomationDefinition, 'enabled' | 'nextRunAt' | 'lastRunAt' | 'running' | 'settings'>;
 
 export const AUTOMATIONS: Definition[] = [
-  { id: 'daily-briefing', name: 'Dagelijkse briefing', description: 'Zet elke ochtend je briefing klaar als conceptnotitie.', schedule: { time: '07:00' }, draftsOnly: true, tools: [] },
-  { id: 'weekly-planning', name: 'Wekelijkse planning', description: 'Maandagochtend een conceptplanning met open taken en stilliggende items.', schedule: { time: '08:00', weekdays: [1] }, draftsOnly: true, tools: [] },
-  { id: 'collect-content-ideas', name: 'Contentideeën verzamelen', description: 'Bundelt ideeën met tag "content" tot een conceptlijst.', schedule: { time: '09:00', weekdays: [2, 4] }, draftsOnly: true, tools: [] },
-  { id: 'open-tasks-summary', name: 'Openstaande taken samenvatten', description: 'Conceptoverzicht van alle open taken per project.', schedule: { time: '17:30' }, draftsOnly: true, tools: [] },
-  { id: 'repo-changes', name: 'Repository-wijzigingen controleren', description: 'Vraagt Graphify om een actueel repo-overzicht en bewaart dat als concept.', schedule: { time: '08:30' }, draftsOnly: true, tools: ['graphify.query'], sends: 'Een vaste vraag over je repository naar Graphify.' },
-  { id: 'draft-posts', name: 'Conceptposts klaarzetten', description: 'Schrijft concepten voor open contentconcepten. Publiceert niets.', schedule: { time: '10:00', weekdays: [1, 3, 5] }, draftsOnly: true, tools: ['content.draft'], sends: 'Titel en tekst van maximaal 3 open contentconcepten naar je taalmodel.' },
-  { id: 'video-suggestions', name: 'Videosuggesties voorbereiden', description: 'Hooks en titels voor open contentconcepten. Rendert niets.', schedule: { time: '11:00', weekdays: [5] }, draftsOnly: true, tools: ['video.prepare'], sends: 'Titels van maximaal 3 open contentconcepten naar je taalmodel.' },
+  { id: 'daily-briefing', agentId: 'work', name: 'Dagelijkse briefing', description: 'Zet elke ochtend je briefing klaar als conceptnotitie.', schedule: { time: '07:00' }, draftsOnly: true, tools: [] },
+  { id: 'weekly-planning', agentId: 'work', name: 'Wekelijkse planning', description: 'Maandagochtend een conceptplanning met open taken en stilliggende items.', schedule: { time: '08:00', weekdays: [1] }, draftsOnly: true, tools: [] },
+  { id: 'collect-content-ideas', agentId: 'marketing', name: 'Contentideeën verzamelen', description: 'Bundelt ideeën met tag "content" tot een conceptlijst.', schedule: { time: '09:00', weekdays: [2, 4] }, draftsOnly: true, tools: [] },
+  { id: 'open-tasks-summary', agentId: 'work', name: 'Openstaande taken samenvatten', description: 'Conceptoverzicht van alle open taken per project.', schedule: { time: '17:30' }, draftsOnly: true, tools: [] },
+  { id: 'repo-changes', agentId: 'code', name: 'Repository-wijzigingen controleren', description: 'Vraagt Graphify om een actueel repo-overzicht en bewaart dat als concept.', schedule: { time: '08:30' }, draftsOnly: true, tools: ['graphify.query'], sends: 'Een vaste vraag over je repository naar Graphify.' },
+  { id: 'draft-posts', agentId: 'marketing', name: 'Conceptposts klaarzetten', description: 'Schrijft concepten voor open contentconcepten. Publiceert niets.', schedule: { time: '10:00', weekdays: [1, 3, 5] }, draftsOnly: true, tools: ['content.draft'], sends: 'Titel en tekst van maximaal 3 open contentconcepten naar je taalmodel.' },
+  { id: 'video-suggestions', agentId: 'video', name: 'Videosuggesties voorbereiden', description: 'Hooks en titels voor open contentconcepten. Rendert niets.', schedule: { time: '11:00', weekdays: [5] }, draftsOnly: true, tools: ['video.prepare'], sends: 'Titels van maximaal 3 open contentconcepten naar je taalmodel.' },
+  // ---- phase 5: one job per agent, all drafts ----
+  {
+    id: 'youtube-analysis',
+    agentId: 'youtube',
+    name: 'YouTube-analyse',
+    description: 'Wekelijks een conceptanalyse van je kanaal: best bekeken video’s, lang tegenover Shorts, en wat er in je contentkalender staat. Alleen lezen.',
+    schedule: { time: '09:30', weekdays: [1] },
+    draftsOnly: true,
+    tools: [],
+    sends: 'Je kanaal-id naar de officiële YouTube Data API (alleen lezen). Niets naar een taalmodel.',
+  },
+  {
+    id: 'scheduled-research',
+    agentId: 'research',
+    name: 'Geplande research',
+    description: 'Wekelijks een conceptvoorstel met onderzoeksvragen over jouw onderwerpen. Zoekt zelf niets: elke zoekopdracht stuur jij naar de Approval Center.',
+    schedule: { time: '08:00', weekdays: [5] },
+    draftsOnly: true,
+    tools: [],
+    configurable: ['topics'],
+  },
+  { id: 'project-updates', agentId: 'work', name: 'Projectupdates', description: 'Vrijdagmiddag per actief project een conceptupdate: wat af is, wat open staat, wat te laat is of stilligt.', schedule: { time: '16:00', weekdays: [5] }, draftsOnly: true, tools: [] },
+  {
+    id: 'marketing-report',
+    agentId: 'marketing',
+    name: 'Marketingrapport',
+    description: 'Maandag een conceptrapport over je content: wat klaarstaat, wat goedgekeurd of ingepland is, je videokalender en recente research.',
+    schedule: { time: '10:00', weekdays: [1] },
+    draftsOnly: true,
+    tools: [],
+  },
 ];
 
 /** "YYYY-MM-DD" in local time (the schedule is in local time too). */
@@ -49,6 +80,7 @@ export class AutomationBusyError extends Error {
 interface ScheduleState {
   id: 'automations';
   enabled: string[];
+  settings?: Record<string, AutomationSettings>;
   /** Per automation: the local day it last ran (or was skipped). */
   lastDay?: Record<string, string>;
   scheduler?: boolean;
@@ -76,10 +108,19 @@ export class AutomationService {
     private readonly fromEnv = false,
     /** Cost controls: global pause and the most runs per day. */
     private readonly limits: { paused: () => boolean; maxRunsPerDay: () => number } = { paused: () => false, maxRunsPerDay: () => 12 },
+    /** Read-only sources for the per-agent jobs, and each agent's tool list for the safety check. */
+    private readonly sources: AutomationSources = {},
   ) {
     this.state = { id: 'automations', enabled: [], lastDay: {}, ...store.getDocument<ScheduleState>(COLLECTIONS.settings, 'automations') };
     this.problems = automationToolProblems(registry.describe());
     for (const a of AUTOMATIONS) for (const t of a.tools) if (!(AUTOMATION_TOOLS as readonly string[]).includes(t)) this.problems.push(`${a.name} gebruikt ${t}, dat niet is toegestaan.`);
+    // A job may only use tools its own agent may use.
+    if (sources.agentTools)
+      for (const a of AUTOMATIONS) {
+        const tools = sources.agentTools(a.agentId);
+        if (!tools) this.problems.push(`${a.name} hoort bij onbekende agent ${a.agentId}.`);
+        else for (const t of a.tools) if (!tools.includes(t)) this.problems.push(`${a.name} gebruikt ${t}, maar agent ${a.agentId} mag dat niet.`);
+      }
   }
 
   /** Safety check at start-up. When it finds anything, no automation runs, not even by hand. */
@@ -116,6 +157,7 @@ export class AutomationService {
       const enabled = this.state.enabled.includes(a.id);
       return {
         ...a,
+        ...(a.configurable ? { settings: this.state.settings?.[a.id] ?? {} } : {}),
         enabled,
         nextRunAt: enabled ? nextRun(a, now, this.state.lastDay?.[a.id])?.toISOString() : undefined,
         lastRunAt: lastRuns.get(a.id),
@@ -137,6 +179,25 @@ export class AutomationService {
     this.state.enabled = [...set];
     this.save();
     return this.list().find((x) => x.id === id)!;
+  }
+
+  /** Changes the settings of one automation (only the ones it has). */
+  setSettings(id: string, settings: AutomationSettings): AutomationDefinition {
+    const a = this.def(id);
+    if (!a.configurable?.length) throw Object.assign(new Error(`${a.name} heeft geen instellingen.`), { status: 400 });
+    const topics = [...new Set((settings.topics ?? []).map((t) => t.trim()).filter(Boolean))].slice(0, 5);
+    this.state.settings = { ...this.state.settings, [id]: { topics } };
+    this.save();
+    return this.list().find((x) => x.id === id)!;
+  }
+
+  /** Turns off every automation of one agent. */
+  disableAgent(agentId: string): AutomationDefinition[] {
+    const ids = AUTOMATIONS.filter((a) => a.agentId === agentId).map((a) => a.id);
+    if (!ids.length) throw Object.assign(new Error(`Agent ${agentId} heeft geen automations.`), { status: 404 });
+    this.state.enabled = this.state.enabled.filter((id) => !ids.includes(id));
+    this.save();
+    return this.list().filter((a) => a.agentId === agentId);
   }
 
   runs(): AutomationRun[] {
@@ -215,8 +276,8 @@ export class AutomationService {
     const run: AutomationRun = { id: newId('run'), automationId: id, trigger, startedAt: this.now().toISOString(), status: 'running', createdDrafts: [], drafts: [], summary: '' };
     this.store.putDocument(COLLECTIONS.automationRuns, run);
     try {
-      // Booked on the Automation Agent, so its costs show up separately.
-      const { drafts, summary } = await withUsage({ agentId: 'automation', purpose: `Automation ${this.def(id).name}` }, () => this.execute(id));
+      // Booked on the agent the job works for, so each agent's costs include its automations.
+      const { drafts, summary } = await withUsage({ agentId: this.def(id).agentId as AgentId, purpose: `Automation ${this.def(id).name}` }, () => this.execute(id));
       Object.assign(run, { status: 'ok', createdDrafts: drafts.map((d) => d.id), drafts, summary, finishedAt: this.now().toISOString() });
     } catch (err) {
       Object.assign(run, { status: 'error', error: err instanceof Error ? err.message : String(err), finishedAt: this.now().toISOString() });
@@ -240,7 +301,7 @@ export class AutomationService {
     return { ...ref, status: keep ? 'open' : 'verwijderd' };
   }
 
-  private draftNote(title: string, content: string, tags: string[], origin: 'automation' | 'graphify' = 'automation'): AutomationDraftRef {
+  private draftNote(title: string, content: string, tags: string[], origin: 'automation' | 'graphify' | 'external' | 'demo' = 'automation'): AutomationDraftRef {
     const note = this.store.create({ kind: 'note', title, content, tags: ['automation', ...tags], status: 'draft', source: { origin, detail: 'automation' } });
     return { id: note.id, title: note.title, section: 'brain' };
   }
@@ -303,8 +364,130 @@ export class AutomationService {
         }
         return { drafts, summary: `${drafts.length} videosuggesties` };
       }
+      case 'youtube-analysis':
+        return this.youtubeAnalysis(day);
+      case 'scheduled-research':
+        return this.researchProposal(all, day);
+      case 'project-updates':
+        return this.projectUpdates(all, now, day);
+      case 'marketing-report':
+        return this.marketingReport(all, now, day);
       default:
         throw new Error(`Automation ${id} heeft geen implementatie.`);
     }
   }
+
+  // ---- phase 5: per-agent jobs. They read your own data or an official read-only source and write one draft. ----
+
+  private async youtubeAnalysis(day: string): Promise<{ drafts: AutomationDraftRef[]; summary: string }> {
+    if (!this.sources.youtubeStats) throw new Error('YouTube is niet verbonden: geen analyse gemaakt.');
+    const r = await this.sources.youtubeStats();
+    // No connection, no numbers: never example figures in Live Mode.
+    if (!r.connected) throw new Error(`YouTube is niet verbonden: geen analyse gemaakt. ${r.detail}`);
+    const st = r.stats;
+    const nf = (n: number) => n.toLocaleString('nl-NL');
+    const since = Date.now() - 90 * 86_400_000;
+    const recent = st.videos.filter((v) => Date.parse(v.publishedAt) >= since);
+    const avg = (vs: typeof st.videos) => (vs.length ? Math.round(vs.reduce((n, v) => n + v.views, 0) / vs.length) : undefined);
+    const shorts = recent.filter((v) => v.isShort);
+    const long = recent.filter((v) => !v.isShort);
+    const top = [...st.videos].sort((a, b) => b.views - a.views).slice(0, 5);
+    const upcoming = (this.sources.plannedVideos?.() ?? []).filter((p) => p.date >= day).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
+    const source = st.origin === 'demo' ? 'DEMO DATA (voorbeeldkanaal, geen echte cijfers)' : `YouTube Data API (officieel, alleen lezen), opgehaald ${st.fetchedAt.slice(0, 16).replace('T', ' ')}`;
+    const body = [
+      `Bron: ${source}.`,
+      '',
+      `Kanaal: ${st.title}${st.subscribers !== undefined ? ` · ${nf(st.subscribers)} abonnees` : ''} · ${nf(st.views)} weergaven · ${st.videoCount} video’s`,
+      '',
+      'Best bekeken (van de opgehaalde video’s):',
+      ...(top.length ? top.map((v) => `- ${v.title}: ${nf(v.views)} weergaven${v.isShort ? ' (Short)' : ''}`) : ['- (geen video’s opgehaald)']),
+      '',
+      'Laatste 90 dagen:',
+      `- lange video’s: ${long.length}${avg(long) !== undefined ? `, gemiddeld ${nf(avg(long)!)} weergaven` : ''}`,
+      `- Shorts: ${shorts.length}${avg(shorts) !== undefined ? `, gemiddeld ${nf(avg(shorts)!)} weergaven` : ''}`,
+      '',
+      'In je contentkalender:',
+      ...(upcoming.length ? upcoming.map((p) => `- ${p.date} ${p.title} (${p.format === 'short' ? 'Short' : 'lang'}, ${p.stage})`) : ['- (niets ingepland)']),
+      '',
+      'Let op: dit zijn alleen de cijfers die de API geeft (geen kijktijd of doorklikratio). Een verschil tussen video’s kan ook toeval of timing zijn.',
+    ].join('\n');
+    return { drafts: [this.draftNote(`YouTube-analyse ${day}`, body, ['youtube'], st.origin === 'demo' ? 'demo' : 'external')], summary: `${st.videos.length} video’s gelezen (${st.origin === 'demo' ? 'DEMO DATA' : 'YouTube Data API'})` };
+  }
+
+  private researchProposal(all: BrainEntity[], day: string): { drafts: AutomationDraftRef[]; summary: string } {
+    const own = this.state.settings?.['scheduled-research']?.topics ?? [];
+    const projects = all.filter((e) => e.kind === 'project' && ['open', 'active'].includes(e.status)).slice(0, 3);
+    const topics = own.length ? own : projects.map((p) => p.title);
+    if (!topics.length) throw new Error('Geen onderwerpen: stel onderwerpen in bij deze automation, of maak een actief project aan.');
+    const reports = this.sources.researchReports?.() ?? [];
+    const lastAbout = (t: string) => reports.filter((r) => r.question.toLowerCase().includes(t.toLowerCase())).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const proposals = topics.map((t) => `Wat is er de afgelopen weken nieuw of veranderd rond "${t}", en welke bronnen zijn betrouwbaar?`);
+    const body = [
+      own.length ? 'Onderwerpen: door jou ingesteld.' : 'Onderwerpen: je actieve projecten (stel eigen onderwerpen in bij de automation).',
+      'Er is niets gezocht en er zijn geen kosten gemaakt. Stuur een vraag zelf naar de Approval Center als je hem wilt laten uitzoeken; daar zie je eerst wat er verstuurd wordt.',
+      '',
+      ...topics.map((t, i) => {
+        const last = lastAbout(t);
+        return `${i + 1}. ${proposals[i]}\n   Laatste research hierover: ${last ? last.createdAt.slice(0, 10) : 'nog geen'}`;
+      }),
+    ].join('\n');
+    const ref = this.draftNote(`Researchvoorstel ${day}`, body, ['research']);
+    return { drafts: [{ ...ref, proposals }], summary: `${proposals.length} onderzoeksvragen voorgesteld, niets gezocht` };
+  }
+
+  private projectUpdates(all: BrainEntity[], now: Date, day: string): { drafts: AutomationDraftRef[]; summary: string } {
+    const projects = all.filter((e) => e.kind === 'project' && ['open', 'active', 'waiting'].includes(e.status));
+    if (!projects.length) return { drafts: [], summary: 'Geen actieve projecten: geen update gemaakt.' };
+    const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+    const stale = new Set(findStale(all, now).map((e) => e.id));
+    const byId = new Map(all.map((e) => [e.id, e]));
+    const sections = projects.map((p) => {
+      const linked = new Set([...p.relations.map((r) => r.targetId), ...all.filter((e) => e.relations.some((r) => r.targetId === p.id)).map((e) => e.id)]);
+      const tasks = [...linked].map((id) => byId.get(id)).filter((e): e is BrainEntity => !!e && e.kind === 'task');
+      const done = tasks.filter((t) => t.status === 'done' && t.updatedAt >= weekAgo);
+      const open = tasks.filter((t) => ['open', 'active', 'waiting'].includes(t.status));
+      const late = open.filter((t) => typeof t.meta.dueDate === 'string' && (t.meta.dueDate as string) < day);
+      const still = open.filter((t) => stale.has(t.id));
+      const line = (es: BrainEntity[]) => (es.length ? es.map((e) => `  - ${e.title}`).join('\n') : '  - (geen)');
+      return [`## ${p.title}${stale.has(p.id) ? ' (ligt stil)' : ''}`, `Afgerond deze week (${done.length}):`, line(done), `Open (${open.length}):`, line(open), `Te laat (${late.length}):`, line(late), `Ligt stil (${still.length}):`, line(still)].join('\n');
+    });
+    const body = ['Bron: je eigen projecten en taken in Second Brain OS. Niets verstuurd.', '', ...sections].join('\n\n');
+    return { drafts: [this.draftNote(`Projectupdates ${day}`, body, ['projecten'])], summary: `${projects.length} projecten bijgewerkt` };
+  }
+
+  private marketingReport(all: BrainEntity[], now: Date, day: string): { drafts: AutomationDraftRef[]; summary: string } {
+    const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+    const in14 = new Date(now.getTime() + 14 * 86_400_000).toISOString().slice(0, 10);
+    const content = this.store.listDocuments<ContentDraft>(COLLECTIONS.content, 1000);
+    const byStatus = new Map<string, number>();
+    for (const c of content) byStatus.set(c.status, (byStatus.get(c.status) ?? 0) + 1);
+    const newThisWeek = content.filter((c) => (c as { createdAt?: string }).createdAt && (c as { createdAt: string }).createdAt >= weekAgo).length;
+    const planned = (this.sources.plannedVideos?.() ?? []).filter((p) => p.date >= day && p.date <= in14).sort((a, b) => a.date.localeCompare(b.date));
+    const research = (this.sources.researchReports?.() ?? []).filter((r) => r.createdAt >= weekAgo);
+    const ideas = all.filter((e) => (e.kind === 'idea' || e.kind === 'content_concept') && e.status === 'open').length;
+    const body = [
+      'Bron: je eigen content, kalender en research in Second Brain OS. Geen bereik- of klikcijfers: er is geen social-media-koppeling, dus die ontbreken.',
+      '',
+      'Content per status:',
+      ...(byStatus.size ? [...byStatus].map(([s, n]) => `- ${s}: ${n}`) : ['- (nog geen content)']),
+      `Nieuw deze week: ${newThisWeek}`,
+      `Open ideeën en concepten: ${ideas}`,
+      '',
+      'Video’s de komende 14 dagen:',
+      ...(planned.length ? planned.map((p) => `- ${p.date} ${p.title} (${p.stage})`) : ['- (niets ingepland)']),
+      '',
+      'Research deze week:',
+      ...(research.length ? research.map((r) => `- ${r.question} (${r.sources.length} bronnen)`) : ['- (geen)']),
+    ].join('\n');
+    return { drafts: [this.draftNote(`Marketingrapport ${day}`, body, ['marketing'])], summary: `${content.length} contentstukken, ${planned.length} video’s ingepland` };
+  }
+}
+
+/** Read-only inputs for the per-agent automations. All optional: a missing source means "not connected". */
+export interface AutomationSources {
+  youtubeStats?: () => Promise<{ connected: false; detail: string } | { connected: true; stats: ChannelStats }>;
+  plannedVideos?: () => PlannedVideo[];
+  researchReports?: () => ResearchReport[];
+  /** The tools an agent may use, for the start-up safety check. */
+  agentTools?: (agentId: string) => readonly string[] | undefined;
 }

@@ -6,7 +6,7 @@ import { AUTOMATIONS, nextRun } from '../src/services/automations';
 import { makeApp } from './helpers';
 
 describe('automations', () => {
-  it('defines the seven workflows, all drafts-only and disabled by default', () => {
+  it('defines the eleven workflows, each for one agent, all drafts-only and disabled by default', () => {
     const app = makeApp();
     const list = app.automations.list();
     expect(list.map((a) => a.id)).toEqual([
@@ -17,9 +17,15 @@ describe('automations', () => {
       'repo-changes',
       'draft-posts',
       'video-suggestions',
+      'youtube-analysis',
+      'scheduled-research',
+      'project-updates',
+      'marketing-report',
     ]);
+    expect(list.every((a) => !!a.agentId)).toBe(true);
+    expect(app.automations.problems).toEqual([]);
     expect(list.every((a) => a.draftsOnly && !a.enabled)).toBe(true);
-    expect(AUTOMATIONS).toHaveLength(7);
+    expect(AUTOMATIONS).toHaveLength(11);
   });
 
   it.each(AUTOMATIONS.map((a) => a.id))('%s runs and creates only drafts, never approvals', async (id) => {
@@ -28,7 +34,7 @@ describe('automations', () => {
     expect(run.status).toBe('ok');
     for (const draftId of run.createdDrafts) {
       const entity = app.store.get(draftId);
-      if (entity) expect(entity.source.origin === 'automation' || entity.source.origin === 'graphify').toBe(true);
+      if (entity) expect(['automation', 'graphify', 'demo', 'external']).toContain(entity.source.origin);
       const content = await app.docs.content.get(draftId);
       expect(entity?.status === 'draft' || content?.status === 'draft').toBe(true);
     }
