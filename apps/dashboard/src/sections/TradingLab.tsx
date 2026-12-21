@@ -90,7 +90,7 @@ export function TradingLab({ mode }: SectionProps) {
                           <strong>{t.instrument}</strong> {t.direction} <span className="muted small">{t.strategy ?? ''}</span>
                         </span>
                         <span className="chips">
-                          <Chip tone={t.kind === 'paper' ? 'violet' : 'neutral'}>{t.kind === 'paper' ? 'paper' : 'eerder'}</Chip>
+                          <Chip tone={t.kind === 'paper' ? 'cyan' : 'neutral'}>{t.kind === 'paper' ? 'paper' : 'eerder'}</Chip>
                           {t.metrics.pnl !== undefined ? <Chip tone={t.metrics.pnl >= 0 ? 'mint' : 'rose'}>{money(t.metrics.pnl, currency)}</Chip> : <Chip tone="amber">open</Chip>}
                           {t.metrics.missing.length > 0 && <Chip tone="amber">{t.metrics.missing.length} ontbreekt</Chip>}
                         </span>

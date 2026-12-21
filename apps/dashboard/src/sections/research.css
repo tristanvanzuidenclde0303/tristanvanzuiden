@@ -98,10 +98,10 @@
 .plan.stage--script,
 .plan.stage--opname,
 .plan.stage--montage {
-  border-left-color: #9b6bff;
+  border-left-color: #6be1ff;
 }
 .plan.stage--klaar {
-  border-left-color: #2ee6d6;
+  border-left-color: #2fe6ff;
 }
 .thumb-grid {
   list-style: none;

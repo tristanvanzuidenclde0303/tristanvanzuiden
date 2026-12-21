@@ -145,7 +145,7 @@
 }
 .lib-answer--missing {
   padding: 12px 14px;
-  border: 1px solid rgb(245 196 81 / 0.4);
+  border: 1px solid rgb(255 181 71 / 0.4);
   border-radius: var(--radius-s);
 }
 .lib-answer p {

@@ -2,8 +2,8 @@
    Four accent colours only: cyan (action), mint (ready), amber (attention), rose (offline/error). */
 
 .home {
-  --glass-bg: linear-gradient(180deg, rgb(190 176 255 / 0.055), rgb(190 176 255 / 0.018));
-  --glass-line: rgb(170 150 255 / 0.16);
+  --glass-bg: linear-gradient(180deg, rgb(202 220 229 / 0.055), rgb(202 220 229 / 0.018));
+  --glass-line: rgb(185 208 220 / 0.16);
   display: grid;
   gap: 20px;
   grid-template-columns: 240px minmax(0, 1fr);
@@ -62,8 +62,8 @@
   border: 1px solid transparent;
 }
 .area:hover {
-  background: rgb(155 123 255 / 0.06);
-  border-color: rgb(155 123 255 / 0.18);
+  background: rgb(112 226 255 / 0.06);
+  border-color: rgb(112 226 255 / 0.18);
 }
 .area:focus-visible {
   outline: 2px solid var(--cyan);
@@ -96,7 +96,7 @@
 }
 .brain {
   --state: var(--mint);
-  --teal: #2ee6d6;
+  --teal: #2fe6ff;
   position: relative;
   display: grid;
   justify-items: center;
@@ -119,7 +119,7 @@
   overflow: hidden;
   isolation: isolate;
   background:
-    radial-gradient(ellipse 60% 55% at 50% 50%, rgb(70 50 140 / 0.22), transparent 70%),
+    radial-gradient(ellipse 60% 55% at 50% 50%, rgb(43 199 238 / 0.22), transparent 70%),
     radial-gradient(ellipse 120% 90% at 50% 50%, rgb(8 6 16 / 0.6), transparent);
 }
 .brain3d::before {
@@ -129,14 +129,14 @@
   inset: 0;
   z-index: -1;
   background-image:
-    radial-gradient(1px 1px at 12% 22%, rgb(200 188 255 / 0.55), transparent),
-    radial-gradient(1px 1px at 83% 14%, rgb(245 196 81 / 0.5), transparent),
-    radial-gradient(1px 1px at 68% 82%, rgb(200 188 255 / 0.45), transparent),
-    radial-gradient(1.5px 1.5px at 24% 74%, rgb(245 196 81 / 0.45), transparent),
-    radial-gradient(1px 1px at 92% 58%, rgb(200 188 255 / 0.5), transparent),
-    radial-gradient(1px 1px at 6% 52%, rgb(200 188 255 / 0.4), transparent),
-    radial-gradient(1px 1px at 46% 8%, rgb(200 188 255 / 0.4), transparent),
-    radial-gradient(1px 1px at 38% 92%, rgb(245 196 81 / 0.35), transparent);
+    radial-gradient(1px 1px at 12% 22%, rgb(210 225 233 / 0.55), transparent),
+    radial-gradient(1px 1px at 83% 14%, rgb(255 181 71 / 0.5), transparent),
+    radial-gradient(1px 1px at 68% 82%, rgb(210 225 233 / 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 24% 74%, rgb(255 181 71 / 0.45), transparent),
+    radial-gradient(1px 1px at 92% 58%, rgb(210 225 233 / 0.5), transparent),
+    radial-gradient(1px 1px at 6% 52%, rgb(210 225 233 / 0.4), transparent),
+    radial-gradient(1px 1px at 46% 8%, rgb(210 225 233 / 0.4), transparent),
+    radial-gradient(1px 1px at 38% 92%, rgb(255 181 71 / 0.35), transparent);
 }
 .brain3d__stage {
   position: absolute;
@@ -211,14 +211,14 @@
   border-radius: 50%;
   border: 1.5px solid var(--teal);
   background: radial-gradient(circle, var(--teal) 0 3px, rgb(7 5 14 / 0.6) 4px);
-  box-shadow: 0 0 12px rgb(46 230 214 / 0.55);
+  box-shadow: 0 0 12px rgb(47 230 255 / 0.55);
 }
 .hotspot__label {
   padding: 5px 9px;
   border-radius: 999px;
   white-space: nowrap;
   background: rgb(8 6 16 / 0.74);
-  border: 1px solid rgb(46 230 214 / 0.28);
+  border: 1px solid rgb(47 230 255 / 0.28);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
 }
@@ -237,7 +237,7 @@
 .hotspot.is-open .hotspot__label {
   border-color: var(--teal);
   color: #e9fffc;
-  box-shadow: 0 0 16px rgb(46 230 214 / 0.3);
+  box-shadow: 0 0 16px rgb(47 230 255 / 0.3);
 }
 .hotspot:focus-visible {
   outline: none;
@@ -249,13 +249,13 @@
 .hotspot--core .hotspot__dot {
   border-color: var(--cyan);
   background: radial-gradient(circle, var(--cyan) 0 4px, rgb(7 5 14 / 0.6) 5px);
-  box-shadow: 0 0 18px rgb(155 123 255 / 0.7);
+  box-shadow: 0 0 18px rgb(112 226 255 / 0.7);
 }
 
 /* an area whose agent works: the dot takes the signal colour (violet / gold / rose) */
-.hotspot--act-working .hotspot__dot { --act: #9b6bff; }
-.hotspot--act-waiting .hotspot__dot { --act: #f5c451; }
-.hotspot--act-error .hotspot__dot { --act: #ff5c7a; }
+.hotspot--act-working .hotspot__dot { --act: #6be1ff; }
+.hotspot--act-waiting .hotspot__dot { --act: #ffb547; }
+.hotspot--act-error .hotspot__dot { --act: #ff6f61; }
 .hotspot[class*='hotspot--act-'] .hotspot__dot {
   border-color: var(--act);
   background: radial-gradient(circle, var(--act) 0 4px, rgb(7 5 14 / 0.6) 5px);
@@ -280,7 +280,7 @@
   padding: 4px;
   border-radius: 12px;
   background: rgb(8 6 16 / 0.7);
-  border: 1px solid rgb(110 76 240 / 0.3);
+  border: 1px solid rgb(76 207 240 / 0.3);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -299,8 +299,8 @@
   font-size: 13px;
 }
 .brain3d__ctl:hover {
-  background: rgb(110 76 240 / 0.14);
-  border-color: rgb(110 76 240 / 0.4);
+  background: rgb(76 207 240 / 0.14);
+  border-color: rgb(76 207 240 / 0.4);
 }
 .brain3d__ctl:focus-visible {
   outline: 2px solid var(--teal);
@@ -325,14 +325,14 @@
 
 /* an area you opened */
 .region-panel {
-  --glass-bg: linear-gradient(180deg, rgb(22 16 40 / 0.86), rgb(8 6 16 / 0.86));
+  --glass-bg: linear-gradient(180deg, rgb(22 28 34 / 0.86), rgb(8 6 16 / 0.86));
   position: absolute;
   top: 14px;
   right: 14px;
   width: min(320px, calc(100% - 28px));
   padding: 14px;
-  border-color: rgb(46 230 214 / 0.35);
-  box-shadow: 0 0 30px rgb(46 230 214 / 0.12);
+  border-color: rgb(47 230 255 / 0.35);
+  box-shadow: 0 0 30px rgb(47 230 255 / 0.12);
   animation: panel-in 0.18s ease-out;
 }
 .region-panel__head {
@@ -373,7 +373,7 @@
   padding: 0 0 10px;
   display: grid;
   gap: 4px;
-  border-bottom: 1px solid var(--glass-line, rgb(170 150 255 / 0.16));
+  border-bottom: 1px solid var(--glass-line, rgb(185 208 220 / 0.16));
 }
 .region-agent {
   display: grid;
@@ -419,8 +419,8 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgb(110 76 240 / 0.22);
-  background: rgb(110 76 240 / 0.06);
+  border: 1px solid rgb(76 207 240 / 0.22);
+  background: rgb(76 207 240 / 0.06);
   color: var(--text);
   font: inherit;
   font-size: 14px;
@@ -430,7 +430,7 @@
 }
 .region-link:hover {
   border-color: var(--teal);
-  background: rgb(46 230 214 / 0.08);
+  background: rgb(47 230 255 / 0.08);
 }
 .region-link:focus-visible {
   outline: 2px solid var(--teal);
@@ -585,10 +585,10 @@
   padding: 18px 20px;
   display: grid;
   gap: 12px;
-  border-color: rgb(155 123 255 / 0.28);
+  border-color: rgb(112 226 255 / 0.28);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.05),
-    0 0 40px rgb(155 123 255 / 0.06);
+    0 0 40px rgb(112 226 255 / 0.06);
 }
 .dock__form {
   display: flex;
@@ -634,7 +634,7 @@
   font: inherit;
   font-size: 12.5px;
   color: var(--muted);
-  background: rgb(155 123 255 / 0.04);
+  background: rgb(112 226 255 / 0.04);
   border: 1px solid var(--glass-line);
   border-radius: 999px;
   padding: 5px 12px;
@@ -642,7 +642,7 @@
 }
 .example:hover {
   color: var(--text);
-  border-color: rgb(155 123 255 / 0.4);
+  border-color: rgb(112 226 255 / 0.4);
 }
 .example:focus-visible {
   outline: 2px solid var(--cyan);
@@ -774,5 +774,5 @@
 .agenda-day + .agenda-day { margin-top: 10px; }
 .agenda-day__label { margin: 0 0 4px; font-weight: 600; text-transform: capitalize; color: var(--text-dim, #9fb6c8); }
 .agenda-event { align-items: baseline; gap: 10px; }
-.agenda-event__time { flex: 0 0 auto; min-width: 7.5em; color: var(--cyan, #2ee6d6); }
+.agenda-event__time { flex: 0 0 auto; min-width: 7.5em; color: var(--cyan, #2fe6ff); }
 .agenda-event__title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

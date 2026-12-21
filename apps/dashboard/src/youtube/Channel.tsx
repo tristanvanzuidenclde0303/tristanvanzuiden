@@ -9,11 +9,11 @@ const nl = (n: number) => Math.round(n).toLocaleString('nl-NL');
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const isLocal = () => /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
 
-const SOURCE: Record<YouTubeConnection['source'], { label: string; tone: 'mint' | 'amber' | 'blue' | 'rose' }> = {
+const SOURCE: Record<YouTubeConnection['source'], { label: string; tone: 'mint' | 'amber' | 'blue' | 'neutral' }> = {
   oauth: { label: 'Aangemeld met Google', tone: 'mint' },
   api_key: { label: 'Alleen openbare cijfers', tone: 'blue' },
   demo: { label: 'DEMO DATA', tone: 'amber' },
-  none: { label: 'Niet verbonden', tone: 'rose' },
+  none: { label: 'Niet geconfigureerd', tone: 'neutral' },
 };
 
 /** Who you are signed in as, what this app may do, and the buttons to change that. */

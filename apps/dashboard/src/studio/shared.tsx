@@ -22,7 +22,7 @@ export const STATUS_TONE: Record<ContentStatus, 'neutral' | 'mint' | 'amber' | '
   awaiting_approval: 'amber',
   approved: 'mint',
   rejected: 'rose',
-  published: 'violet',
+  published: 'mint',
 };
 
 export const platformLabel = (p: Platform) => CHANNEL_LABELS[p];
@@ -419,7 +419,7 @@ export function ScheduleView({ drafts, navigate }: { drafts: ContentDraft[]; nav
                     </button>
                     <span className="chips">
                       <Chip tone="blue">{platformLabel(d.schedule!.platform)}</Chip>
-                      {d.schedule!.status === 'awaiting_approval' ? <Chip tone="amber">wacht op goedkeuring</Chip> : d.status === 'published' ? <Chip tone="violet">gepubliceerd</Chip> : <Chip tone="mint">zelf publiceren</Chip>}
+                      {d.schedule!.status === 'awaiting_approval' ? <Chip tone="amber">wacht op goedkeuring</Chip> : d.status === 'published' ? <Chip tone="mint">gepubliceerd</Chip> : <Chip tone="mint">zelf publiceren</Chip>}
                     </span>
                   </li>
                 ))}

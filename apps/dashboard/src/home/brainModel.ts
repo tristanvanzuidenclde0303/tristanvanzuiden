@@ -119,6 +119,21 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
   },
 ];
 
+/**
+ * Each area's own colour, inside the Liquid Chrome / Electric Aurora palette (no purple, violet or magenta).
+ * Only used to light that one area on hover or selection. As "r,g,b".
+ */
+export const REGION_COLOR: Record<RegionId, string> = {
+  trading: '232,194,90', // gold
+  video: '255,181,71', // amber
+  work: '111,168,255', // steel blue
+  marketing: '63,224,200', // aqua
+  top: '127,233,255', // ice cyan
+  core: '236,250,255', // white core energy
+  back: '190,206,222', // chrome silver
+  bottom: '46,229,157', // emerald
+};
+
 export type Part = 'cortex' | 'temporal' | 'cerebellum' | 'stem' | 'core';
 
 export interface BrainNode {

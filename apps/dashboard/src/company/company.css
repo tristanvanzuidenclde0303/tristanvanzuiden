@@ -3,15 +3,15 @@
    gold = waits for you, rose = error/stopped, silver = idle/not connected. */
 
 :root {
-  --sig-teal: #2ee6d6;
-  --sig-violet: #9b6bff;
-  --sig-gold: #f5c451;
-  --sig-rose: #ff5c7a;
+  --sig-teal: #2fe6ff;
+  --sig-violet: #6be1ff;
+  --sig-gold: #ffb547;
+  --sig-rose: #ff6f61;
   --sig-silver: #c9d1dc;
 }
 
 .company {
-  --glass-bg: linear-gradient(180deg, rgb(225 220 240 / 0.05), rgb(225 220 240 / 0.015));
+  --glass-bg: linear-gradient(180deg, rgb(225 232 235 / 0.05), rgb(225 232 235 / 0.015));
   --glass-line: rgb(201 209 220 / 0.14);
   display: grid;
   gap: 18px;
@@ -240,8 +240,8 @@
 .agent-never {
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgb(255 92 122 / 0.05);
-  border: 1px solid rgb(255 92 122 / 0.18);
+  background: rgb(255 111 97 / 0.05);
+  border: 1px solid rgb(255 111 97 / 0.18);
 }
 .agent-workspace {
   margin-top: 8px;
@@ -483,7 +483,7 @@
   color: var(--muted);
 }
 .pause-notice {
-  border-color: rgb(245 196 81 / 0.5);
+  border-color: rgb(255 181 71 / 0.5);
 }
 
 /* ---- tool registry ---- */
@@ -531,14 +531,14 @@
 }
 
 /* Jarvis's final report */
-.final-report { margin: 12px 0; padding: 14px 16px; border: 1px solid rgb(155 123 255 / 0.28); border-radius: 14px; background: linear-gradient(160deg, rgb(155 123 255 / 0.08), transparent 60%), var(--glass); }
+.final-report { margin: 12px 0; padding: 14px 16px; border: 1px solid rgb(112 226 255 / 0.28); border-radius: 14px; background: linear-gradient(160deg, rgb(112 226 255 / 0.08), transparent 60%), var(--glass); }
 .final-report__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .final-report__title { margin: 0; font-size: 0.95rem; color: var(--ai); }
 .final-report__summary { margin: 6px 0 12px; }
 .final-report__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 20px; }
 .final-report__grid h4 { margin: 0 0 4px; font-size: 0.74rem; font-weight: 600; color: var(--faint); }
 .origin-chip { display: inline-block; padding: 0 6px; border-radius: 6px; font-size: 0.7rem; border: 1px solid var(--line); color: var(--muted); }
-.origin-chip--memory, .origin-chip--files, .origin-chip--text { border-color: rgb(95 242 182 / 0.4); color: var(--ok); }
+.origin-chip--memory, .origin-chip--files, .origin-chip--text { border-color: rgb(46 229 157 / 0.4); color: var(--ok); }
 .origin-chip--graphify, .origin-chip--github, .origin-chip--code { border-color: rgb(47 230 255 / 0.4); color: var(--nav); }
-.origin-chip--model { border-color: rgb(155 123 255 / 0.5); color: var(--ai); }
+.origin-chip--model { border-color: rgb(112 226 255 / 0.5); color: var(--ai); }
 .origin-chip--web { border-color: rgb(255 181 71 / 0.45); color: var(--activity); }

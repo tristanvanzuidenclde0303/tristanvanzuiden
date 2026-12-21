@@ -32,8 +32,8 @@
   gap: 10px;
   padding: 14px 16px;
   border-radius: 14px;
-  background: linear-gradient(180deg, rgb(26 20 46 / 0.7), rgb(12 9 22 / 0.7));
-  border: 1px solid rgb(155 123 255 / 0.16);
+  background: linear-gradient(180deg, rgb(26 33 40 / 0.7), rgb(12 15 19 / 0.7));
+  border: 1px solid rgb(112 226 255 / 0.16);
   box-shadow: inset 3px 0 0 color-mix(in srgb, var(--sig) 70%, transparent);
 }
 .team-card__head {
@@ -46,7 +46,7 @@
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: #f1eefa;
+  color: #f1f5f7;
 }
 .team-card__role {
   margin: -4px 0 0;
@@ -105,10 +105,10 @@
 .orch {
   display: grid;
   gap: 14px;
-  border-color: rgb(155 123 255 / 0.3);
+  border-color: rgb(112 226 255 / 0.3);
   background:
-    radial-gradient(ellipse 60% 120% at 0% 0%, rgb(110 76 240 / 0.16), transparent 60%),
-    linear-gradient(180deg, rgb(26 20 46 / 0.75), rgb(12 9 22 / 0.75));
+    radial-gradient(ellipse 60% 120% at 0% 0%, rgb(76 207 240 / 0.16), transparent 60%),
+    linear-gradient(180deg, rgb(26 33 40 / 0.75), rgb(12 15 19 / 0.75));
 }
 .orch__head {
   display: flex;
@@ -121,7 +121,7 @@
   margin: 0;
   font-size: 17px;
   font-weight: 600;
-  color: #f4f1fc;
+  color: #f4f7f9;
 }
 .orch__lead,
 .orch__empty,
@@ -187,7 +187,7 @@
 .orch-phase__label {
   font-size: 12.5px;
   font-weight: 600;
-  color: #f1eefa;
+  color: #f1f5f7;
 }
 .orch-phase__detail {
   font-size: 11.5px;
@@ -212,7 +212,7 @@
   padding: 10px 12px;
   border-radius: 10px;
   background: rgb(8 6 16 / 0.45);
-  border: 1px solid rgb(155 123 255 / 0.14);
+  border: 1px solid rgb(112 226 255 / 0.14);
 }
 .orch-part__head {
   display: flex;
@@ -259,7 +259,7 @@
   border-radius: 999px;
   font-size: 10.5px;
   color: var(--mint);
-  border: 1px solid rgb(46 230 214 / 0.35);
+  border: 1px solid rgb(47 230 255 / 0.35);
 }
 .orch__actions {
   display: flex;
@@ -270,8 +270,8 @@
 .orch-report {
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgb(46 230 214 / 0.2);
-  background: rgb(46 230 214 / 0.04);
+  border: 1px solid rgb(47 230 255 / 0.2);
+  background: rgb(47 230 255 / 0.04);
 }
 .orch-report summary {
   cursor: pointer;
@@ -305,8 +305,8 @@
   width: min(560px, 100%);
   overflow: auto;
   padding: 18px 18px 40px;
-  background: linear-gradient(180deg, rgb(22 17 38 / 0.98), rgb(10 8 18 / 0.98));
-  border-left: 1px solid rgb(155 123 255 / 0.25);
+  background: linear-gradient(180deg, rgb(22 27 33 / 0.98), rgb(10 8 18 / 0.98));
+  border-left: 1px solid rgb(112 226 255 / 0.25);
   box-shadow: -20px 0 60px rgb(0 0 0 / 0.5);
   animation: drawer-in 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
@@ -321,8 +321,8 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  border: 1px solid rgb(155 123 255 / 0.3);
-  background: rgb(12 9 22 / 0.8);
+  border: 1px solid rgb(112 226 255 / 0.3);
+  background: rgb(12 15 19 / 0.8);
   color: var(--text);
   font-size: 20px;
   cursor: pointer;
@@ -347,7 +347,7 @@
   padding: 10px 12px;
   border-radius: 10px;
   background: rgb(8 6 16 / 0.45);
-  border: 1px solid rgb(155 123 255 / 0.14);
+  border: 1px solid rgb(112 226 255 / 0.14);
 }
 .agent-plan h3 {
   margin: 0;
@@ -364,12 +364,12 @@
   padding: 18px;
   border-radius: 18px;
   overflow: hidden;
-  border: 1px solid rgb(155 123 255 / 0.16);
+  border: 1px solid rgb(112 226 255 / 0.16);
   background:
-    radial-gradient(ellipse 50% 40% at 50% 12%, rgb(110 76 240 / 0.22), transparent 70%),
-    repeating-linear-gradient(90deg, rgb(155 123 255 / 0.05) 0 1px, transparent 1px 72px),
-    repeating-linear-gradient(0deg, rgb(155 123 255 / 0.04) 0 1px, transparent 1px 72px),
-    linear-gradient(180deg, rgb(14 10 26), rgb(6 7 11));
+    radial-gradient(ellipse 50% 40% at 50% 12%, rgb(76 207 240 / 0.22), transparent 70%),
+    repeating-linear-gradient(90deg, rgb(112 226 255 / 0.05) 0 1px, transparent 1px 72px),
+    repeating-linear-gradient(0deg, rgb(112 226 255 / 0.04) 0 1px, transparent 1px 72px),
+    linear-gradient(180deg, rgb(14 18 22), rgb(6 7 11));
 }
 .workshop__summary {
   margin: 0;
@@ -404,8 +404,8 @@
   transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
 }
 .desk:hover {
-  background: rgb(155 123 255 / 0.07);
-  border-color: rgb(155 123 255 / 0.25);
+  background: rgb(112 226 255 / 0.07);
+  border-color: rgb(112 226 255 / 0.25);
   transform: translateY(-2px);
 }
 .desk:focus-visible {
@@ -415,12 +415,12 @@
 .desk--hub {
   width: min(380px, 100%);
   padding-top: 18px;
-  background: radial-gradient(ellipse at 50% 30%, rgb(155 123 255 / 0.12), transparent 70%);
+  background: radial-gradient(ellipse at 50% 30%, rgb(112 226 255 / 0.12), transparent 70%);
 }
 .desk__name {
   font-size: 13.5px;
   font-weight: 600;
-  color: #f1eefa;
+  color: #f1f5f7;
 }
 .desk__status {
   display: inline-flex;
@@ -459,7 +459,7 @@
   font-size: 10.5px;
   color: #1a1206;
   background: var(--amber);
-  box-shadow: 0 0 12px rgb(245 196 81 / 0.45);
+  box-shadow: 0 0 12px rgb(255 181 71 / 0.45);
   animation: ticket-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3);
 }
 @keyframes ticket-in {
@@ -480,12 +480,12 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1px solid rgb(155 123 255 / 0.35);
+  border: 1px solid rgb(112 226 255 / 0.35);
 }
 .holo > span:nth-child(2) { inset: 6px 14px; }
 .holo > span:nth-child(3) { inset: 12px 28px; }
 .holo--on > span {
-  border-color: rgb(245 196 81 / 0.55);
+  border-color: rgb(255 181 71 / 0.55);
   animation: holo-spin 3.2s linear infinite;
 }
 .holo--on > span:nth-child(2) { animation-duration: 2.4s; animation-direction: reverse; }
@@ -500,8 +500,8 @@
   width: 150px;
   height: auto;
   overflow: visible;
-  --eye: #b49cff;
-  --screen: rgb(155 123 255 / 0.25);
+  --eye: #bdd3de;
+  --screen: rgb(112 226 255 / 0.25);
 }
 .bot--big {
   width: 190px;
@@ -510,29 +510,29 @@
   transform-box: fill-box;
 }
 .bot__shadow { fill: rgb(0 0 0 / 0.4); }
-.bot__chair { fill: #221a3a; }
-.bot__skull { fill: #e9e5f5; }
-.bot__visor { fill: #120d22; }
+.bot__chair { fill: #212a33; }
+.bot__skull { fill: #e9eef1; }
+.bot__visor { fill: #13171c; }
 .bot__eye { fill: var(--eye); }
-.bot__antenna { stroke: #cfc7e6; stroke-width: 2; stroke-linecap: round; }
+.bot__antenna { stroke: #ced9df; stroke-width: 2; stroke-linecap: round; }
 .bot__led { fill: var(--eye); }
-.bot__torso { fill: #6e4cf0; }
-.bot--big .bot__torso { fill: #8a6cff; }
+.bot__torso { fill: #4ccff0; }
+.bot--big .bot__torso { fill: #6ce2ff; }
 .bot__badge { fill: rgb(255 255 255 / 0.16); }
 .bot__glyph { fill: #fff; font: 600 9px/1 var(--font-sans); }
-.bot__arm { fill: #5a3ed8; }
-.bot__desk { fill: #2d2449; }
-.bot__desk-front { fill: #191330; }
-.bot__keys { fill: #3a3060; }
-.bot__stand { fill: #2d2449; }
-.bot__monitor { fill: #0c0916; stroke: #3b3158; stroke-width: 1; }
+.bot__arm { fill: #2bc7ee; }
+.bot__desk { fill: #2b3642; }
+.bot__desk-front { fill: #1a2129; }
+.bot__keys { fill: #2bc7ee; }
+.bot__stand { fill: #2b3642; }
+.bot__monitor { fill: #0c0f13; stroke: #3a484f; stroke-width: 1; }
 .bot__screen { fill: var(--screen); }
 .bot__lines rect { fill: rgb(255 255 255 / 0.22); }
-.bot__cup { fill: #cfc7e6; }
-.bot__steam path { fill: none; stroke: rgb(225 220 240 / 0.5); stroke-width: 1.4; stroke-linecap: round; opacity: 0; }
+.bot__cup { fill: #ced9df; }
+.bot__steam path { fill: none; stroke: rgb(225 232 235 / 0.5); stroke-width: 1.4; stroke-linecap: round; opacity: 0; }
 .bot__bubble rect,
-.bot__bubble path { fill: #f4f1fc; }
-.bot__bubble text { fill: #120d22; font: 700 14px/1 var(--font-sans); }
+.bot__bubble path { fill: #f4f7f9; }
+.bot__bubble text { fill: #13171c; font: 700 14px/1 var(--font-sans); }
 
 /* idle: calm breathing, slow blinking, coffee steam */
 .bot--idle .bot__body { animation: bot-breathe 4.5s ease-in-out infinite; }
@@ -541,7 +541,7 @@
 .bot--idle .bot__steam path:nth-child(2) { animation-delay: 1.4s; }
 
 /* working: typing, gold eyes and screen, lines scrolling */
-.bot--working { --eye: #f5c451; --screen: rgb(245 196 81 / 0.22); }
+.bot--working { --eye: #ffb547; --screen: rgb(255 181 71 / 0.22); }
 .bot--working .bot__arm--left { animation: bot-type 0.32s ease-in-out infinite alternate; }
 .bot--working .bot__arm--right { animation: bot-type 0.32s ease-in-out 0.16s infinite alternate; }
 .bot--working .bot__head { animation: bot-nod 1.6s ease-in-out infinite; transform-origin: 50% 100%; }
@@ -550,17 +550,17 @@
 .bot--working .bot__bubble { animation: bot-bubble 1.4s ease-in-out infinite; transform-origin: 20% 100%; }
 
 /* waiting for you: hand up, turquoise question */
-.bot--waiting { --eye: #2ee6d6; --screen: rgb(46 230 214 / 0.2); }
+.bot--waiting { --eye: #2fe6ff; --screen: rgb(47 230 255 / 0.2); }
 .bot--waiting .bot__arm--right { transform-origin: 0% 50%; animation: bot-raise 1.8s ease-in-out infinite; }
 .bot--waiting .bot__bubble rect,
-.bot--waiting .bot__bubble path { fill: #2ee6d6; }
+.bot--waiting .bot__bubble path { fill: #2fe6ff; }
 .bot--waiting .bot__bubble { animation: bot-bubble 1.8s ease-in-out infinite; transform-origin: 20% 100%; }
 
 /* error: red eyes, short shiver, red exclamation */
-.bot--error { --eye: #ff5c7a; --screen: rgb(255 92 122 / 0.22); }
+.bot--error { --eye: #ff6f61; --screen: rgb(255 111 97 / 0.22); }
 .bot--error .bot__body { animation: bot-shiver 2.6s ease-in-out infinite; }
 .bot--error .bot__bubble rect,
-.bot--error .bot__bubble path { fill: #ff5c7a; }
+.bot--error .bot__bubble path { fill: #ff6f61; }
 .bot--error .bot__bubble text { fill: #fff; }
 
 /* paused: head down, eyes closed, floating z */
@@ -569,8 +569,8 @@
 .bot--paused .bot__eye { height: 1.6px; y: 39px; }
 .bot--paused .bot__lines { opacity: 0.2; }
 .bot--paused .bot__bubble rect,
-.bot--paused .bot__bubble path { fill: rgb(225 220 240 / 0.2); }
-.bot--paused .bot__bubble text { fill: #cfc7e6; }
+.bot--paused .bot__bubble path { fill: rgb(225 232 235 / 0.2); }
+.bot--paused .bot__bubble text { fill: #ced9df; }
 .bot--paused .bot__bubble { animation: bot-z 3s ease-in-out infinite; }
 
 @keyframes bot-breathe { 50% { transform: translateY(1.5px); } }
@@ -629,18 +629,18 @@
 /* ===== Neural Aurora: Agents Command Deck ===== */
 
 /* Identity colours: only in rings, icons and status lines */
-[data-agent='jarvis'] { --agent: #9b7bff; --agent-2: #2fe6ff; }
+[data-agent='jarvis'] { --agent: #9fe8ff; --agent-2: #2fe6ff; }
 [data-agent='work'] { --agent: #4d8dff; }
-[data-agent='marketing'] { --agent: #e65cff; }
-[data-agent='youtube'] { --agent: #ff6a3d; }
+[data-agent='marketing'] { --agent: #7fe9ff; }
+[data-agent='youtube'] { --agent: #ff9b4a; }
 [data-agent='video'] { --agent: #ffb547; }
-[data-agent='social'] { --agent: #ff7fc8; }
+[data-agent='social'] { --agent: #3fe0c8; }
 [data-agent='research'] { --agent: #4fdb7a; }
-[data-agent='memory'] { --agent: #6f6bff; }
+[data-agent='memory'] { --agent: #6fa8ff; }
 [data-agent='code'] { --agent: #2fe6ff; }
 [data-agent='trading'] { --agent: #e8c25a; }
-[data-agent='automation'] { --agent: #a45cff; }
-[data-agent='approval'] { --agent: #5ff2b6; }
+[data-agent='automation'] { --agent: #c9d4e0; }
+[data-agent='approval'] { --agent: #2ee59d; }
 
 .team-card[data-agent] { box-shadow: inset 3px 0 0 var(--agent), var(--shadow-deep, none); }
 .team-card[data-agent] .team-card__name::before {
@@ -677,7 +677,7 @@
 .deck__stat { display: grid; gap: 2px; }
 .deck__stat dt { font-size: 0.72rem; color: var(--faint); }
 .deck__stat dd { margin: 0; font-size: 1.55rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.deck__stat.is-ai dd { color: var(--ai); text-shadow: 0 0 18px rgb(155 123 255 / 0.5); }
+.deck__stat.is-ai dd { color: var(--ai); text-shadow: 0 0 18px rgb(112 226 255 / 0.5); }
 .deck__stat.is-activity dd { color: var(--activity); }
 .deck__stat.is-danger dd { color: var(--danger); }
 .deck__actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -688,7 +688,7 @@
 .workshop > :not(.workshop__wires) { position: relative; z-index: 1; }
 .workshop__wires { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: visible; }
 .wire__base { fill: none; stroke: rgb(140 160 255 / 0.24); stroke-width: 1.2; }
-.wire--flow .wire__base { stroke: color-mix(in srgb, var(--agent, #9b7bff) 40%, transparent); }
+.wire--flow .wire__base { stroke: color-mix(in srgb, var(--agent, #9fe8ff) 40%, transparent); }
 .wire__flow {
   fill: none;
   stroke: var(--nav);
@@ -700,7 +700,7 @@
 }
 .wire--wait .wire__base { stroke: rgb(255 181 71 / 0.55); stroke-dasharray: 4 5; }
 .wire--error .wire__base { stroke: rgb(255 111 97 / 0.7); stroke-width: 1.6; }
-.wire--done .wire__base { stroke: rgb(95 242 182 / 0.55); }
+.wire--done .wire__base { stroke: rgb(46 229 157 / 0.55); }
 @keyframes wire-flow { to { stroke-dashoffset: -32; } }
 
 .desk { position: relative; }
@@ -718,9 +718,9 @@
 }
 .desk__mark--wait { background: rgb(255 181 71 / 0.16); color: var(--activity); box-shadow: 0 0 0 1px rgb(255 181 71 / 0.5); }
 .desk__mark--error { background: rgb(255 111 97 / 0.16); color: var(--danger); box-shadow: 0 0 0 1px rgb(255 111 97 / 0.6); }
-.desk__mark--done { background: rgb(95 242 182 / 0.14); color: var(--ok); box-shadow: 0 0 0 1px rgb(95 242 182 / 0.5); }
-.desk--flow { box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent, #9b7bff) 50%, transparent), 0 0 26px -6px var(--agent, #9b7bff); animation: desk-pulse 2.4s ease-in-out infinite; }
-@keyframes desk-pulse { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent, #9b7bff) 80%, transparent), 0 0 34px -4px var(--agent, #9b7bff); } }
+.desk__mark--done { background: rgb(46 229 157 / 0.14); color: var(--ok); box-shadow: 0 0 0 1px rgb(46 229 157 / 0.5); }
+.desk--flow { box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent, #9fe8ff) 50%, transparent), 0 0 26px -6px var(--agent, #9fe8ff); animation: desk-pulse 2.4s ease-in-out infinite; }
+@keyframes desk-pulse { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent, #9fe8ff) 80%, transparent), 0 0 34px -4px var(--agent, #9fe8ff); } }
 
 /* lower row: Orchestrator + live activity */
 .deck-lower { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
@@ -751,3 +751,28 @@
 .deck__actions a.ui-btn { text-decoration: none; }
 /* desks hide the wires that run behind them */
 .workshop__floor .desk { background-color: rgb(11 12 19 / 0.94); }
+
+/* Liquid Chrome: Jarvis in the middle, his team above and below */
+.workshop__floor--upper,
+.workshop__floor--lower { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.workshop__floor--upper { margin-bottom: 26px; }
+.workshop__floor--lower { margin-top: 26px; }
+.workshop__floor .desk { background-color: rgb(9 12 16 / 0.94); }
+.desk--hub { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.22), 0 0 46px -8px rgb(47 230 255 / 0.55); }
+.wire--done .wire__base { stroke: rgb(46 229 157 / 0.6); }
+.wire--flow .wire__base { stroke: rgb(47 230 255 / 0.4); }
+.desk--flow { box-shadow: 0 0 0 1px rgb(47 230 255 / 0.55), 0 0 26px -6px rgb(47 230 255 / 0.8); }
+@keyframes desk-pulse { 50% { box-shadow: 0 0 0 1px rgb(47 230 255 / 0.85), 0 0 34px -4px rgb(47 230 255 / 0.9); } }
+
+/* the agent detail floats: glass obsidian with a thin cyan edge */
+.drawer {
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  width: min(540px, calc(100% - 28px));
+  border: 1px solid rgb(47 230 255 / 0.28);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgb(16 21 27 / 0.94), rgb(7 9 12 / 0.96));
+  backdrop-filter: blur(18px);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.9), 0 0 40px -20px rgb(47 230 255 / 0.5);
+}

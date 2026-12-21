@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { hashParts } from '../hashItem';
 import { channelOf, type ContentDraft, type ContentFormat } from '@sbos/types';
 import { Button, ErrorState, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
@@ -41,7 +42,11 @@ const isDraftTab = (t: TabId): t is DraftTab => t in TAB_FORMATS;
 
 /** The YouTube growth module. Uploads happen only after your approval per part, and always as private videos. */
 export function YouTubeStudio({ navigate }: SectionProps) {
-  const [tab, setTab] = useState<TabId>('channel');
+  // #/youtube/<tab> opens that part directly (used by Faceless Studio)
+  const [tab, setTab] = useState<TabId>(() => {
+    const t = hashParts().path[1];
+    return TABS.some((x) => x.id === t) ? (t as TabId) : 'channel';
+  });
   const [planKey, setPlanKey] = useState(0);
   const [topicId, setTopicId] = useState<string>();
   const [releaseId, setReleaseId] = useState<string>();

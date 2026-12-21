@@ -5,8 +5,8 @@
 }
 body {
   background:
-    radial-gradient(ellipse 55% 50% at 55% 50%, rgb(110 76 240 / 0.12), transparent 70%),
-    radial-gradient(ellipse 40% 35% at 20% 90%, rgb(46 230 214 / 0.04), transparent 70%),
+    radial-gradient(ellipse 55% 50% at 55% 50%, rgb(76 207 240 / 0.12), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 20% 90%, rgb(47 230 255 / 0.04), transparent 70%),
     var(--void);
 }
 body::before {
@@ -19,12 +19,12 @@ body::before {
   padding: 9px 18px;
   min-height: 52px;
   background: rgb(9 7 16 / 0.82);
-  border-bottom: 1px solid rgb(155 123 255 / 0.14);
+  border-bottom: 1px solid rgb(112 226 255 / 0.14);
   backdrop-filter: blur(14px) saturate(1.2);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
 }
 .statusbar::after {
-  background: linear-gradient(90deg, transparent, rgb(155 123 255 / 0.6) 35%, rgb(46 230 214 / 0.35) 65%, transparent);
+  background: linear-gradient(90deg, transparent, rgb(112 226 255 / 0.6) 35%, rgb(47 230 255 / 0.35) 65%, transparent);
   opacity: 0.45;
 }
 .statusbar__home {
@@ -38,15 +38,15 @@ body::before {
 .statusbar__mark {
   width: 22px;
   height: 22px;
-  border-color: rgb(155 123 255 / 0.8);
-  box-shadow: 0 0 14px rgb(155 123 255 / 0.45), inset 0 0 8px rgb(46 230 214 / 0.35);
-  background: radial-gradient(circle, #ece8ff 0 2.5px, transparent 3.5px);
+  border-color: rgb(112 226 255 / 0.8);
+  box-shadow: 0 0 14px rgb(112 226 255 / 0.45), inset 0 0 8px rgb(47 230 255 / 0.35);
+  background: radial-gradient(circle, #f0f5f7 0 2.5px, transparent 3.5px);
 }
 .statusbar__name {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: #f1eefa;
+  color: #f1f5f7;
 }
 .statusbar__signals {
   gap: 10px;
@@ -54,13 +54,13 @@ body::before {
 .statusbar__approvals {
   border-radius: 999px;
   padding: 5px 12px;
-  border-color: rgb(155 123 255 / 0.25);
+  border-color: rgb(112 226 255 / 0.25);
   color: var(--muted);
 }
 .statusbar__approvals.has-pending {
   color: var(--amber);
-  border-color: rgb(245 196 81 / 0.55);
-  box-shadow: 0 0 14px rgb(245 196 81 / 0.16);
+  border-color: rgb(255 181 71 / 0.55);
+  box-shadow: 0 0 14px rgb(255 181 71 / 0.16);
 }
 .statusbar__icon {
   position: relative;
@@ -69,8 +69,8 @@ body::before {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  border: 1px solid rgb(155 123 255 / 0.2);
-  background: rgb(155 123 255 / 0.05);
+  border: 1px solid rgb(112 226 255 / 0.2);
+  background: rgb(112 226 255 / 0.05);
   color: var(--muted);
   font-size: 16px;
   text-decoration: none;
@@ -79,7 +79,7 @@ body::before {
 .statusbar__icon:hover,
 .statusbar__icon[aria-expanded='true'] {
   color: var(--text);
-  border-color: rgb(155 123 255 / 0.5);
+  border-color: rgb(112 226 255 / 0.5);
 }
 .ui-mode {
   border-radius: 999px;
@@ -107,8 +107,8 @@ body::before {
   width: 280px;
   padding: 14px 16px;
   border-radius: 14px;
-  background: linear-gradient(180deg, rgb(24 19 40 / 0.96), rgb(11 9 19 / 0.96));
-  border: 1px solid rgb(155 123 255 / 0.28);
+  background: linear-gradient(180deg, rgb(23 29 36 / 0.96), rgb(11 9 19 / 0.96));
+  border: 1px solid rgb(112 226 255 / 0.28);
   box-shadow: 0 18px 50px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.03) inset;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -148,14 +148,14 @@ body::before {
 
 /* sidebar: icons only; opens on click to 232 px and floats over the page */
 .rail {
-  --rail-bg: linear-gradient(180deg, rgb(12 13 20 / 0.96), rgb(6 7 11 / 0.96));
+  --rail-bg: linear-gradient(180deg, rgb(14 16 18 / 0.96), rgb(6 7 11 / 0.96));
   top: var(--bar-h, 52px);
   height: calc(100vh - var(--bar-h, 52px));
   width: 60px;
   padding: 10px 8px;
   gap: 6px;
   z-index: 20;
-  border-right: 1px solid rgb(155 123 255 / 0.14);
+  border-right: 1px solid rgb(112 226 255 / 0.14);
   box-shadow: none;
   transition: width 0.22s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.22s ease;
 }
@@ -167,15 +167,15 @@ body::before {
 }
 .rail__group {
   padding-top: 6px;
-  border-top: 1px solid rgb(155 123 255 / 0.1);
+  border-top: 1px solid rgb(112 226 255 / 0.1);
 }
 .rail__group:first-of-type {
   border-top: 0;
   padding-top: 0;
 }
 .rail__link[aria-current='page'] {
-  color: #f1eefa;
-  background: linear-gradient(90deg, rgb(155 123 255 / 0.22), rgb(155 123 255 / 0.04));
+  color: #f1f5f7;
+  background: linear-gradient(90deg, rgb(112 226 255 / 0.22), rgb(112 226 255 / 0.04));
   box-shadow: inset 2px 0 0 var(--cyan);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -237,11 +237,11 @@ body::before {
   min-height: 34px;
   padding: 0 12px;
   gap: 14px;
-  color: #a9a2c2;
+  color: #a9b5bb;
   font-size: 13.5px;
 }
 .rail__link:hover {
-  color: #f1eefa;
+  color: #f1f5f7;
 }
 .rail ul {
   gap: 1px;
@@ -250,8 +250,8 @@ body::before {
   width: 42px;
   height: 30px;
   margin-left: 1px;
-  border-color: rgb(155 123 255 / 0.25);
-  background: rgb(155 123 255 / 0.05);
+  border-color: rgb(112 226 255 / 0.25);
+  background: rgb(112 226 255 / 0.05);
 }
 .rail:not(.is-expanded):not(.is-open) .rail__shortcuts {
   display: none;

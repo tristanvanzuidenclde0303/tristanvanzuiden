@@ -104,6 +104,14 @@ const RELEASE = {
 const props = { navigate: vi.fn(), health: undefined, mode: 'live' as const, status: {} as never };
 
 describe('YouTube Studio', () => {
+  it('opens the part a deep link names, such as #/youtube/factory from Faceless Studio', () => {
+    setup();
+    window.location.hash = '#/youtube/factory';
+    render(<YouTubeStudio {...props} />);
+    expect(screen.getByRole('tab', { name: 'Shorts Factory' })).toHaveAttribute('aria-selected', 'true');
+    window.location.hash = '';
+  });
+
   it('writes YouTube titles without a platform picker', async () => {
     const calls = setup({}, [draft('t1', 'yt_titles')]);
     render(<YouTubeStudio {...props} />);
@@ -144,7 +152,7 @@ describe('YouTube Studio', () => {
     setup({ '/api/youtube/dashboard*': fail(409, 'YouTube is niet verbonden: er worden geen cijfers getoond of verzonnen.') });
     render(<YouTubeStudio {...props} />);
     expect(await screen.findByRole('status', { name: 'YouTube-koppeling' })).toHaveTextContent('YouTube is niet verbonden');
-    expect(screen.getByText('Niet verbonden')).toBeInTheDocument();
+    expect(screen.getByText('Niet geconfigureerd')).toBeInTheDocument();
     expect(await screen.findByText(/geen cijfers getoond of verzonnen/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Inloggen met Google' })).toBeDisabled();
     expect(screen.queryByRole('table')).toBeNull();

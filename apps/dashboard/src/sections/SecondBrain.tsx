@@ -486,7 +486,7 @@ function Insights({ onOpen, initial }: { onOpen: (id: string) => void; initial?:
             {clusters.data?.length === 0 && <p className="muted">Nog geen clusters. Geef ideeën gedeelde tags.</p>}
             {clusters.data?.map((c) => (
               <div key={c.tag}>
-                <Chip tone="violet">#{c.tag}</Chip>
+                <Chip tone="cyan">#{c.tag}</Chip>
                 <ul className="entity-list">
                   {c.entities.map((e) => (
                     <EntityRow key={e.id} entity={e} onOpen={onOpen} />

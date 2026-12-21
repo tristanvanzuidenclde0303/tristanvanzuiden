@@ -32,11 +32,11 @@ const RING: Record<EntityKind, number> = {
 };
 const COLOR: Record<EntityKind, string> = {
   goal: '#ffffff',
-  project: '#9d7cff',
+  project: '#70e2ff',
   decision: '#ffb454',
-  task: '#6e4cf0',
-  idea: '#9b6bff',
-  content_concept: '#c79bff',
+  task: '#4ccff0',
+  idea: '#6be1ff',
+  content_concept: '#bcd2de',
   note: '#7891ad',
   source: '#7891ad',
   contact: '#5cf2b4',
@@ -113,14 +113,14 @@ export function KnowledgeGraph({
       <title id={titleId}>{`Kennisgraaf met ${nodes.length} items en ${edges.length} relaties`}</title>
       <defs>
         <radialGradient id="kg-core" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#9d7cff" stopOpacity="0.9" />
-          <stop offset="55%" stopColor="#6e4cf0" stopOpacity="0.35" />
-          <stop offset="100%" stopColor="#9b6bff" stopOpacity="0" />
+          <stop offset="0%" stopColor="#70e2ff" stopOpacity="0.9" />
+          <stop offset="55%" stopColor="#4ccff0" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#6be1ff" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="kg-halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#6e4cf0" stopOpacity="0.14" />
-          <stop offset="70%" stopColor="#9b6bff" stopOpacity="0.04" />
-          <stop offset="100%" stopColor="#9b6bff" stopOpacity="0" />
+          <stop offset="0%" stopColor="#4ccff0" stopOpacity="0.14" />
+          <stop offset="70%" stopColor="#6be1ff" stopOpacity="0.04" />
+          <stop offset="100%" stopColor="#6be1ff" stopOpacity="0" />
         </radialGradient>
         <filter id="kg-glow" x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur stdDeviation="3" result="b" />
