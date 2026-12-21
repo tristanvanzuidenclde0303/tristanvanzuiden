@@ -74,8 +74,42 @@ function shaped(prompt: string, topic: string): string | undefined {
         format: i % 2 ? 'short' : 'long',
         basedOn: hasResearch ? ['research'] : ['model'],
         sources: hasResearch ? [1] : [],
+        scores: { demand: 4 - (i % 3), channelFit: 3, competition: 2 + (i % 3), originality: 4 },
+        reasons: ['DEMO DATA: voorbeeldreden van het mock-model.'],
+        unknowns: ['DEMO DATA: zoekvolume is onbekend.'],
+        trend: hasResearch ? 'DEMO DATA: trend uit het onderzoek [1].' : '',
       })),
     );
+  }
+  if (/^Idee: /m.test(prompt)) {
+    const idea = (prompt.match(/^Idee: (.*)$/m)?.[1] ?? '').slice(0, 60);
+    const angles = [
+      ['Mijn eigen test', 'Ik probeer het zelf een week en laat het resultaat zien.'],
+      ['De grootste fout', 'Ik laat zien wat bijna iedereen fout doet, met mijn eigen voorbeeld.'],
+      ['In 30 seconden uitgelegd', 'Ik leg het uit met één eigen tekening op papier.'],
+    ];
+    return JSON.stringify(
+      angles.map(([label, added], i) => ({
+        label,
+        addedValue: `DEMO DATA: ${added}`,
+        hook: `DEMO DATA: hook ${i + 1} over ${idea}`,
+        script: [
+          `DEMO DATA. Zeven dagen lang probeer ik ${idea} zelf; elke avond film ik wat lukte en wat tegenviel.`,
+          `DEMO DATA. Bijna iedereen begint verkeerd. Hier is mijn eigen misser, en hoe ik die rechtzette.`,
+          `DEMO DATA. Pen en papier: één schets maakt het hele principe duidelijk binnen een halve minuut.`,
+        ][i],
+        voiceover: `DEMO DATA: gesproken tekst ${i + 1}. Dit is een voorbeeld van het mock-model, ${['eerst', 'dan', 'tot slot'][i]} kort en duidelijk.`,
+        shotlist: [{ time: '0-3 s', shot: 'DEMO DATA: gezicht in beeld met de hook' }, { time: '3-20 s', shot: 'DEMO DATA: voorbeeld laten zien' }],
+        captions: [`DEMO ${i + 1}`, 'Kijk tot het eind'],
+        title: `DEMO DATA: ${label} — ${idea}`.slice(0, 90),
+        description: 'DEMO DATA: voorbeeldbeschrijving van het mock-model.',
+        hashtags: ['#demo', '#shorts', `#idee${i + 1}`],
+        thumbnail: { text: `DEMO ${i + 1}`, composition: 'DEMO DATA: gezicht links, tekst rechts', colors: 'DEMO DATA: geel op donker' },
+      })),
+    );
+  }
+  if (/^Fragment ".*" uit de video/m.test(prompt)) {
+    return JSON.stringify({ youtube: 'DEMO DATA: YouTube-caption #shorts', tiktok: 'DEMO DATA: TikTok-caption #fyp', instagram: 'DEMO DATA: Instagram-caption. Wat vind jij? #reels' });
   }
   if (/^Thumbnail-concepten voor:/m.test(prompt)) {
     return JSON.stringify(

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Env, GraphifyOAuth, MarketDataProvider, Providers } from '@sbos/providers';
+import type { Env, GraphifyOAuth, MarketDataProvider, Providers, YouTubeOAuth } from '@sbos/providers';
 import { APP_MODES, type AppMode } from '@sbos/types';
 import { createApp, type App } from './app';
 
@@ -17,6 +17,7 @@ export interface RuntimeOptions {
   mode?: AppMode;
   seedDemo?: boolean;
   graphifyOAuth?: GraphifyOAuth;
+  youtubeOAuth?: YouTubeOAuth;
 }
 
 /**
@@ -36,6 +37,10 @@ export class Runtime {
 
   get graphifyOAuth(): GraphifyOAuth | undefined {
     return this.options.graphifyOAuth;
+  }
+
+  get youtubeOAuth(): YouTubeOAuth | undefined {
+    return this.options.youtubeOAuth;
   }
 
   get mode(): AppMode {
@@ -76,6 +81,7 @@ export class Runtime {
       repoDir: this.options.repoDir,
       seedDemo: this.options.seedDemo,
       graphifyOAuth: this.options.graphifyOAuth,
+      youtubeOAuth: this.options.youtubeOAuth,
       // Linked folders are only walked for your real data, never in Demo Mode or tests.
       jobRunner: this.options.dataDir !== ':memory:',
       folderSync: mode === 'live' && this.options.dataDir !== ':memory:' ? { exclude: [this.options.dataDir, ...(this.options.repoDir ? [this.options.repoDir] : [])] } : undefined,

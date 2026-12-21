@@ -57,7 +57,9 @@
           "code.explain",
           "github.branches",
           "web.search",
-          "market.read"
+          "market.read",
+          "youtube.approve_part",
+          "youtube.upload"
         ]
       }
     },
@@ -108,7 +110,9 @@
               "code.explain",
               "github.branches",
               "web.search",
-              "market.read"
+              "market.read",
+              "youtube.approve_part",
+              "youtube.upload"
             ]
           }
         },

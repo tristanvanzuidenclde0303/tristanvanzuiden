@@ -33,12 +33,18 @@ function weekOf(date: string): string {
 const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** Topics and trends: from your channel numbers and (approved) web research. Nothing is published. */
-export function TopicsPanel({ navigate, onPlanned }: { navigate: SectionProps['navigate']; onPlanned: () => void }) {
+export function TopicsPanel({ navigate, onPlanned, onShorts }: { navigate: SectionProps['navigate']; onPlanned: () => void; onShorts?: (topicId: string) => void }) {
   const topics = useApi(() => api.ytTopics(), []);
   const reports = useApi(() => api.research(), []);
   const forYoutube = (reports.data ?? []).filter((r) => r.purpose === 'youtube_topics');
   const [theme, setTheme] = useState('');
   const [researchId, setResearchId] = useState<string>('');
+  const [competitors, setCompetitors] = useState('');
+  const rivals = competitors
+    .split(',')
+    .map((c) => c.trim())
+    .filter(Boolean)
+    .slice(0, 5);
   const [note, setNote] = useState<string>();
   const make = useAction((body: Parameters<typeof api.ytMakeTopics>[0]) => api.ytMakeTopics(body));
   const ask = useAction((q: string) => api.askResearch({ question: q, purpose: 'youtube_topics', maxSearches: 3 }));
@@ -46,7 +52,7 @@ export function TopicsPanel({ navigate, onPlanned }: { navigate: SectionProps['n
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = await make.run({ theme: theme.trim(), researchId: chosen || undefined });
+    const res = await make.run({ theme: theme.trim(), researchId: chosen || undefined, competitors: rivals.length ? rivals : undefined });
     if (res) {
       topics.reload();
       setNote(
@@ -57,11 +63,15 @@ export function TopicsPanel({ navigate, onPlanned }: { navigate: SectionProps['n
 
   return (
     <>
-      <Panel title="Onderwerpen en trends">
+      <Panel title="Idea Engine">
         <form className="stack" onSubmit={(e) => void submit(e)}>
           <label className="small">
             Thema of niche
             <input className="ui-input" value={theme} maxLength={300} placeholder="bijv. sparen en beleggen voor twintigers" onChange={(e) => setTheme(e.target.value)} />
+          </label>
+          <label className="small">
+            Concurrenten die je volgt (optioneel, komma ertussen)
+            <input className="ui-input" value={competitors} maxLength={400} placeholder="bijv. Kanaal A, Kanaal B" onChange={(e) => setCompetitors(e.target.value)} />
           </label>
           <label className="small">
             Onderzoek als basis
@@ -85,11 +95,30 @@ export function TopicsPanel({ navigate, onPlanned }: { navigate: SectionProps['n
                 if (res) navigate('research');
               }}
             >
-              Eerst trends zoeken op internet…
+              Trends zoeken…
+            </Button>
+            <Button
+              disabled={ask.busy || theme.trim().length < 2}
+              onClick={async () => {
+                const res = await ask.run(`Niche-onderzoek voor YouTube over "${theme.trim()}": wie is de doelgroep, welke vragen stellen ze, welke onderwerpen zijn onderbelicht en hoe groot is de vraag?`);
+                if (res) navigate('research');
+              }}
+            >
+              Niche-onderzoek…
+            </Button>
+            <Button
+              disabled={ask.busy || theme.trim().length < 2 || !rivals.length}
+              title={rivals.length ? undefined : 'Vul eerst een of meer concurrenten in'}
+              onClick={async () => {
+                const res = await ask.run(`Concurrentie-onderzoek op YouTube over "${theme.trim()}": wat maken ${rivals.join(', ')}, wat werkt bij hen, en welke invalshoeken laten ze liggen?`);
+                if (res) navigate('research');
+              }}
+            >
+              Concurrentie-onderzoek…
             </Button>
           </div>
           <p className="muted small">
-            "Eerst trends zoeken" maakt een zoekopdracht die je op de Research-pagina goedkeurt (± $0,03 plus tokens). Daarna kies je dat onderzoek hierboven als basis. Bij elk onderwerp zie je waar het op steunt.
+            De drie zoekknoppen maken elk een webonderzoek dat je op de Research-pagina goedkeurt (± $0,03 plus tokens). Kies dat onderzoek daarna hierboven als basis. Ideeën worden gerangschikt op potentieel; bij elk idee zie je waarom, en wat onzeker is.
           </p>
           {note && (
             <p className="small" role="status">
@@ -107,7 +136,7 @@ export function TopicsPanel({ navigate, onPlanned }: { navigate: SectionProps['n
         <Panel title={`Onderwerpen (${topics.data.length})`}>
           <ul className="plain-list topic-list">
             {topics.data.map((t) => (
-              <TopicRow key={t.id} topic={t} onChanged={topics.reload} onPlanned={onPlanned} />
+              <TopicRow key={t.id} topic={t} onChanged={topics.reload} onPlanned={onPlanned} onShorts={onShorts} />
             ))}
           </ul>
         </Panel>
@@ -116,7 +145,7 @@ export function TopicsPanel({ navigate, onPlanned }: { navigate: SectionProps['n
   );
 }
 
-function TopicRow({ topic: t, onChanged, onPlanned }: { topic: TopicIdea; onChanged: () => void; onPlanned: () => void }) {
+function TopicRow({ topic: t, onChanged, onPlanned, onShorts }: { topic: TopicIdea; onChanged: () => void; onPlanned: () => void; onShorts?: (topicId: string) => void }) {
   const [date, setDate] = useState(nextDate());
   const [planned, setPlanned] = useState(false);
   const plan = useAction(() => api.ytAddPlan({ title: t.title, date, format: t.format, topicId: t.id, notes: t.angle }));
@@ -124,7 +153,14 @@ function TopicRow({ topic: t, onChanged, onPlanned }: { topic: TopicIdea; onChan
   return (
     <li className="topic">
       <div className="topic__head">
-        <strong>{t.title}</strong>
+        <span className="topic__title">
+          {t.potential !== undefined && (
+            <span className="topic__score" title="Potentieel (1–100): vraag 35%, past bij je kanaal 25%, concurrentie 20%, originaliteit 20%" aria-label={`Potentieel ${t.potential} van 100`}>
+              {t.potential}
+            </span>
+          )}
+          <strong>{t.title}</strong>
+        </span>
         <span className="inline-actions">
           <Chip tone="neutral">{t.format === 'short' ? 'Short' : 'Lange video'}</Chip>
           {t.basedOn.map((b) => (
@@ -137,7 +173,53 @@ function TopicRow({ topic: t, onChanged, onPlanned }: { topic: TopicIdea; onChan
       </div>
       {t.angle && <p className="small">{t.angle}</p>}
       {t.why && <p className="small muted">Waarom nu: {t.why}</p>}
+      {t.scores && (
+        <dl className="topic__scores small">
+          {(
+            [
+              ['Vraag', t.scores.demand],
+              ['Past bij kanaal', t.scores.channelFit],
+              ['Weinig concurrentie', t.scores.competition],
+              ['Originaliteit', t.scores.originality],
+            ] as const
+          ).map(([label, v]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd aria-label={`${v} van 5`}>
+                {'●'.repeat(v)}
+                <span className="muted">{'●'.repeat(5 - v)}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {!!t.reasons?.length && (
+        <div className="small">
+          <strong>Waarom kansrijk</strong>
+          <ul>
+            {t.reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {t.trend && <p className="small">Trend: {t.trend}</p>}
+      {!!t.uncertain?.length && (
+        <div className="small topic__uncertain" role="note">
+          <strong>Onzeker</strong>
+          <ul>
+            {t.uncertain.map((u) => (
+              <li key={u}>{u}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="inline-actions">
+        {onShorts && (
+          <Button small variant="primary" onClick={() => onShorts(t.id)}>
+            Shorts maken
+          </Button>
+        )}
         <label className="small muted">
           Datum <input className="ui-input ui-input--inline" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
@@ -153,7 +235,7 @@ function TopicRow({ topic: t, onChanged, onPlanned }: { topic: TopicIdea; onChan
   );
 }
 
-/** Your content calendar: what you plan per week and how far each video is. You plan; nothing uploads. */
+/** Your content calendar: what you plan per week and how far each video is. Planning never uploads anything. */
 export function CalendarPanel({ refreshKey, navigate }: { refreshKey: number; navigate: SectionProps['navigate'] }) {
   const plan = useApi(() => api.ytPlan(), [refreshKey]);
   const [title, setTitle] = useState('');
@@ -193,7 +275,7 @@ export function CalendarPanel({ refreshKey, navigate }: { refreshKey: number; na
             Toevoegen
           </Button>
         </form>
-        <p className="muted small">Je eigen planning, alleen op deze computer. Uploaden en publiceren doe je zelf in YouTube Studio.</p>
+        <p className="muted small">Je eigen planning, alleen op deze computer. Uploaden gaat alleen privé en na je goedkeuring (tab Goedkeuring); openbaar zetten doe je zelf in YouTube Studio.</p>
         {add.error && <ErrorState error={add.error} />}
       </Panel>
       {plan.loading && <LoadingState label="Kalender laden" />}
@@ -237,6 +319,13 @@ function PlanRow({ item: p, onChanged, navigate }: { item: PlannedVideo; onChang
         </span>
       </div>
       {p.notes && <p className="small muted">{p.notes}</p>}
+      {p.evaluation && (
+        <p className="small yt-eval" role="note">
+          <OriginBadge origin={p.evaluation.origin} detail={`geëvalueerd ${p.evaluation.at.slice(0, 10)}`} /> <strong>{p.evaluation.title}:</strong> {p.evaluation.verdict}
+          {p.evaluation.notes && <span className="muted"> Notitie: {p.evaluation.notes}</span>}
+        </p>
+      )}
+      {(p.stage === 'klaar' || p.videoId) && <Evaluate item={p} onDone={onChanged} />}
       <div className="inline-actions">
         <Button small disabled={thumbs.busy} onClick={async () => (await thumbs.run()) && (setShow(true), onChanged())}>
           {thumbs.busy ? 'Bezig…' : p.thumbnails ? 'Nieuwe thumbnailconcepten' : 'Thumbnailconcepten'}
@@ -284,5 +373,42 @@ function PlanRow({ item: p, onChanged, navigate }: { item: PlannedVideo; onChang
       )}
       {err && <ErrorState error={err} />}
     </li>
+  );
+}
+
+/** After publishing: compare the real video with your own other uploads. Needs a YouTube connection. */
+function Evaluate({ item, onDone }: { item: PlannedVideo; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [videoId, setVideoId] = useState(item.videoId ?? '');
+  const [notes, setNotes] = useState(item.evaluation?.notes ?? '');
+  const run = useAction(() => api.ytEvaluate(item.id, { videoId: videoId.trim() || undefined, notes: notes.trim() || undefined }));
+  if (!open)
+    return (
+      <button type="button" className="link-button small" onClick={() => setOpen(true)}>
+        {item.evaluation ? 'Opnieuw evalueren' : 'Evalueren na publicatie'}
+      </button>
+    );
+  return (
+    <form
+      className="inline-actions"
+      aria-label={`Evaluatie van ${item.title}`}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await run.run()) (setOpen(false), onDone());
+      }}
+    >
+      <label className="small">
+        Video-id of link
+        <input className="ui-input" value={videoId} placeholder="uit de YouTube-link" onChange={(e) => setVideoId(e.target.value.replace(/^.*(?:v=|youtu\.be\/|shorts\/)([\w-]{6,}).*$/, '$1'))} />
+      </label>
+      <label className="small">
+        Notitie
+        <input className="ui-input" value={notes} maxLength={500} placeholder="wat viel je op?" onChange={(e) => setNotes(e.target.value)} />
+      </label>
+      <Button small type="submit" disabled={run.busy || (!videoId.trim() && !item.videoId)}>
+        Evalueren
+      </Button>
+      {run.error && <ErrorState error={run.error} />}
+    </form>
   );
 }

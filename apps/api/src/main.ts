@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { FileTokenStore, GRAPHIFY_MCP_DEFAULT_URL, GraphifyOAuth } from '@sbos/providers';
+import { FileTokenStore, FileYouTubeTokenStore, GRAPHIFY_MCP_DEFAULT_URL, GraphifyOAuth, YouTubeOAuth } from '@sbos/providers';
 import { Runtime } from './runtime';
 import { createHttpServer } from './server';
 import { parseList } from './http/security';
@@ -19,7 +19,15 @@ const graphifyOAuth = new GraphifyOAuth({
   store: new FileTokenStore(join(dataDir, 'graphify-oauth.json')),
 });
 
-const runtime = new Runtime({ env, dataDir, repoDir, graphifyOAuth });
+// Google's official sign-in for YouTube (OAuth 2.0 + PKCE, loopback). Read access first; uploads only when you allow them.
+const youtubeOAuth = new YouTubeOAuth({
+  clientId: env.YOUTUBE_OAUTH_CLIENT_ID || undefined,
+  clientSecret: env.YOUTUBE_OAUTH_CLIENT_SECRET || undefined,
+  redirectUri: `http://${host === 'localhost' ? 'localhost' : '127.0.0.1'}:${port}/api/youtube/oauth/callback`,
+  store: new FileYouTubeTokenStore(join(dataDir, 'youtube-oauth.json')),
+});
+
+const runtime = new Runtime({ env, dataDir, repoDir, graphifyOAuth, youtubeOAuth });
 if (runtime.app.automations.wanted) runtime.app.automations.start();
 const server = createHttpServer(runtime, {
   apiToken: env.API_TOKEN || undefined,

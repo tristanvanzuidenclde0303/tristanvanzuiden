@@ -23,6 +23,8 @@ import {
   JOB_PRIORITIES,
   JOB_STATUSES,
   PLAN_STAGES,
+  RELEASE_PARTS,
+  YT_PERIODS,
 } from '@sbos/types';
 import { ContentStateError, newId, reviseDraft } from '@sbos/agent-core';
 import type { App } from '../app';
@@ -566,7 +568,7 @@ export function buildRouter(app: App): Router {
   // ---- YouTube planning: topics, your calendar and thumbnail concepts (all local) ----
   r.get('/api/youtube/topics', () => app.youtubePlan.listTopics());
   r.post('/api/youtube/topics', ({ body }) => {
-    const input = z.object({ theme: z.string().trim().min(2).max(300), researchId: z.string().max(100).optional(), count: z.number().int().min(1).max(12).optional() }).strict().parse(body);
+    const input = z.object({ theme: z.string().trim().min(2).max(300), researchId: z.string().max(100).optional(), count: z.number().int().min(1).max(12).optional(), competitors: z.array(z.string().trim().min(1).max(120)).max(5).optional() }).strict().parse(body);
     return withUsage({ agentId: 'youtube', purpose: `Onderwerpen: ${input.theme.slice(0, 80)}` }, () => app.youtubePlan.topics(input));
   });
   r.delete('/api/youtube/topics/:id', ({ params }) => app.youtubePlan.deleteTopic(params.id));
@@ -578,7 +580,7 @@ export function buildRouter(app: App): Router {
   });
   r.patch('/api/youtube/plan/:id', ({ params, body }) => {
     const patch = z
-      .object({ title: z.string().trim().min(1).max(200).optional(), date: day.optional(), format: z.enum(['long', 'short']).optional(), stage: z.enum(PLAN_STAGES).optional(), notes: z.string().max(2000).nullable().optional() })
+      .object({ title: z.string().trim().min(1).max(200).optional(), date: day.optional(), format: z.enum(['long', 'short']).optional(), stage: z.enum(PLAN_STAGES).optional(), notes: z.string().max(2000).nullable().optional(), packageId: z.string().max(100).nullable().optional(), videoId: z.string().max(40).nullable().optional() })
       .strict()
       .parse(body);
     return app.youtubePlan.updatePlan(params.id, patch);
@@ -671,7 +673,7 @@ export function buildRouter(app: App): Router {
   // ---- calendar: read-only, from private iCal links in .env; nothing is ever written to a calendar ----
   r.get('/api/calendar', ({ query }) => app.calendar.view(Number(query.get('days') ?? 7) || 7, query.get('refresh') === '1'));
 
-  // ---- youtube studio: shorts from long videos, local subtitles, read-only channel numbers; never uploads ----
+  // ---- youtube studio: shorts from long videos, local subtitles, channel numbers ----
   const ytSource = z
     .object({ text: z.string().max(200_000).optional(), fileId: z.string().optional(), projectId: z.string().optional(), title: z.string().trim().max(200).optional() })
     .refine((i) => [i.text?.trim(), i.fileId, i.projectId].filter(Boolean).length === 1, 'Kies één bron: geplakte tekst, een bestand of een videoproject.');
@@ -682,6 +684,169 @@ export function buildRouter(app: App): Router {
   r.post('/api/youtube/subtitles', async ({ body }) => app.youtube.subtitles(ytSource.parse(body)));
   r.get('/api/youtube/stats', () => app.youtube.stats());
   r.post('/api/youtube/stats/analyze', () => app.youtube.analyze());
+
+  // ---- YouTube growth module: channel dashboard, Shorts Factory, repurposing, planning, releases ----
+  // Google sign-in (official OAuth). Read access first; "uploads toestaan" asks Google for the upload scope only.
+  r.get('/api/youtube/connection', () => app.youtubeChannel.connection());
+  r.post('/api/youtube/oauth/start', ({ body }) => {
+    const o = app.youtubeOAuth;
+    if (!o || app.mode !== 'live') throw new HttpError(400, 'Inloggen bij Google kan alleen in Live Mode.');
+    const { returnTo, upload } = z
+      .object({ returnTo: z.string().regex(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, 'Inloggen kan alleen vanaf deze computer (localhost), niet via je telefoon.'), upload: z.boolean().default(false) })
+      .parse(body);
+    try {
+      return o.start(returnTo, upload);
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message);
+    }
+  });
+  r.post('/api/youtube/oauth/disconnect', async () => {
+    await app.youtubeOAuth?.disconnect();
+    return app.youtubeChannel.connection();
+  });
+  r.get('/api/youtube/dashboard', ({ query }) => {
+    const period = Number(query.get('days') ?? 28);
+    if (!(YT_PERIODS as readonly number[]).includes(period)) throw new HttpError(400, `Kies een periode van ${YT_PERIODS.join(', ')} dagen.`);
+    return app.youtubeChannel.dashboard(period as (typeof YT_PERIODS)[number]);
+  });
+
+  // Shorts Factory: one idea at a time, three different variants; no bulk generation.
+  r.get('/api/youtube/packages', () => app.youtubeFactory.packages());
+  r.post('/api/youtube/packages', ({ body }) => {
+    const input = z.object({ idea: z.string().trim().max(1000).optional(), topicId: z.string().max(100).optional(), researchId: z.string().max(100).optional() }).strict().parse(body);
+    return withUsage({ agentId: 'youtube', purpose: `Shorts Factory: ${(input.idea ?? input.topicId ?? '').slice(0, 60)}` }, () => app.youtubeFactory.makePackage(input));
+  });
+  r.delete('/api/youtube/packages/:id', ({ params }) => app.youtubeFactory.deletePackage(params.id));
+  const variantIndex = (v: string) => z.coerce.number().int().min(0).max(2).parse(v);
+  r.patch('/api/youtube/packages/:id/variants/:n', ({ params, body }) => {
+    const patch = z
+      .object({
+        label: z.string().trim().min(1).max(60),
+        addedValue: z.string().max(400),
+        hook: z.string().trim().min(1).max(300),
+        script: z.string().trim().min(1).max(4000),
+        voiceover: z.string().max(4000),
+        captions: z.array(z.string().max(120)).max(10),
+        title: z.string().trim().min(1).max(100),
+        description: z.string().max(1500),
+        hashtags: z.array(z.string().max(40)).max(8),
+        shotlist: z.array(z.object({ time: z.string().max(20), shot: z.string().max(300) })).max(12),
+        thumbnail: z.object({ text: z.string().max(60), composition: z.string().max(300), colors: z.string().max(200) }),
+      })
+      .partial()
+      .strict()
+      .parse(body);
+    return app.youtubeFactory.updateVariant(params.id, variantIndex(params.n), patch);
+  });
+  r.post('/api/youtube/packages/:id/variants/:n/export', ({ params, body }) => {
+    const { assetId } = z.object({ assetId: z.string().min(1) }).parse(body);
+    try {
+      return app.youtubeFactory.exportVariant(params.id, variantIndex(params.n), assetId);
+    } catch (err) {
+      if (err instanceof VideoError) throw new HttpError(err.status, err.message);
+      throw err;
+    }
+  });
+
+  // Repurposing: a long video into fragments, 9:16 projects and captions per platform.
+  r.get('/api/youtube/repurpose', () => app.youtubeFactory.runs());
+  r.post('/api/youtube/repurpose', ({ body }) => {
+    const input = ytSource.and(z.object({ count: z.number().int().min(2).max(8).default(4), assetId: z.string().max(100).optional() })).parse(body);
+    return withUsage({ agentId: 'youtube', purpose: 'Repurposing: fragmenten uit een lange video' }, () => app.youtubeFactory.repurpose(input));
+  });
+  r.delete('/api/youtube/repurpose/:id', ({ params }) => app.youtubeFactory.deleteRun(params.id));
+  const fragmentIndex = (v: string) => z.coerce.number().int().min(0).max(11).parse(v);
+  r.post('/api/youtube/repurpose/:id/fragments/:n/project', ({ params, body }) => {
+    const { assetId } = z.object({ assetId: z.string().max(100).optional() }).parse(body ?? {});
+    try {
+      return app.youtubeFactory.fragmentProject(params.id, fragmentIndex(params.n), assetId);
+    } catch (err) {
+      if (err instanceof VideoError) throw new HttpError(err.status, err.message);
+      throw err;
+    }
+  });
+  r.post('/api/youtube/repurpose/:id/fragments/:n/captions', ({ params }) =>
+    withUsage({ agentId: 'youtube', purpose: 'Captions per platform' }, () => app.youtubeFactory.fragmentCaptions(params.id, fragmentIndex(params.n))),
+  );
+
+  // Planning: recurring formats, upload frequency, experiments and evaluation after publishing.
+  const weekday = z.number().int().min(0).max(6);
+  r.get('/api/youtube/formats', () => app.youtubePlan.formats());
+  r.post('/api/youtube/formats', ({ body }) =>
+    app.youtubePlan.addFormat(
+      z.object({ name: z.string().trim().min(1).max(120), description: z.string().max(1000).optional(), kind: z.enum(['long', 'short']), weekday, everyWeeks: z.union([z.literal(1), z.literal(2), z.literal(4)]) }).strict().parse(body),
+    ),
+  );
+  r.patch('/api/youtube/formats/:id', ({ params, body }) =>
+    app.youtubePlan.updateFormat(
+      params.id,
+      z
+        .object({ name: z.string().trim().min(1).max(120), description: z.string().max(1000), kind: z.enum(['long', 'short']), weekday, everyWeeks: z.union([z.literal(1), z.literal(2), z.literal(4)]), active: z.boolean() })
+        .partial()
+        .strict()
+        .parse(body),
+    ),
+  );
+  r.delete('/api/youtube/formats/:id', ({ params }) => app.youtubePlan.deleteFormat(params.id));
+  r.post('/api/youtube/formats/fill', ({ body }) => app.youtubePlan.fillFromFormats(z.object({ weeks: z.number().int().min(1).max(12).default(4) }).parse(body ?? {}).weeks));
+  r.get('/api/youtube/frequency', () => app.youtubePlan.frequency());
+  r.post('/api/youtube/goal', ({ body }) => app.youtubePlan.setGoal(z.object({ longPerWeek: z.number().int().min(0).max(14), shortsPerWeek: z.number().int().min(0).max(28) }).strict().parse(body)));
+  r.get('/api/youtube/experiments', () => app.youtubePlan.experiments());
+  r.post('/api/youtube/experiments', ({ body }) =>
+    app.youtubePlan.addExperiment(
+      z
+        .object({ name: z.string().trim().min(1).max(120), hypothesis: z.string().trim().min(1).max(1000), change: z.string().trim().min(1).max(500), metric: z.string().trim().min(1).max(200), planIds: z.array(z.string()).max(20).optional() })
+        .strict()
+        .parse(body),
+    ),
+  );
+  r.patch('/api/youtube/experiments/:id', ({ params, body }) =>
+    app.youtubePlan.updateExperiment(
+      params.id,
+      z
+        .object({ name: z.string().trim().min(1).max(120), hypothesis: z.string().max(1000), change: z.string().max(500), metric: z.string().max(200), planIds: z.array(z.string()).max(20), status: z.enum(['idee', 'loopt', 'klaar']), conclusion: z.string().max(2000) })
+        .partial()
+        .strict()
+        .parse(body),
+    ),
+  );
+  r.delete('/api/youtube/experiments/:id', ({ params }) => app.youtubePlan.deleteExperiment(params.id));
+  r.post('/api/youtube/plan/:id/evaluate', ({ params, body }) =>
+    app.youtubePlan.evaluate(params.id, z.object({ videoId: z.string().max(40).optional(), notes: z.string().max(2000).optional() }).strict().parse(body ?? {})),
+  );
+
+  // Releases: each part approved on its own in the Approval Center; upload is a separate approval and always private.
+  const releaseFields = z.object({
+    title: z.string().max(100),
+    description: z.string().max(5000),
+    tags: z.array(z.string().trim().min(1).max(60)).max(30),
+    videoAssetId: z.string().max(100),
+    thumbnailAssetId: z.string().max(100),
+    thumbnailConcept: z.string().max(600),
+    isShort: z.boolean(),
+    planId: z.string().max(100),
+  });
+  r.get('/api/youtube/releases', () => app.youtubeReleases.list());
+  r.get('/api/youtube/releases/:id', ({ params }) => app.youtubeReleases.get(params.id));
+  r.post('/api/youtube/releases', ({ body }) => {
+    const input = z
+      .union([
+        z.object({ packageId: z.string(), variant: z.number().int().min(0).max(2), planId: z.string().optional() }).strict(),
+        z.object({ repurposeId: z.string(), fragment: z.number().int().min(0).max(11) }).strict(),
+        releaseFields.partial().strict(),
+      ])
+      .parse(body);
+    if ('packageId' in input) return app.youtubeReleases.fromVariant(input.packageId, input.variant, input.planId);
+    if ('repurposeId' in input) return app.youtubeReleases.fromFragment(input.repurposeId, input.fragment);
+    return app.youtubeReleases.create(input);
+  });
+  r.patch('/api/youtube/releases/:id', ({ params, body }) => app.youtubeReleases.update(params.id, releaseFields.omit({ planId: true }).partial().strict().parse(body)));
+  r.delete('/api/youtube/releases/:id', ({ params }) => app.youtubeReleases.remove(params.id));
+  r.post('/api/youtube/releases/:id/request', ({ params, body }) => {
+    const { parts } = z.object({ parts: z.array(z.enum(RELEASE_PARTS)).min(1).max(4) }).parse(body);
+    return app.youtubeReleases.request(params.id, [...new Set(parts)]);
+  });
+  r.post('/api/youtube/releases/:id/upload', ({ params }) => app.youtubeReleases.requestUpload(params.id));
 
   // ---- marketing & social media studios: drafts with your Brand files, never published by this app ----
   r.get('/api/marketing/brand', () => {

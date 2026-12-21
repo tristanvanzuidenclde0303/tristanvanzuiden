@@ -79,6 +79,14 @@ export interface VideoJobsPort {
   saveSuggestion(projectId: string, field: 'hooks' | 'caption' | 'description', text: string): Promise<void>;
 }
 
+/** YouTube releases: each part approved on its own, then one private upload. */
+export interface YouTubeReleasePort {
+  describePart(releaseId: string, part: import('@sbos/types').ReleasePart): Promise<{ preview: string; target: string }>;
+  approvePart(releaseId: string, part: import('@sbos/types').ReleasePart, hash: string): Promise<import('@sbos/types').YouTubeRelease>;
+  describeUpload(releaseId: string): Promise<{ preview: string; target: string; files: { path: string; change: string }[] }>;
+  upload(releaseId: string, hash: string): Promise<import('@sbos/types').YouTubeRelease>;
+}
+
 /** Everything a tool may touch. Built once by the API and injected. */
 export interface ToolDeps {
   memory: MemoryPort;
@@ -97,5 +105,7 @@ export interface ToolDeps {
   market?: { quote(symbol: string): Promise<import('@sbos/providers').MarketQuote> };
   /** Your Brand files for audience, tone of voice and house style; undefined when there are none. */
   brand?: () => Promise<BrandContext | undefined>;
+  /** YouTube releases; absent in setups without the growth module. */
+  youtubeReleases?: YouTubeReleasePort;
   now: () => Date;
 }

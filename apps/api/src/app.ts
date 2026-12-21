@@ -2,6 +2,9 @@ import { TradingGuard } from './services/tradingGuard';
 import { ResearchService } from './services/research';
 import { YouTubePlanService } from './services/youtubePlan';
 import { YouTubeService } from './services/youtube';
+import { YouTubeChannelService } from './services/youtubeChannel';
+import { YouTubeFactoryService } from './services/youtubeFactory';
+import { YouTubeReleaseService } from './services/youtubeReleases';
 import { LibraryService } from './services/library';
 import { FolderSyncService } from './services/folders';
 import { MeteredModelProvider, UsageService } from './services/usage';
@@ -14,9 +17,9 @@ import { TradingService } from './services/trading';
 import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
-import { createMarketData, createProviders, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers } from '@sbos/providers';
+import { MockYouTubeChannelApi, OAuthYouTubeApi, createMarketData, createProviders, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppMode } from '@sbos/types';
@@ -51,6 +54,10 @@ export interface AppOptions {
   repoSkillsDir?: string;
   /** Graphify's official OAuth sign-in, shared by both modes; tokens live in their own file. */
   graphifyOAuth?: GraphifyOAuth;
+  /** Google's official sign-in for YouTube (channel numbers and private uploads); tokens live in their own file. */
+  youtubeOAuth?: YouTubeOAuth;
+  /** Override the signed-in YouTube API (tests). */
+  youtubeApi?: YouTubeChannelApi;
   /** Keep linked folders up to date in the background. Omitted: folders sync only when asked (tests, Demo Mode). */
   folderSync?: { exclude: string[] };
   /** Start the job queue runner (the app; tests call jobs.tick themselves). */
@@ -78,6 +85,11 @@ export function createApp(options: AppOptions) {
   // Every model call is booked (tokens, estimated cost, agent) and checked against the optional budget.
   const usage = new UsageService({ store, now, env: options.env });
   const providers: Providers = { ...created, model: new MeteredModelProvider(created.model, usage) };
+  // Your own channel: the labelled demo channel, or the official API when you signed in with Google.
+  const youtubeOAuth = mode === 'live' ? options.youtubeOAuth : undefined;
+  const demoChannel = mode === 'demo' ? new MockYouTubeChannelApi(now) : undefined;
+  const signedInApi = youtubeOAuth ? new OAuthYouTubeApi(() => youtubeOAuth.accessToken()) : undefined;
+  const channelApi = (): YouTubeChannelApi | undefined => options.youtubeApi ?? demoChannel ?? (youtubeOAuth?.status().signedIn ? signedInApi : undefined);
   const video = new VideoService({ store, blobs: videoBlobs, provider: providers.video, approvals: docs.approvals, now, demo: mode === 'demo' });
   const deps: ToolDeps = {
     memory: store,
@@ -100,6 +112,12 @@ export function createApp(options: AppOptions) {
     brand: async () => library.brandContext(),
     research: { save: async (r) => research.save(r) },
     market: { quote: (symbol) => tradingGuard.quote(symbol) },
+    youtubeReleases: {
+      describePart: (id, part) => youtubeReleases.describePart(id, part),
+      approvePart: (id, part, hash) => youtubeReleases.approvePart(id, part, hash),
+      describeUpload: (id) => youtubeReleases.describeUpload(id),
+      upload: (id, hash) => youtubeReleases.upload(id, hash),
+    },
     now,
   };
   const registry = new ToolRegistry(deps, docs.approvals, docs.logs);
@@ -137,6 +155,7 @@ export function createApp(options: AppOptions) {
   const youtube = new YouTubeService({
     model: providers.model,
     youtube: providers.youtube,
+    channelApi,
     saveDraft: (d) => docs.content.save(d),
     fileText: (id) => library.sourceText(id),
     project: (id) => {
@@ -155,6 +174,47 @@ export function createApp(options: AppOptions) {
     research: (id) => research.get(id),
     brand: () => library.brandContext(),
     now,
+  });
+  const youtubeChannel = new YouTubeChannelService({
+    api: channelApi,
+    publicStats: () => youtube.stats(),
+    connection: () => {
+      const st = youtubeOAuth?.status();
+      return { signedIn: !!st?.signedIn || !!options.youtubeApi, oauthConfigured: !!youtubeOAuth?.configured, canUpload: !!st?.canUpload || !!options.youtubeApi, scopes: st?.scopes ?? [], connectedAt: st?.connectedAt };
+    },
+    apiKeyConfigured: !!(options.env.YOUTUBE_API_KEY && options.env.YOUTUBE_CHANNEL_ID),
+    demo: mode === 'demo',
+    now,
+  });
+  const youtubeFactory = new YouTubeFactoryService({
+    store,
+    model: providers.model,
+    stats: () => youtube.stats(),
+    research: (id) => research.get(id),
+    brand: () => library.brandContext(),
+    source: (input) => youtube.source(input),
+    video: { createProject: (i) => video.createProject(i), updateProject: (id, p) => video.updateProject(id, p), assetDuration: (id) => video.getAsset(id)?.durationSec },
+    now,
+  });
+  const youtubeReleases: YouTubeReleaseService = new YouTubeReleaseService({
+    store,
+    now,
+    execute: (tool, input, rationale) => registry.execute(tool, input, { rationale }),
+    approval: (id) => docs.approvals.get(id),
+    reject: (id, note) => registry.reject(id, note),
+    api: channelApi,
+    canUpload: () => !!options.youtubeApi || !!youtubeOAuth?.status().canUpload,
+    asset: (id) => video.getAsset(id),
+    filePath: (asset) => {
+      const onDisk = videoBlobs.pathOf(asset.sha256);
+      if (onDisk) return { path: onDisk };
+      const data = videoBlobs.get(asset.sha256);
+      if (!data) throw new Error(`De inhoud van "${asset.name}" ontbreekt.`);
+      const tmp = join(tmpdir(), `sbos-yt-${asset.sha256.slice(0, 16)}-${Date.now()}`);
+      writeFileSync(tmp, data, { mode: 0o600 });
+      return { path: tmp, cleanup: () => rmSync(tmp, { force: true }) };
+    },
+    factory: () => youtubeFactory,
   });
   const folders = new FolderSyncService({ store, blobs, library, now, maxBytes: maxUploadBytes, exclude: options.folderSync?.exclude ?? [] });
   if (options.folderSync) folders.start();
@@ -214,6 +274,10 @@ export function createApp(options: AppOptions) {
     company,
     youtube,
     youtubePlan,
+    youtubeChannel,
+    youtubeFactory,
+    youtubeReleases,
+    youtubeOAuth,
     research,
     tradingGuard,
     registry,

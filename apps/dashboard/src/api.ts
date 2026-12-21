@@ -9,6 +9,18 @@ import type {
   TradingEvaluation,
   RepoOverview,
   ChannelStats,
+  ChannelDashboard,
+  Experiment,
+  PlannedVideo as PlannedVideoT,
+  RecurringFormat,
+  ReleasePart,
+  RepurposeRun,
+  ShortPackage,
+  ShortVariant,
+  UploadGoal,
+  YouTubeConnection,
+  YouTubeRelease,
+  YtPeriod,
   SpeechCheck,
   RenderLayer,
   ContentFormat,
@@ -214,12 +226,12 @@ export const api = {
   /** Queues a web search for your approval; nothing is searched yet. */
   askResearch: (body: { question: string; purpose?: ResearchPurpose; maxSearches?: number }) => request<ToolResult<ResearchReport>>('POST', '/api/research', body),
   ytTopics: () => request<TopicIdea[]>('GET', '/api/youtube/topics'),
-  ytMakeTopics: (body: { theme: string; researchId?: string; count?: number }) =>
+  ytMakeTopics: (body: { theme: string; researchId?: string; count?: number; competitors?: string[] }) =>
     request<{ topics: TopicIdea[]; basedOn: { channel: boolean; research?: string; channelDetail?: string } }>('POST', '/api/youtube/topics', body),
   ytDeleteTopic: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/topics/${encodeURIComponent(id)}`),
   ytPlan: () => request<PlannedVideo[]>('GET', '/api/youtube/plan'),
   ytAddPlan: (body: { title: string; date: string; format?: 'long' | 'short'; topicId?: string; notes?: string }) => request<PlannedVideo>('POST', '/api/youtube/plan', body),
-  ytUpdatePlan: (id: string, patch: { title?: string; date?: string; format?: 'long' | 'short'; stage?: PlanStage; notes?: string | null }) =>
+  ytUpdatePlan: (id: string, patch: { title?: string; date?: string; format?: 'long' | 'short'; stage?: PlanStage; notes?: string | null; packageId?: string | null; videoId?: string | null }) =>
     request<PlannedVideo>('PATCH', `/api/youtube/plan/${encodeURIComponent(id)}`, patch),
   ytDeletePlan: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/plan/${encodeURIComponent(id)}`),
   ytThumbnails: (id: string) => request<PlannedVideo>('POST', `/api/youtube/plan/${encodeURIComponent(id)}/thumbnails`, {}),
@@ -313,7 +325,43 @@ export const api = {
   scheduleDraft: (id: string, date: string, platform: Platform) => request<ContentDraft>('POST', `/api/content/drafts/${id}/schedule`, { date, platform }),
   unscheduleDraft: (id: string) => request<ContentDraft>('DELETE', `/api/content/drafts/${id}/schedule`),
 
-  // ---- youtube studio (never uploads) ----
+  // ---- youtube growth module (uploads only private, after your approval per part) ----
+  ytConnection: () => request<YouTubeConnection>('GET', '/api/youtube/connection'),
+  ytSignIn: (body: { returnTo: string; upload?: boolean }) => request<{ authorizeUrl: string }>('POST', '/api/youtube/oauth/start', body),
+  ytSignOut: () => request<YouTubeConnection>('POST', '/api/youtube/oauth/disconnect', {}),
+  ytDashboard: (days: YtPeriod) => request<ChannelDashboard>('GET', `/api/youtube/dashboard?days=${days}`),
+  ytPackages: () => request<ShortPackage[]>('GET', '/api/youtube/packages'),
+  ytMakePackage: (body: { idea?: string; topicId?: string; researchId?: string }) => request<ShortPackage>('POST', '/api/youtube/packages', body),
+  ytDeletePackage: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/packages/${encodeURIComponent(id)}`),
+  ytUpdateVariant: (id: string, n: number, patch: Partial<Omit<ShortVariant, 'exports'>>) => request<ShortPackage>('PATCH', `/api/youtube/packages/${encodeURIComponent(id)}/variants/${n}`, patch),
+  ytExportVariant: (id: string, n: number, assetId: string) => request<{ project: VideoProject; package: ShortPackage }>('POST', `/api/youtube/packages/${encodeURIComponent(id)}/variants/${n}/export`, { assetId }),
+  ytRepurposeRuns: () => request<RepurposeRun[]>('GET', '/api/youtube/repurpose'),
+  ytRepurpose: (body: { text?: string; fileId?: string; projectId?: string; title?: string; assetId?: string; count: number }) => request<RepurposeRun>('POST', '/api/youtube/repurpose', body),
+  ytDeleteRepurpose: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/repurpose/${encodeURIComponent(id)}`),
+  ytFragmentProject: (id: string, n: number, assetId?: string) => request<{ project: VideoProject; run: RepurposeRun }>('POST', `/api/youtube/repurpose/${encodeURIComponent(id)}/fragments/${n}/project`, { assetId }),
+  ytFragmentCaptions: (id: string, n: number) => request<RepurposeRun>('POST', `/api/youtube/repurpose/${encodeURIComponent(id)}/fragments/${n}/captions`, {}),
+  ytFormats: () => request<RecurringFormat[]>('GET', '/api/youtube/formats'),
+  ytAddFormat: (body: Pick<RecurringFormat, 'name' | 'kind' | 'weekday' | 'everyWeeks'> & { description?: string }) => request<RecurringFormat>('POST', '/api/youtube/formats', body),
+  ytUpdateFormat: (id: string, patch: Partial<Omit<RecurringFormat, 'id' | 'createdAt'>>) => request<RecurringFormat>('PATCH', `/api/youtube/formats/${encodeURIComponent(id)}`, patch),
+  ytDeleteFormat: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/formats/${encodeURIComponent(id)}`),
+  ytFillFormats: (weeks: number) => request<{ added: PlannedVideoT[] }>('POST', '/api/youtube/formats/fill', { weeks }),
+  ytFrequency: () =>
+    request<{ goal?: UploadGoal; planned: { long: number; shorts: number }; actual?: { long: number; shorts: number; origin: 'external' | 'demo' }; actualDetail?: string; perWeek: { week: string; long: number; shorts: number }[] }>('GET', '/api/youtube/frequency'),
+  ytSetGoal: (goal: UploadGoal) => request<UploadGoal>('POST', '/api/youtube/goal', goal),
+  ytExperiments: () => request<Experiment[]>('GET', '/api/youtube/experiments'),
+  ytAddExperiment: (body: Pick<Experiment, 'name' | 'hypothesis' | 'change' | 'metric'> & { planIds?: string[] }) => request<Experiment>('POST', '/api/youtube/experiments', body),
+  ytUpdateExperiment: (id: string, patch: Partial<Pick<Experiment, 'status' | 'conclusion' | 'planIds'>>) => request<Experiment>('PATCH', `/api/youtube/experiments/${encodeURIComponent(id)}`, patch),
+  ytDeleteExperiment: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/experiments/${encodeURIComponent(id)}`),
+  ytEvaluate: (planId: string, body: { videoId?: string; notes?: string }) => request<PlannedVideoT>('POST', `/api/youtube/plan/${encodeURIComponent(planId)}/evaluate`, body),
+  ytReleases: () => request<YouTubeRelease[]>('GET', '/api/youtube/releases'),
+  ytCreateRelease: (body: { packageId: string; variant: number; planId?: string } | { repurposeId: string; fragment: number } | Partial<Pick<YouTubeRelease, 'title' | 'description' | 'tags' | 'isShort' | 'planId'>>) =>
+    request<YouTubeRelease>('POST', '/api/youtube/releases', body),
+  ytUpdateRelease: (id: string, patch: Partial<Pick<YouTubeRelease, 'title' | 'description' | 'tags' | 'videoAssetId' | 'thumbnailAssetId' | 'thumbnailConcept' | 'isShort'>>) =>
+    request<YouTubeRelease>('PATCH', `/api/youtube/releases/${encodeURIComponent(id)}`, patch),
+  ytDeleteRelease: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/releases/${encodeURIComponent(id)}`),
+  ytRequestParts: (id: string, parts: ReleasePart[]) => request<YouTubeRelease>('POST', `/api/youtube/releases/${encodeURIComponent(id)}/request`, { parts }),
+  ytRequestUpload: (id: string) => request<YouTubeRelease>('POST', `/api/youtube/releases/${encodeURIComponent(id)}/upload`, {}),
+  // ---- youtube studio ----
   youtubeShorts: (input: { text?: string; fileId?: string; projectId?: string; title?: string; count: number }) =>
     request<{ drafts: ContentDraft[]; dropped: number; fixedTimes: number; timestamps: boolean; source: string }>('POST', '/api/youtube/shorts', input),
   youtubeSubtitles: (input: { text?: string; fileId?: string; projectId?: string; title?: string }) =>

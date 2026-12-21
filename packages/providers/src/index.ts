@@ -20,4 +20,6 @@ export * from './errors';
 export * from './unconfigured';
 export * from './graphify/parse';
 export * from './youtube/YouTubeProvider';
+export * from './youtube/oauth';
+export * from './youtube/client';
 export * from './market/MarketDataProvider';

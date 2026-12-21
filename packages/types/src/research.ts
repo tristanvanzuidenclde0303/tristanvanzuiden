@@ -47,6 +47,14 @@ export interface TopicIdea {
   /** Source numbers in the research report it used. */
   sources: number[];
   researchId?: string;
+  /** Idea Engine: how promising it is (1–100) and why. Older topics have none. */
+  potential?: number;
+  scores?: import('./youtube').IdeaScores;
+  reasons?: string[];
+  /** What is not known, so the score may be off. */
+  uncertain?: string[];
+  trend?: string;
+  competitors?: string[];
   origin: Extract<DataOrigin, 'model' | 'demo'>;
   model: string;
   createdAt: string;
@@ -74,6 +82,15 @@ export interface PlannedVideo {
   stage: PlanStage;
   notes?: string;
   topicId?: string;
+  /** Shorts Factory package made for this item. */
+  packageId?: string;
+  /** Release (approval and upload) for this item. */
+  releaseId?: string;
+  /** Recurring format this item belongs to. */
+  formatId?: string;
+  /** The published video on YouTube, linked by you after uploading. */
+  videoId?: string;
+  evaluation?: import('./youtube').Evaluation;
   thumbnails?: { concepts: ThumbnailConcept[]; origin: Extract<DataOrigin, 'model' | 'demo'>; model: string; createdAt: string };
   createdAt: string;
   updatedAt: string;

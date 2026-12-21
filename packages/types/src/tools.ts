@@ -32,6 +32,8 @@ export const TOOL_NAMES = [
   'github.branches',
   'web.search',
   'market.read',
+  'youtube.approve_part',
+  'youtube.upload',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 

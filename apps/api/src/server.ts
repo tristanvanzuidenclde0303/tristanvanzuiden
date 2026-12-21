@@ -36,6 +36,13 @@ export function createHttpServer(runtime: Runtime, security: SecurityOptions = {
       void graphifyCallback(runtime, req.url ?? '', res, dashboardUrl(security));
       return;
     }
+    // Same for Google after you sign in for YouTube: one-time state plus PKCE.
+    if (req.method === 'GET' && path === '/api/youtube/oauth/callback') {
+      const hostRejection = checkHost(req, security);
+      if (hostRejection) return reject(res, hostRejection.status, hostRejection.error);
+      void youtubeCallback(runtime, req.url ?? '', res, dashboardUrl(security));
+      return;
+    }
     const rejection = checkRequest(req, security);
     if (rejection) return reject(res, rejection.status, rejection.error);
     if (routerFor !== runtime.app) {
@@ -63,6 +70,27 @@ async function graphifyCallback(runtime: Runtime, url: string, res: ServerRespon
   if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(target)) target = fallback;
   res.statusCode = 302;
   res.setHeader('location', `${target}/#/settings?graphify=${result}`);
+  res.setHeader('cache-control', 'no-store');
+  res.setHeader('referrer-policy', 'no-referrer');
+  res.end();
+}
+
+async function youtubeCallback(runtime: Runtime, url: string, res: ServerResponse, fallback: string): Promise<void> {
+  const oauth = runtime.youtubeOAuth;
+  const params = new URL(url, 'http://localhost').searchParams;
+  let target = fallback;
+  let result = 'connected';
+  try {
+    if (!oauth) throw new Error('YouTube-aanmelding is niet beschikbaar.');
+    target = (await oauth.finish(params)).returnTo;
+  } catch (err) {
+    target = (err as { returnTo?: string }).returnTo ?? fallback;
+    result = 'error';
+    console.warn(`[api] YouTube-aanmelding mislukt: ${err instanceof Error ? err.message : 'onbekend'}`);
+  }
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(target)) target = fallback;
+  res.statusCode = 302;
+  res.setHeader('location', `${target}/#/youtube?google=${result}`);
   res.setHeader('cache-control', 'no-store');
   res.setHeader('referrer-policy', 'no-referrer');
   res.end();

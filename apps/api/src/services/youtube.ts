@@ -1,5 +1,5 @@
 import type { BrandContext, ChannelStats, ContentDraft, ContentSource, DataOrigin, SubtitleCue } from '@sbos/types';
-import type { ModelProvider, YouTubeProvider } from '@sbos/providers';
+import type { ModelProvider, YouTubeChannelApi, YouTubeProvider } from '@sbos/providers';
 import { SHORTS_SYSTEM, cuesFromScript, cuesFromTranscript, newId, parseShorts, shortText, shortsPrompt, toSrt, transcriptFromCues } from '@sbos/agent-core';
 
 export class YouTubeError extends Error {
@@ -11,6 +11,8 @@ export class YouTubeError extends Error {
 interface Deps {
   model: ModelProvider;
   youtube: YouTubeProvider;
+  /** Your own channel when signed in with Google; preferred over the public numbers. */
+  channelApi?: () => YouTubeChannelApi | undefined;
   saveDraft: (d: ContentDraft) => Promise<ContentDraft>;
   /** A file from the library: its title and text. */
   fileText: (id: string) => { title: string; text: string };
@@ -30,7 +32,7 @@ export type SourceInput = { text?: string; fileId?: string; projectId?: string; 
 export class YouTubeService {
   constructor(private readonly deps: Deps) {}
 
-  private source(input: SourceInput): { title: string; text: string; cues?: SubtitleCue[]; ref?: ContentSource } {
+  source(input: SourceInput): { title: string; text: string; cues?: SubtitleCue[]; ref?: ContentSource } {
     if (input.projectId) {
       const p = this.deps.project(input.projectId);
       if (!p) throw new YouTubeError('Dit videoproject bestaat niet meer.', 404);
@@ -132,6 +134,15 @@ export class YouTubeService {
   }
 
   async stats(): Promise<{ connected: false; detail: string } | { connected: true; stats: ChannelStats }> {
+    const api = this.deps.channelApi?.();
+    if (api && !api.demo) {
+      try {
+        const [ch, videos] = await Promise.all([api.channel(), api.recentVideos(25)]);
+        return { connected: true, stats: { channelId: ch.id, title: ch.title, subscribers: ch.subscribers, views: ch.views, videoCount: ch.videoCount, videos, origin: 'external', fetchedAt: this.deps.now().toISOString() } };
+      } catch (err) {
+        throw new YouTubeError(`De kanaalcijfers konden niet worden opgehaald: ${(err as Error).message}`, 424);
+      }
+    }
     const check = await this.deps.youtube.check();
     if (check.state !== 'connected' && check.state !== 'demo') return { connected: false, detail: check.detail };
     try {

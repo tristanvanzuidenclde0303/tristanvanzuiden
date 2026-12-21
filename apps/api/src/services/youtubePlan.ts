@@ -1,4 +1,4 @@
-import type { ChannelStats, PlannedVideo, PlanStage, ResearchReport, ThumbnailConcept, TopicBasis, TopicIdea } from '@sbos/types';
+import type { ChannelStats, Evaluation, Experiment, PlannedVideo, PlanStage, RecurringFormat, ResearchReport, ThumbnailConcept, TopicBasis, TopicIdea, UploadGoal, VideoStats } from '@sbos/types';
 import { PLAN_STAGES } from '@sbos/types';
 import type { ModelProvider } from '@sbos/providers';
 import { newId } from '@sbos/agent-core';
@@ -7,6 +7,9 @@ import { YouTubeError } from './youtube';
 
 export const TOPICS = 'youtube_topics';
 export const PLAN = 'youtube_plan';
+export const FORMATS = 'youtube_formats';
+export const EXPERIMENTS = 'youtube_experiments';
+const GOAL_ID = 'youtube_goal';
 
 interface Deps {
   store: BrainStore;
@@ -22,9 +25,19 @@ const TOPICS_SYSTEM = [
   'Je bedenkt YouTube-onderwerpen in het Nederlands.',
   'Gebruik alleen wat je krijgt: kanaalcijfers, onderzoek met genummerde bronnen en het thema. Verzin geen cijfers, trends of bronnen.',
   'Geef ALLEEN een JSON-array terug, zonder uitleg ervoor of erna. Elk element:',
-  '{"title": string, "angle": string (invalshoek, 1 zin), "why": string (waarom nu, met [n] als het uit het onderzoek komt), "format": "long" | "short", "basedOn": ["kanaal" | "research" | "model"], "sources": number[] (bronnummers uit het onderzoek, of [])}',
+  '{"title": string, "angle": string (eigen invalshoek, 1 zin), "why": string (waarom nu, met [n] als het uit het onderzoek komt), "format": "long" | "short", "basedOn": ["kanaal" | "research" | "model"], "sources": number[] (bronnummers uit het onderzoek, of []),',
+  ' "scores": {"demand": 1-5 (vraag bij kijkers), "channelFit": 1-5 (past bij wat op het kanaal werkt), "competition": 1-5 (5 = weinig goede concurrentie), "originality": 1-5 (eigen invalshoek, geen kopie)},',
+  ' "reasons": string[] (2-3 korte redenen waarom het kansrijk is, elk gebaseerd op wat je kreeg), "unknowns": string[] (wat je niet weet en de score onzeker maakt), "trend": string (de trend of vraag erachter, of leeg)}',
   '"basedOn" bevat "kanaal" alleen als het idee op de kanaalcijfers steunt, "research" alleen als het op een bron steunt, anders "model".',
+  'Geef een lage score als je iets niet kunt onderbouwen. Elk idee moet een eigen invalshoek hebben: geen herhaling van een bestaande video.',
 ].join('\n');
+
+/** 1–100 from the four parts; demand weighs most. */
+export function potentialOf(s: { demand: number; channelFit: number; competition: number; originality: number }): number {
+  return Math.round(((s.demand * 0.35 + s.channelFit * 0.25 + s.competition * 0.2 + s.originality * 0.2) / 5) * 100);
+}
+
+const score = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(5, Math.max(1, Math.round(v))) : 1);
 
 const THUMB_SYSTEM = [
   'Je bent thumbnailontwerper voor YouTube. Antwoord in het Nederlands.',
@@ -55,7 +68,7 @@ const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice
 export class YouTubePlanService {
   constructor(private readonly deps: Deps) {}
 
-  async topics(input: { theme: string; researchId?: string; count?: number }): Promise<{ topics: TopicIdea[]; basedOn: { channel: boolean; research?: string; channelDetail?: string } }> {
+  async topics(input: { theme: string; researchId?: string; count?: number; competitors?: string[] }): Promise<{ topics: TopicIdea[]; basedOn: { channel: boolean; research?: string; channelDetail?: string } }> {
     const theme = input.theme.trim();
     if (theme.length < 2) throw new YouTubeError('Geef een thema of niche op, bijvoorbeeld "beleggen voor beginners".');
     const count = Math.min(Math.max(input.count ?? 6, 1), 12);
@@ -65,10 +78,15 @@ export class YouTubePlanService {
     if (channel.connected) {
       const s = channel.stats;
       parts.push(
-        `\nKanaal "${s.title}" (${s.subscribers ?? 'verborgen'} abonnees). Recente video's:`,
-        ...s.videos.slice(0, 15).map((v) => `- ${v.isShort ? 'Short' : 'Video'} "${v.title}": ${v.views} weergaven`),
+        `\nKanaal "${s.title}" (${s.subscribers ?? 'verborgen'} abonnees). Recente video's, best bekeken eerst:`,
+        ...[...s.videos]
+          .sort((a, b) => b.views - a.views)
+          .slice(0, 15)
+          .map((v) => `- ${v.isShort ? 'Short' : 'Video'} "${v.title}": ${v.views} weergaven, ${v.likes ?? '?'} likes, ${v.comments ?? '?'} reacties`),
       );
-    } else parts.push('\nGeen kanaalcijfers beschikbaar: gebruik "kanaal" dus niet in basedOn.');
+    } else parts.push('\nGeen kanaalcijfers beschikbaar: gebruik "kanaal" dus niet in basedOn, en zet channelFit op 3 met een onbekende in "unknowns".');
+    const competitors = (input.competitors ?? []).map((c) => c.trim()).filter(Boolean).slice(0, 5);
+    if (competitors.length) parts.push(`\nConcurrenten die ik volg: ${competitors.join(', ')}. Zoek een invalshoek die zij niet hebben; noem alleen wat in het onderzoek over hen staat.`);
     if (research) {
       parts.push(`\nOnderzoek "${research.question}":\n${research.answer.slice(0, 6000)}`, 'Bronnen:', ...research.sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`));
     } else parts.push('\nGeen onderzoek meegegeven: gebruik "research" dus niet in basedOn en noem geen bronnen.');
@@ -92,6 +110,15 @@ export class YouTubePlanService {
       basedOn = basedOn.filter((b) => (b === 'kanaal' ? channel.connected : b === 'research' ? sources.length > 0 : true));
       if (sources.length && !basedOn.includes('research')) basedOn.push('research');
       if (!basedOn.length) basedOn = ['model'];
+      const sc = (o.scores ?? {}) as Record<string, unknown>;
+      const scores = { demand: score(sc.demand), channelFit: score(sc.channelFit), competition: score(sc.competition), originality: score(sc.originality) };
+      const list = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => str(x, 300)).filter(Boolean).slice(0, n) : []);
+      // What the app knows is missing comes first; the model only adds to it.
+      const uncertain = [
+        ...(channel.connected ? [] : ['Geen kanaalcijfers: of dit past bij je kanaal is een inschatting.']),
+        ...(research ? [] : ['Geen webonderzoek: vraag, trend en concurrentie zijn niet gecontroleerd.']),
+        ...list(o.unknowns, 3),
+      ];
       topics.push(
         this.deps.store.putDocument(TOPICS, {
           id: newId('top'),
@@ -102,6 +129,12 @@ export class YouTubePlanService {
           basedOn: [...new Set(basedOn)],
           sources,
           researchId: research?.id,
+          potential: potentialOf(scores),
+          scores,
+          reasons: list(o.reasons, 3),
+          uncertain,
+          trend: str(o.trend, 300) || undefined,
+          competitors: competitors.length ? competitors : undefined,
           origin: g.demo ? 'demo' : 'model',
           model: g.model,
           createdAt: now,
@@ -113,7 +146,8 @@ export class YouTubePlanService {
   }
 
   listTopics(): TopicIdea[] {
-    return this.deps.store.listDocuments<TopicIdea>(TOPICS, 500).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // Most promising first; older topics without a score after that, newest first.
+    return this.deps.store.listDocuments<TopicIdea>(TOPICS, 500).sort((a, b) => (b.potential ?? -1) - (a.potential ?? -1) || b.createdAt.localeCompare(a.createdAt));
   }
 
   deleteTopic(id: string) {
@@ -145,7 +179,10 @@ export class YouTubePlanService {
     } satisfies PlannedVideo);
   }
 
-  updatePlan(id: string, patch: { title?: string; date?: string; format?: 'long' | 'short'; stage?: PlanStage; notes?: string | null }): PlannedVideo {
+  updatePlan(
+    id: string,
+    patch: { title?: string; date?: string; format?: 'long' | 'short'; stage?: PlanStage; notes?: string | null; packageId?: string | null; releaseId?: string | null; videoId?: string | null },
+  ): PlannedVideo {
     const p = this.item(id);
     if (patch.stage && !PLAN_STAGES.includes(patch.stage)) throw new YouTubeError('Onbekende fase.');
     return this.deps.store.putDocument(PLAN, {
@@ -155,6 +192,9 @@ export class YouTubePlanService {
       ...(patch.format ? { format: patch.format } : {}),
       ...(patch.stage ? { stage: patch.stage } : {}),
       ...(patch.notes !== undefined ? { notes: patch.notes?.trim() || undefined } : {}),
+      ...(patch.packageId !== undefined ? { packageId: patch.packageId ?? undefined } : {}),
+      ...(patch.releaseId !== undefined ? { releaseId: patch.releaseId ?? undefined } : {}),
+      ...(patch.videoId !== undefined ? { videoId: patch.videoId ?? undefined, ...(patch.videoId !== p.videoId ? { evaluation: undefined } : {}) } : {}),
       updatedAt: this.deps.now().toISOString(),
     });
   }
@@ -189,4 +229,145 @@ export class YouTubePlanService {
     const now = this.deps.now().toISOString();
     return this.deps.store.putDocument(PLAN, { ...p, thumbnails: { concepts, origin: g.demo ? ('demo' as const) : ('model' as const), model: g.model, createdAt: now }, updatedAt: now });
   }
+
+  // ---- Recurring formats and upload frequency ----
+
+  formats(): RecurringFormat[] {
+    return this.deps.store.listDocuments<RecurringFormat>(FORMATS, 200).sort((a, b) => a.weekday - b.weekday || a.name.localeCompare(b.name));
+  }
+
+  addFormat(input: Omit<RecurringFormat, 'id' | 'createdAt' | 'active'> & { active?: boolean }): RecurringFormat {
+    return this.deps.store.putDocument<RecurringFormat>(FORMATS, { ...input, name: input.name.trim(), description: input.description?.trim() || undefined, active: input.active ?? true, id: newId('yfm'), createdAt: this.deps.now().toISOString() });
+  }
+
+  updateFormat(id: string, patch: Partial<Omit<RecurringFormat, 'id' | 'createdAt'>>): RecurringFormat {
+    const f = this.deps.store.getDocument<RecurringFormat>(FORMATS, id);
+    if (!f) throw new YouTubeError('Dit format bestaat niet (meer).', 404);
+    return this.deps.store.putDocument<RecurringFormat>(FORMATS, { ...f, ...patch });
+  }
+
+  deleteFormat(id: string) {
+    return { deleted: this.deps.store.deleteDocument(FORMATS, id) };
+  }
+
+  /**
+   * Puts the coming weeks of your active formats in the calendar as ideas. Only dates that are not
+   * planned yet for that format are added; it is your calendar, nothing is published.
+   */
+  fillFromFormats(weeks: number): { added: PlannedVideo[] } {
+    const n = Math.min(Math.max(Math.round(weeks), 1), 12);
+    const today = this.deps.now();
+    const plan = this.plan();
+    const added: PlannedVideo[] = [];
+    for (const f of this.formats().filter((x) => x.active)) {
+      const first = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+      first.setUTCDate(first.getUTCDate() + ((f.weekday - first.getUTCDay() + 7) % 7 || 7));
+      for (let w = 0; w < n; w += f.everyWeeks) {
+        const d = new Date(first.getTime() + w * 7 * 86_400_000).toISOString().slice(0, 10);
+        if (plan.some((p) => p.formatId === f.id && p.date === d) || added.some((p) => p.formatId === f.id && p.date === d)) continue;
+        const item = this.addToPlan({ title: f.name, date: d, format: f.kind, notes: f.description });
+        added.push(this.deps.store.putDocument<PlannedVideo>(PLAN, { ...item, formatId: f.id }));
+      }
+    }
+    return { added };
+  }
+
+  goal(): UploadGoal | undefined {
+    const g = this.deps.store.getDocument<UploadGoal & { id: string }>('settings', GOAL_ID);
+    return g ? { longPerWeek: g.longPerWeek, shortsPerWeek: g.shortsPerWeek } : undefined;
+  }
+
+  setGoal(goal: UploadGoal): UploadGoal {
+    this.deps.store.putDocument('settings', { id: GOAL_ID, ...goal });
+    return goal;
+  }
+
+  /** Goal, what is planned for the next four weeks, and what you really uploaded in the last four (from YouTube). */
+  async frequency(): Promise<{ goal?: UploadGoal; planned: { long: number; shorts: number }; actual?: { long: number; shorts: number; origin: 'external' | 'demo' }; actualDetail?: string; perWeek: { week: string; long: number; shorts: number }[] }> {
+    const now = this.deps.now();
+    const today = now.toISOString().slice(0, 10);
+    const in4 = new Date(now.getTime() + 28 * 86_400_000).toISOString().slice(0, 10);
+    const coming = this.plan().filter((p) => p.date >= today && p.date < in4);
+    const weekOf = (date: string) => {
+      const d = new Date(`${date}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      return d.toISOString().slice(0, 10);
+    };
+    const weeks = new Map<string, { long: number; shorts: number }>();
+    for (const p of coming) {
+      const w = weeks.get(weekOf(p.date)) ?? { long: 0, shorts: 0 };
+      if (p.format === 'short') w.shorts++;
+      else w.long++;
+      weeks.set(weekOf(p.date), w);
+    }
+    const channel = await this.deps.stats().catch(() => ({ connected: false as const, detail: 'Kanaalcijfers niet bereikbaar.' }));
+    let actual: { long: number; shorts: number; origin: 'external' | 'demo' } | undefined;
+    if (channel.connected) {
+      const since = now.getTime() - 28 * 86_400_000;
+      const last = channel.stats.videos.filter((v) => Date.parse(v.publishedAt) >= since);
+      actual = { long: last.filter((v) => !v.isShort).length, shorts: last.filter((v) => v.isShort).length, origin: channel.stats.origin };
+    }
+    return {
+      goal: this.goal(),
+      planned: { long: coming.filter((p) => p.format !== 'short').length, shorts: coming.filter((p) => p.format === 'short').length },
+      actual,
+      actualDetail: channel.connected ? undefined : channel.detail,
+      perWeek: [...weeks.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([week, v]) => ({ week, ...v })),
+    };
+  }
+
+  // ---- Experiments ----
+
+  experiments(): Experiment[] {
+    return this.deps.store.listDocuments<Experiment>(EXPERIMENTS, 200).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  addExperiment(input: Pick<Experiment, 'name' | 'hypothesis' | 'change' | 'metric'> & { planIds?: string[] }): Experiment {
+    const now = this.deps.now().toISOString();
+    return this.deps.store.putDocument<Experiment>(EXPERIMENTS, { ...input, planIds: input.planIds ?? [], status: 'idee', id: newId('yex'), createdAt: now, updatedAt: now });
+  }
+
+  updateExperiment(id: string, patch: Partial<Pick<Experiment, 'name' | 'hypothesis' | 'change' | 'metric' | 'planIds' | 'status' | 'conclusion'>>): Experiment {
+    const e = this.deps.store.getDocument<Experiment>(EXPERIMENTS, id);
+    if (!e) throw new YouTubeError('Dit experiment bestaat niet (meer).', 404);
+    return this.deps.store.putDocument<Experiment>(EXPERIMENTS, { ...e, ...patch, updatedAt: this.deps.now().toISOString() });
+  }
+
+  deleteExperiment(id: string) {
+    return { deleted: this.deps.store.deleteDocument(EXPERIMENTS, id) };
+  }
+
+  // ---- Evaluation after publishing ----
+
+  /**
+   * Compares a published video with your other recent uploads of the same kind, using YouTube's own
+   * numbers. Without a connection there is no evaluation: nothing is estimated.
+   */
+  async evaluate(planId: string, input: { videoId?: string; notes?: string }): Promise<PlannedVideo> {
+    const p = this.item(planId);
+    const videoId = input.videoId ?? p.videoId;
+    if (!videoId) throw new YouTubeError('Kies eerst welke video op YouTube bij dit item hoort.');
+    const channel = await this.deps.stats();
+    if (!channel.connected) throw new YouTubeError(`YouTube is niet verbonden: ${channel.detail} Zonder echte cijfers wordt er niets geëvalueerd.`, 409);
+    const v = channel.stats.videos.find((x) => x.id === videoId);
+    if (!v) throw new YouTubeError('Deze video staat niet tussen je recente uploads. Kies een video uit de lijst.', 404);
+    const evaluation = evaluationOf(v, channel.stats.videos, channel.stats.origin, this.deps.now(), input.notes?.trim() || p.evaluation?.notes);
+    return this.deps.store.putDocument<PlannedVideo>(PLAN, { ...p, videoId, evaluation, updatedAt: this.deps.now().toISOString() });
+  }
+}
+
+/** Verdict from real numbers only: this video against the median of your other uploads of the same kind. */
+export function evaluationOf(v: VideoStats, all: VideoStats[], origin: 'external' | 'demo', now: Date, notes?: string): Evaluation {
+  const same = all.filter((x) => x.id !== v.id && !!x.isShort === !!v.isShort).map((x) => x.views).sort((a, b) => a - b);
+  const med = same.length ? (same.length % 2 ? same[(same.length - 1) / 2] : (same[same.length / 2 - 1] + same[same.length / 2]) / 2) : undefined;
+  const age = Math.max(0, Math.floor((now.getTime() - Date.parse(v.publishedAt)) / 86_400_000));
+  const kind = v.isShort ? 'Shorts' : 'lange video’s';
+  let verdict: string;
+  if (med === undefined) verdict = `Nog geen andere ${kind} om mee te vergelijken. ${v.views.toLocaleString('nl-NL')} weergaven na ${age} dagen.`;
+  else {
+    const ratio = med ? v.views / med : 0;
+    const word = ratio >= 1.5 ? 'duidelijk beter dan' : ratio >= 0.8 ? 'ongeveer gelijk aan' : 'minder dan';
+    verdict = `${v.views.toLocaleString('nl-NL')} weergaven na ${age} dagen: ${word} je gemiddelde ${kind} (mediaan ${Math.round(med).toLocaleString('nl-NL')}).${age < 7 ? ' Let op: de video is nog geen week oud.' : ''}`;
+  }
+  return { videoId: v.id, title: v.title, views: v.views, likes: v.likes, comments: v.comments, channelMedian: med, verdict, notes, origin, at: now.toISOString() };
 }

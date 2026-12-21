@@ -36,12 +36,11 @@ const CATALOG: CatalogItem[] = [
   {
     id: 'youtube',
     name: 'YouTube',
-    description: 'Kanaalcijfers lezen voor analyses en ideeën. Uploaden of publiceren kan nooit.',
-    tools: [],
+    description: 'Kanaalcijfers lezen (met Google-aanmelding ook kijktijd en retentie). Uploaden alleen privé, nadat je titel, beschrijving, thumbnail, video en de upload zelf apart hebt goedgekeurd. Publiceren doe je zelf.',
+    tools: ['youtube.approve_part', 'youtube.upload'],
     provider: 'youtube',
-    readOnly: true,
     agents: ['youtube'],
-    sends: 'Een leesverzoek met je kanaal-ID naar de YouTube Data API.',
+    sends: 'Leesverzoeken naar de YouTube Data API en YouTube Analytics API; na jouw goedkeuring de video, titel, beschrijving en thumbnail (privé).',
   },
   {
     id: 'social',
