@@ -32,12 +32,22 @@ export function PauseButton({ agent, onChanged, small = true }: { agent: AgentSt
   );
 }
 
+/** The newest moment this agent did something, from its log, result or error. */
+export function lastActivity(agent: AgentState): string {
+  const times = [...agent.log.map((l) => l.at), agent.lastResult?.at, agent.lastError?.at].filter((t): t is string => !!t).sort();
+  const t = times[times.length - 1];
+  if (!t) return 'nog niets';
+  const d = new Date(t);
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? `vandaag ${d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}` : d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+}
+
 /** One agent on the team overview: everything at a glance, details one click away. */
 export function TeamCard({ agent, onDetails, onChanged }: { agent: AgentState; onDetails: () => void; onChanged: () => void }) {
   const s = AGENT_STATUS[agent.status];
   const tools = agent.tools_;
   return (
-    <article className={`team-card sig--${s.signal}`} aria-labelledby={`team-${agent.id}`}>
+    <article className={`team-card sig--${s.signal}`} data-agent={agent.id} aria-labelledby={`team-${agent.id}`}>
       <header className="team-card__head">
         <h3 id={`team-${agent.id}`} className="team-card__name">
           {agent.name}
@@ -96,6 +106,7 @@ export function TeamCard({ agent, onDetails, onChanged }: { agent: AgentState; o
         </div>
       </dl>
 
+      <p className="team-card__last small muted">Laatste activiteit: {lastActivity(agent)}</p>
       <footer className="team-card__actions">
         <PauseButton agent={agent} onChanged={onChanged} />
         <Button small variant="primary" onClick={onDetails} aria-label={`Details van ${agent.name}`}>

@@ -481,6 +481,60 @@ export interface TradingDailyReport {
  * What would have to be true before a live connection could even be considered. None of this is built:
  * there is no broker adapter, and live trading stays off.
  */
+/** One condition before a broker adapter may even be built: met, not met, and why. */
+export interface LiveCondition {
+  label: string;
+  met: boolean;
+  detail: string;
+}
+
+const PAPER_MIN_TRADES = 30;
+const PAPER_MIN_DAYS = 90;
+
+/**
+ * The checklist before any broker adapter, from real state only. Live trading stays off even when every item is met:
+ * switching it on is a separate, explicit step that this app does not offer.
+ */
+export function liveTradingChecklist(input: {
+  marketState?: 'connected' | 'not_configured' | 'error' | 'demo';
+  trades: Pick<Trade, 'kind' | 'status' | 'openedAt'>[];
+  policy?: Pick<RiskPolicy, 'dailyLossLimit' | 'weeklyLossLimit' | 'maxPositionPct' | 'requireStop' | 'tradingHours'>;
+  kill?: KillSwitch;
+  now?: Date;
+}): LiveCondition[] {
+  const now = input.now ?? new Date();
+  const paper = input.trades.filter((t) => t.kind === 'paper' && t.status === 'closed');
+  const first = paper.map((t) => new Date(t.openedAt).getTime()).sort((a, b) => a - b)[0];
+  const days = first ? Math.floor((now.getTime() - first) / 86_400_000) : 0;
+  const p = input.policy;
+  const limitsOk = !!p && p.dailyLossLimit !== undefined && p.weeklyLossLimit !== undefined && p.requireStop && !!p.tradingHours && p.maxPositionPct > 0;
+  return [
+    {
+      label: 'Alleen-lezen werkt',
+      met: input.marketState === 'connected',
+      detail: input.marketState === 'connected' ? 'Marktdata komt binnen via een officiële bron.' : 'Er is nog geen werkende alleen-lezen koppeling voor marktdata.',
+    },
+    {
+      label: 'Paper trading getest',
+      met: paper.length >= PAPER_MIN_TRADES && days >= PAPER_MIN_DAYS,
+      detail: `${paper.length} gesloten paper trades over ${days} dagen (nodig: ${PAPER_MIN_TRADES} trades over minstens ${PAPER_MIN_DAYS} dagen).`,
+    },
+    {
+      label: 'Limieten actief',
+      met: limitsOk,
+      detail: limitsOk ? 'Dag- en weeklimiet, maximale positie, verplichte stop en handelstijden staan aan.' : 'Stel dag- en weeklimiet, verplichte stop en handelstijden in onder Risicobeleid.',
+    },
+    {
+      label: 'Kill switch werkt',
+      met: false,
+      detail: input.kill?.at ? 'De kill switch werkt hier; met een broker is hij nog niet getest, want er is geen broker.' : 'Nog nooit gebruikt, en zonder broker niet te testen met echte orders.',
+    },
+    { label: 'Logging werkt', met: true, detail: 'Elke actie in Trading Lab komt in het logboek, met bron en tijd.' },
+    { label: 'Elke echte order via het Approval Center', met: true, detail: 'Ingebouwd: een order kan alleen na jouw goedkeuring per order. Er is nu geen orderfunctie.' },
+    { label: 'Live trading expliciet aangezet', met: false, detail: 'Staat uit. Deze app biedt geen knop om het aan te zetten.' },
+  ];
+}
+
 export const LIVE_TRADING_CONDITIONS = [
   'Minstens drie maanden paper trading met een vastgelegd en gevolgd plan',
   'Een risicobeleid met dag- en weeklimiet, maximale positie, verplichte stop en handelstijden',

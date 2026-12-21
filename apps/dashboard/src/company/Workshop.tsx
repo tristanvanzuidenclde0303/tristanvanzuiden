@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { AgentId, AgentState, AgentStatus, Orchestration } from '@sbos/types';
 import { AGENT_STATUS } from './labels';
 
@@ -83,6 +84,65 @@ function Bot({ status, glyph, big = false }: { status: AgentStatus; glyph: strin
   );
 }
 
+/** How a wire from Jarvis to an agent looks: light flows while it works, amber while it waits, coral on errors, mint when it just finished. */
+export type Wire = 'flow' | 'wait' | 'error' | 'done' | 'idle';
+
+const DONE_FRESH_MS = 30 * 60 * 1000;
+
+export function wireOf(a: AgentState, now = Date.now()): Wire {
+  if (a.status === 'working') return 'flow';
+  if (a.status === 'waiting') return 'wait';
+  if (a.status === 'error') return 'error';
+  if (a.lastResult && now - new Date(a.lastResult.at).getTime() < DONE_FRESH_MS) return 'done';
+  return 'idle';
+}
+
+const MARK: Record<Wire, string | undefined> = { flow: undefined, wait: '⏱', error: '!', done: '✓', idle: undefined };
+const MARK_LABEL: Record<Wire, string> = { flow: 'aan het werk', wait: 'wacht', error: 'fout', done: 'net klaar', idle: 'in rust' };
+
+/** Lines from Jarvis's desk to every agent's desk, measured from the real layout. */
+function Wires({ box, hub, desks, wires }: { box: React.RefObject<HTMLElement | null>; hub: React.RefObject<HTMLElement | null>; desks: React.RefObject<Map<AgentId, HTMLElement>>; wires: [AgentId, Wire][] }) {
+  const [lines, setLines] = useState<{ id: AgentId; d: string; wire: Wire }[]>([]);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const key = wires.map(([id, w]) => `${id}:${w}`).join(',');
+  useEffect(() => {
+    const measure = () => {
+      const b = box.current?.getBoundingClientRect();
+      const h = hub.current?.getBoundingClientRect();
+      if (!b || !h || !b.width) return;
+      const hx = h.left + h.width / 2 - b.left;
+      const hy = h.bottom - b.top - 2;
+      setSize({ w: b.width, h: b.height });
+      setLines(
+        wires.flatMap(([id, wire]) => {
+          const el = desks.current?.get(id)?.getBoundingClientRect();
+          if (!el) return [];
+          const x = el.left + el.width / 2 - b.left;
+          const y = el.top + 14 - b.top;
+          const my = (hy + y) / 2;
+          return [{ id, wire, d: `M${hx.toFixed(1)},${hy.toFixed(1)} C${hx.toFixed(1)},${my.toFixed(1)} ${x.toFixed(1)},${my.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}` }];
+        }),
+      );
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined;
+    if (box.current) ro?.observe(box.current);
+    return () => ro?.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (!size.w) return null;
+  return (
+    <svg className="workshop__wires" width={size.w} height={size.h} aria-hidden="true" focusable="false">
+      {lines.map((l) => (
+        <g key={l.id} className={`wire wire--${l.wire}`} data-agent={l.id}>
+          <path d={l.d} className="wire__base" />
+          {l.wire === 'flow' && <path d={l.d} className="wire__flow" />}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /**
  * The workshop: your agents as little figures at their desks, with Jarvis (the Orchestrator)
  * in the middle. A click opens an agent's details.
@@ -95,9 +155,14 @@ export function Workshop({ agents, current, onOpen }: { agents: AgentState[]; cu
   const partOf = (id: AgentId) => live?.parts.findIndex((p) => p.agentId === id && !['completed', 'cancelled', 'failed'].includes(p.status)) ?? -1;
   const phase = live?.phases.find((p) => p.state === 'active' || p.state === 'waiting') ?? live?.phases.find((p) => p.state === 'pending');
   const working = agents.filter((a) => a.status === 'working').length;
+  const box = useRef<HTMLElement>(null);
+  const hub = useRef<HTMLDivElement>(null);
+  const desks = useRef(new Map<AgentId, HTMLElement>());
+  const wires: [AgentId, Wire][] = team.map((a) => [a.id, wireOf(a)]);
 
   return (
-    <section className="workshop" aria-labelledby="workshop-title">
+    <section ref={box} className="workshop" aria-labelledby="workshop-title">
+      <Wires box={box} hub={hub} desks={desks} wires={wires} />
       <h2 id="workshop-title" className="sr-only">
         Werkplaats
       </h2>
@@ -106,8 +171,8 @@ export function Workshop({ agents, current, onOpen }: { agents: AgentState[]; cu
       </p>
 
       {jarvis && (
-        <div className="workshop__hub">
-          <button type="button" className={`desk desk--hub sig--${AGENT_STATUS[jarvis.status].signal}`} onClick={() => onOpen('jarvis')} aria-label={`Jarvis, Orchestrator: ${AGENT_STATUS[jarvis.status].label}. ${phase ? `${phase.label}: ${phase.detail}` : 'Klaar voor een opdracht.'}`}>
+        <div className="workshop__hub" ref={hub}>
+          <button type="button" data-agent="jarvis" className={`desk desk--hub sig--${AGENT_STATUS[jarvis.status].signal}`} onClick={() => onOpen('jarvis')} aria-label={`Jarvis, Orchestrator: ${AGENT_STATUS[jarvis.status].label}. ${phase ? `${phase.label}: ${phase.detail}` : 'Klaar voor een opdracht.'}`}>
             <span className={`holo ${live ? 'holo--on' : ''}`} aria-hidden="true">
               <span />
               <span />
@@ -125,9 +190,21 @@ export function Workshop({ agents, current, onOpen }: { agents: AgentState[]; cu
           const s = AGENT_STATUS[a.status];
           const part = partOf(a.id);
           const task = a.activeJob ? (a.activeJob.step ?? a.activeJob.title) : a.paused ? 'Gepauzeerd door jou' : a.lastError ? a.lastError.error : a.queued ? `${a.queued} in de wachtrij` : 'Geen taak';
+          const wire = wireOf(a);
           return (
-            <li key={a.id}>
-              <button type="button" className={`desk sig--${s.signal}`} onClick={() => onOpen(a.id)} aria-label={`${a.name}: ${s.label}. ${task}`}>
+            <li
+              key={a.id}
+              ref={(el) => {
+                if (el) desks.current.set(a.id, el);
+                else desks.current.delete(a.id);
+              }}
+            >
+              <button type="button" data-agent={a.id} className={`desk desk--${wire} sig--${s.signal}`} onClick={() => onOpen(a.id)} aria-label={`${a.name}: ${s.label}. ${task}`}>
+                {MARK[wire] && (
+                  <span className={`desk__mark desk__mark--${wire}`} title={MARK_LABEL[wire]} aria-hidden="true">
+                    {MARK[wire]}
+                  </span>
+                )}
                 {part >= 0 && live && (
                   <span className="desk__ticket" aria-hidden="true">
                     Deeltaak {part + 1}/{live.parts.length}

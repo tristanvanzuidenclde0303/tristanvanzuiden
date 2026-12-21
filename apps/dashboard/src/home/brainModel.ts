@@ -133,6 +133,25 @@ export interface BrainGeometry {
   nodes: BrainNode[];
   /** Pairs of node indexes. */
   edges: [number, number][];
+  /** Curved lines over the cortex (the gyri of the glass brain), each a list of points. */
+  strands: { pts: Vec3[]; region: RegionId }[];
+  /** Far-away stars around the brain, with a few faint links between them. */
+  stars: { p: Vec3; gold: boolean }[];
+}
+
+/** A point on one hemisphere for a direction on the unit sphere (the same shape the nodes use). */
+function hemiShape(side: number, [x, y, z]: Vec3): Vec3 {
+  const front = 1 - 0.14 * Math.max(0, z) + 0.04 * Math.max(0, -z);
+  let px = x * front;
+  const py = (y < 0 ? y * 0.62 : y * (1 - 0.18 * Math.max(0, -z))) * front;
+  if (side * px < -0.84) px = side * -0.84;
+  return [px, py, z];
+}
+
+function hemiPoint(side: number, d: Vec3): Vec3 {
+  const s = hemiShape(side, d);
+  const fold = 1 + 0.05 * Math.sin(d[0] * 9 + d[1] * 5) * Math.sin(d[2] * 8 - d[1] * 6);
+  return [side * 0.36 + s[0] * 0.42 * fold, 0.1 + s[1] * 0.6 * fold, s[2] * 0.98 * fold];
 }
 
 /** Which area a point belongs to. The order of the checks matters. */
@@ -192,15 +211,8 @@ export function buildBrain(seed = 7): BrainGeometry {
   for (const side of [-1, 1]) {
     // a hemisphere: flatter underneath, a little narrower at the front, flat along the middle
     add(
-      shell([side * 0.36, 0.1, 0], [0.42, 0.6, 0.98], 420, rand, ([x, y, z]) => {
-        // narrower and lower at the front (frontal lobe), fuller at the back (occipital)
-        const front = 1 - 0.14 * Math.max(0, z) + 0.04 * Math.max(0, -z);
-        let px = x * front;
-        // flat underneath, a domed top that slopes down to the back
-        const py = (y < 0 ? y * 0.62 : y * (1 - 0.18 * Math.max(0, -z))) * front;
-        if (side * px < -0.84) px = side * -0.84; // the long fissure between the halves
-        return [px, py, z];
-      }),
+      // narrower and lower at the front, fuller at the back, flat underneath, flat along the middle
+      shell([side * 0.36, 0.1, 0], [0.42, 0.6, 0.98], 420, rand, (d) => hemiShape(side, d)),
       'cortex',
     );
     add(shell([side * 0.5, -0.22, 0.12], [0.26, 0.24, 0.58], 90, rand), 'temporal');
@@ -219,7 +231,7 @@ export function buildBrain(seed = 7): BrainGeometry {
     raw.push({ p: [Math.sin(b) * Math.cos(a) * r, 0.06 + Math.cos(b) * r * 0.8, 0.06 + Math.sin(b) * Math.sin(a) * r], part: 'core' });
   }
 
-  const nodes: BrainNode[] = raw.map(({ p, part }) => ({ p, part, region: regionOf(p, part), spark: part === 'core' ? rand() < 0.45 : rand() < 0.16 }));
+  const nodes: BrainNode[] = raw.map(({ p, part }) => ({ p, part, region: regionOf(p, part), spark: part === 'core' ? rand() < 0.45 : rand() < 0.1 }));
 
   // Link each node to its nearest neighbours in the same part (core nodes also reach the cortex).
   const edges: [number, number][] = [];
@@ -247,5 +259,36 @@ export function buildBrain(seed = 7): BrainGeometry {
       edges.push([i, j]);
     }
   }
-  return { nodes, edges };
+  // Gyri: winding lines over each hemisphere, from the front to the back, like folds in glass.
+  const strands: { pts: Vec3[]; region: RegionId }[] = [];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 26; k++) {
+      const y0 = -0.5 + (k / 25) * 1.42; // from low on the side up over the top
+      const phase = rand() * Math.PI * 2;
+      const amp = 0.05 + rand() * 0.07;
+      const freq = 3 + (k % 4);
+      const pts: Vec3[] = [];
+      for (let i = 0; i <= 56; i++) {
+        const u = 0.06 + (i / 56) * (Math.PI - 0.12); // front to back
+        const y = Math.max(-0.95, Math.min(0.97, y0 + amp * Math.sin(u * freq + phase)));
+        const ring = Math.sqrt(1 - y * y);
+        const z = Math.cos(u) * ring;
+        const x = side * Math.sqrt(Math.max(0, 1 - y * y - z * z));
+        const p = hemiPoint(side, [x, y, z]);
+        if (p[1] < -0.28) continue;
+        pts.push(p);
+      }
+      if (pts.length > 6) strands.push({ pts, region: regionOf(pts[Math.floor(pts.length / 2)], 'cortex') });
+    }
+  }
+
+  // Stars: a wide, sparse shell far behind and around the brain.
+  const stars: { p: Vec3; gold: boolean }[] = [];
+  for (let i = 0; i < 140; i++) {
+    const a = rand() * Math.PI * 2;
+    const b = Math.acos(2 * rand() - 1);
+    const r = 1.7 + rand() * 1.6;
+    stars.push({ p: [Math.sin(b) * Math.cos(a) * r * 1.4, Math.cos(b) * r * 0.75, Math.sin(b) * Math.sin(a) * r], gold: rand() < 0.35 });
+  }
+  return { nodes, edges, strands, stars };
 }

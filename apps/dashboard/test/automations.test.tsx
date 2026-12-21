@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { Automations } from '../src/sections/Automations';
+import { NightShift } from '../src/sections/NightShift';
 
 const automation = {
   id: 'daily-briefing',
@@ -47,7 +48,9 @@ const run = {
   summary: '3 focuspunten',
 };
 
-function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean; problems?: string[] } = { running: false, enabled: false, fromEnv: false }, withResearch = false, report?: unknown) {
+let night = { paused: false, videoJobs: [] as unknown[] };
+
+function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean; problems?: string[] } = { running: false, enabled: false, fromEnv: false }, withResearch = false, report?: unknown, nightShift = false) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -59,16 +62,24 @@ function setup(scheduler: { running: boolean; enabled: boolean; fromEnv: boolean
       if (url === '/api/agents') return json([{ id: 'work', name: 'Work Agent' }, { id: 'research', name: 'Research Agent' }]);
       if (url === '/api/research') return json({ status: 'pending_approval', approvalId: 'apr1', logId: 'l1' });
       if (url === '/api/automations/scheduler') return json({ ...scheduler, running: true, enabled: true });
+      if (url === '/api/usage') return json({ today: { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 }, settings: { paused: night.paused } });
+      if (url === '/api/video/jobs') return json(night.videoJobs);
+      if (url.endsWith('/cancel')) return json({ id: 'v1', status: 'cancelled' });
       if (url === '/api/night-shift/report') return json(report ?? { since: '2026-12-16T17:00:00.000Z', generatedAt: '2026-12-17T07:00:00.000Z', paused: false, scheduler: { running: false, enabled: 0 }, runs: [], agents: [], drafts: [], videosReady: [], rendersRunning: 0, errors: [], approvalsPending: 0, costUsd: 0, costKnown: true, modelCalls: 0 });
       return json({ id: 'n1', status: 'open' });
     }),
   );
   const navigate = vi.fn();
-  render(<Automations health={undefined} mode="live" status={{} as never} navigate={navigate} />);
+  const Page = nightShift ? NightShift : Automations;
+  render(<Page health={undefined} mode="live" status={{} as never} navigate={navigate} />);
   return { calls, navigate };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  night = { paused: false, videoJobs: [] };
+  localStorage.removeItem('sbos:automations-hidden');
+});
 
 describe('Automations', () => {
   it('says what a job sends, and that it waits for the planner', async () => {
@@ -133,7 +144,7 @@ describe('Automations', () => {
 
   it('shows a morning report, what it may do at night, and cost and sources per job', async () => {
     const report = { since: '2026-12-16T17:00:00.000Z', generatedAt: '2026-12-17T07:00:00.000Z', paused: true, pausedAt: '2026-12-17T06:00:00.000Z', scheduler: { running: true, enabled: 1 }, runs: [{ id: 'r1', automationId: 'daily-briefing', name: 'Dagelijkse briefing', agentId: 'work', status: 'error', startedAt: '2026-12-17T06:00:00.000Z', summary: '', error: 'kapot', drafts: 0, sources: ['taken'] }], agents: ['work'], drafts: [], videosReady: [{ id: 'v', name: 'Testvideo', stage: 'goedgekeurd' }], rendersRunning: 1, errors: ['Dagelijkse briefing: kapot'], approvalsPending: 2, costUsd: 0.12, costKnown: true, modelCalls: 3 };
-    setup(undefined, false, report);
+    setup(undefined, false, report, true);
     expect(await screen.findByRole('heading', { name: 'Ochtendrapport' })).toBeTruthy();
     expect(screen.getByText(/Alles staat op pauze/).textContent).toMatch(/1 render\(s\) lopen nog en mogen afmaken/);
     expect(screen.getByText('Dagelijkse briefing: kapot')).toBeTruthy();
@@ -142,5 +153,41 @@ describe('Automations', () => {
     const rules = screen.getByRole('region', { name: 'Wat een automation nooit doet' });
     expect(within(rules).getByText('Mag ’s nachts')).toBeTruthy();
     expect(within(rules).getByText('externe berichten sturen')).toBeTruthy();
+  });
+});
+
+describe('Automations: hide without deleting', () => {
+  it('hides a switched-off automation and brings it back; one that is on cannot be hidden', async () => {
+    const { calls } = setup(undefined, true);
+    const hideOn = await screen.findByRole('button', { name: 'Verberg Dagelijkse briefing' });
+    expect(hideOn).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Verberg Geplande research' }));
+    expect(screen.queryByRole('heading', { name: 'Geplande research' })).toBeNull();
+    expect(screen.getByText('Verborgen (1)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Geplande research weer tonen' }));
+    expect(await screen.findByRole('button', { name: 'Verberg Geplande research' })).toBeInTheDocument();
+    // nothing was deleted on the server
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+  });
+});
+
+describe('Night Shift: pause and renders', () => {
+  it('says clearly that everything is paused, and lets you cancel a render that is still running', async () => {
+    night = { paused: true, videoJobs: [{ id: 'v1', title: 'Render: Intro', status: 'processing', progress: 40 }, { id: 'v2', title: 'Render: Oud', status: 'completed', progress: 100 }] };
+    const { calls } = setup(undefined, false, undefined, true);
+    expect(await screen.findByText(/Alles staat op pauze\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Een render die al loopt maakt zich af/)).toBeInTheDocument();
+    const renders = screen.getByRole('region', { name: 'Renders' });
+    expect(within(renders).queryByText('Render: Oud')).toBeNull();
+    fireEvent.click(within(renders).getByRole('button', { name: 'Annuleer Render: Intro' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/video/jobs/v1/cancel')).toBe(true));
+  });
+
+  it('never starts a render itself, and says so', async () => {
+    setup(undefined, false, undefined, true);
+    const renders = await screen.findByRole('region', { name: 'Renders' });
+    expect(within(renders).getByText(/Night Shift start er nooit zelf een/)).toBeInTheDocument();
+    expect(await within(renders).findByText('Er loopt nu geen render.')).toBeInTheDocument();
+    expect(screen.queryByText(/Alles staat op pauze/)).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AgentId, AgentState, Orchestration, OrchestrationPhase } from '@sbos/types';
 import { JOB_STATUS, when } from './labels';
 import { Progress } from './AgentCard';
+import { FinalReport } from './FinalReport';
 
 const PHASE_SIGNAL: Record<OrchestrationPhase['state'], string> = {
   done: 'teal',
@@ -145,27 +146,11 @@ export function OrchestratorPanel({
           </div>
 
           {current.report && (
-            <details className="orch-report">
+            <details className="orch-report" open={current.status === 'completed'}>
               <summary className="small">
                 <strong>Eindrapport</strong> · {current.report.summary}
               </summary>
-              {current.report.done.length > 0 && (
-                <ul className="plain-list small">
-                  {current.report.done.map((d) => (
-                    <li key={d}>{d}</li>
-                  ))}
-                </ul>
-              )}
-              {current.report.uncertainties.length > 0 && (
-                <>
-                  <h4 className="small muted">Onzeker of open</h4>
-                  <ul className="plain-list small">
-                    {current.report.uncertainties.map((u) => (
-                      <li key={u}>{u}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
+              <FinalReport report={current.report} />
             </details>
           )}
         </>

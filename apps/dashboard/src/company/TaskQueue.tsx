@@ -7,6 +7,7 @@ import { useAction, useApi } from '../useApi';
 import { useHashItem } from '../hashItem';
 import { SectionHeader } from '../components/common';
 import { Progress } from './AgentCard';
+import { FinalReport } from './FinalReport';
 import { JOB_STATUS, PRIORITY, usageLine, when } from './labels';
 import '../home/home.css';
 import './company.css';
@@ -388,18 +389,26 @@ function JobDetail({ id, agents, onChanged, navigate }: { id: string; agents?: A
         </section>
       )}
 
-      {(job.report || job.result) && (
+      {job.report && (
+        <>
+          {job.result && <OriginBadge origin={job.result.origin} />}
+          <FinalReport report={job.report} title={job.childIds.length ? 'Eindrapport van Jarvis' : 'Eindrapport'} />
+          {job.result?.links.length ? (
+            <div className="inline-actions">
+              {job.result.links.map((l) => (
+                <Button key={l.label} small onClick={() => navigate(l.section as Parameters<typeof navigate>[0], l.id)}>
+                  {l.label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+        </>
+      )}
+      {!job.report && job.result && (
         <section className="run__result" aria-label="Rapport">
           <h3 className="small">Rapport</h3>
-          {job.result && <OriginBadge origin={job.result.origin} />}
-          <p>{job.report?.summary ?? job.result?.summary}</p>
-          {job.report && job.report.done.length > 0 && (
-            <ul className="plain-list small">
-              {job.report.done.map((d, i) => (
-                <li key={i}>✓ {d}</li>
-              ))}
-            </ul>
-          )}
+          <OriginBadge origin={job.result.origin} />
+          <p>{job.result.summary}</p>
           {job.result?.links.length ? (
             <div className="inline-actions">
               {job.result.links.map((l) => (

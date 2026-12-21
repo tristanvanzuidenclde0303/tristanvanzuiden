@@ -1,5 +1,5 @@
 import { NoMarketData, type MarketDataProvider } from '@sbos/providers';
-import { LIVE_TRADING_CONDITIONS, backtestPolicy, insideTradingHours, RISK_DEFAULTS, type Trade } from '@sbos/types';
+import { LIVE_TRADING_CONDITIONS, backtestPolicy, liveTradingChecklist, insideTradingHours, RISK_DEFAULTS, type Trade } from '@sbos/types';
 import { startServer } from './helpers';
 
 const paper = { kind: 'paper', instrument: 'AAPL', direction: 'long', entryPrice: 100, quantity: 10, stopPrice: 95, hypothesis: { statement: 'x' } };
@@ -149,5 +149,41 @@ describe('backtest on your own trades', () => {
     } finally {
       await s.close();
     }
+  });
+});
+
+describe('live trading checklist', () => {
+  const policy = { dailyLossLimit: 50, weeklyLossLimit: 150, maxPositionPct: 10, requireStop: true, tradingHours: { start: '09:00', end: '17:30', weekdaysOnly: true } };
+  const now = new Date('2026-12-21T12:00:00Z');
+  const paper = (n: number, firstDaysAgo: number) =>
+    Array.from({ length: n }, (_, i) => ({ kind: 'paper' as const, status: 'closed' as const, openedAt: new Date(now.getTime() - (firstDaysAgo - i * 0.1) * 86_400_000).toISOString() }));
+
+  it('only marks what is really true, and live trading is never on', () => {
+    const list = liveTradingChecklist({ marketState: 'not_configured', trades: [], policy: undefined, kill: { on: false }, now });
+    const byLabel = Object.fromEntries(list.map((c) => [c.label, c.met]));
+    expect(byLabel['Alleen-lezen werkt']).toBe(false);
+    expect(byLabel['Paper trading getest']).toBe(false);
+    expect(byLabel['Limieten actief']).toBe(false);
+    expect(byLabel['Kill switch werkt']).toBe(false);
+    expect(byLabel['Live trading expliciet aangezet']).toBe(false);
+    expect(list).toHaveLength(7);
+  });
+
+  it('needs enough paper trades over enough time, and all limits', () => {
+    const ok = liveTradingChecklist({ marketState: 'connected', trades: paper(30, 100), policy, kill: { on: false, at: '2026-12-01T00:00:00Z' }, now });
+    const met = (label: string) => ok.find((c) => c.label === label)!.met;
+    expect(met('Alleen-lezen werkt')).toBe(true);
+    expect(met('Paper trading getest')).toBe(true);
+    expect(met('Limieten actief')).toBe(true);
+    // still off: no broker to test the kill switch against, and no switch for live trading
+    expect(met('Kill switch werkt')).toBe(false);
+    expect(met('Live trading expliciet aangezet')).toBe(false);
+
+    const tooFew = liveTradingChecklist({ marketState: 'connected', trades: paper(10, 100), policy, now });
+    expect(tooFew.find((c) => c.label === 'Paper trading getest')!.met).toBe(false);
+    const tooShort = liveTradingChecklist({ marketState: 'connected', trades: paper(40, 20), policy, now });
+    expect(tooShort.find((c) => c.label === 'Paper trading getest')!.met).toBe(false);
+    const noWeekly = liveTradingChecklist({ marketState: 'connected', trades: [], policy: { ...policy, weeklyLossLimit: undefined }, now });
+    expect(noWeekly.find((c) => c.label === 'Limieten actief')!.met).toBe(false);
   });
 });

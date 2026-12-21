@@ -8,6 +8,7 @@ import { useHashItem } from '../hashItem';
 import { SectionHeader } from '../components/common';
 import { Tabs } from '../components/Tabs';
 import { AgentDetail } from './AgentCard';
+import { ActivityStream, DeckStats } from './CommandDeck';
 import { OrchestratorPanel } from './Orchestrator';
 import { PauseButton, TeamCard } from './TeamCard';
 import { Workshop } from './Workshop';
@@ -35,12 +36,16 @@ const readView = (): View => {
 export function AgentsPage({ mode, navigate }: SectionProps) {
   const agents = useApi(() => api.agents(), [mode], 4000);
   const orch = useApi(() => api.orchestrator(), [mode], 4000);
+  const jobs = useApi(() => api.jobs({ limit: 40 }), [mode], 5000);
+  const usage = useApi(() => api.usage(), [mode], 15_000);
   const selected = useHashItem();
   const [view, setView] = useState<View>(readView);
   const agent = agents.data?.find((a) => a.id === selected);
   const reload = () => {
     agents.reload();
     orch.reload();
+    jobs.reload();
+    usage.reload();
   };
   const choose = (v: View) => {
     setView(v);
@@ -54,9 +59,6 @@ export function AgentsPage({ mode, navigate }: SectionProps) {
   const go = navigate as (section: string, id?: string) => void;
 
   const list = agents.data ?? [];
-  const working = list.filter((a) => a.status === 'working').length;
-  const waiting = list.filter((a) => a.status === 'waiting').length;
-  const paused = list.filter((a) => a.paused).length;
 
   return (
     <div className="company team-page">
@@ -70,18 +72,7 @@ export function AgentsPage({ mode, navigate }: SectionProps) {
 
       {agents.data && (
         <>
-          <p className="team-summary">
-            <span>
-              <strong>{working}</strong> aan het werk
-            </span>
-            <span>
-              <strong>{waiting}</strong> wacht op jou
-            </span>
-            <span>
-              <strong>{paused}</strong> gepauzeerd
-            </span>
-            <span className="muted">{list.length} agents</span>
-          </p>
+          <DeckStats agents={list} jobs={jobs.data} usage={usage.data} onChanged={reload} onNew={() => navigate('command')} />
 
           <Tabs id="agents-view" label="Weergave" tabs={VIEWS} value={view} onChange={choose} />
           <div id="agents-view-panel" role="tabpanel" aria-labelledby={`agents-view-tab-${view}`}>
@@ -98,7 +89,10 @@ export function AgentsPage({ mode, navigate }: SectionProps) {
             )}
           </div>
 
-          <OrchestratorPanel items={orch.data} agents={list} error={!!orch.error} navigate={go} />
+          <div className="deck-lower">
+            <OrchestratorPanel items={orch.data} agents={list} error={!!orch.error} navigate={go} />
+            <ActivityStream jobs={jobs.data} agents={list} error={!!jobs.error} />
+          </div>
         </>
       )}
 

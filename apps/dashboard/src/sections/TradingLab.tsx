@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { HYPOTHESIS_OUTCOMES, HYPOTHESIS_OUTCOME_LABELS, type HypothesisOutcome } from '@sbos/types';
+import { HYPOTHESIS_OUTCOMES, HYPOTHESIS_OUTCOME_LABELS, liveTradingChecklist, type HypothesisOutcome } from '@sbos/types';
 import { Button, Chip, ErrorState, Field, LoadingState, OriginBadge, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api, type TradeWithMetrics } from '../api';
@@ -107,7 +107,7 @@ export function TradingLab({ mode }: SectionProps) {
           <div className="two-col">
             <div className="stack">
               {g && <RiskPolicyPanel policy={g.policy} lossToday={g.lossToday ?? 0} lossThisWeek={g.lossThisWeek} tradesToday={g.tradesToday} currency={currency} onSaved={guard.reload} />}
-              <LiveTradingPanel />
+              <LiveTradingPanel conditions={g ? liveTradingChecklist({ marketState: g.market.check.state, trades: trades.data ?? [], policy: g.policy, kill: g.kill }) : undefined} />
             </div>
             <div className="stack">
               <DailyReportPanel currency={currency} version={logVersion} />

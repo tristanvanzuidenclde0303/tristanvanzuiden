@@ -116,22 +116,51 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
     const box = wrap.current;
     const ctx = el?.getContext?.('2d');
     if (!el || !box || !ctx) return; // no canvas (tests, very old browsers): the area buttons still work
-    const { nodes, edges } = brain();
-    // Palette: iris violet body, silver-white core and synapses, turquoise where you point, gold for agents at work, rose for errors.
+    const { nodes, edges, strands, stars } = brain();
+    // Neural Aurora, after the glass-brain reference: icy blue glass, amber synapses, an ultraviolet core,
+    // cyan where you point, ultraviolet pulses where agents work, amber where they wait, coral on errors.
     const glow = {
-      body: sprite('rgba(150,118,255,1)'),
-      spark: sprite('rgba(226,220,255,1)'),
-      teal: sprite('rgba(46,230,214,1)'),
-      core: sprite('rgba(236,232,255,1)'),
-      gold: sprite('rgba(245,196,81,1)'),
-      rose: sprite('rgba(255,92,122,1)'),
+      body: sprite('rgba(126,170,255,1)'),
+      spark: sprite('rgba(255,181,71,1)'),
+      teal: sprite('rgba(47,230,255,1)'),
+      core: sprite('rgba(170,140,255,1)'),
+      gold: sprite('rgba(255,181,71,1)'),
+      rose: sprite('rgba(255,111,97,1)'),
+      violet: sprite('rgba(155,123,255,1)'),
+      star: sprite('rgba(150,190,255,1)', 32),
     };
-    const actGlow = { working: glow.gold, waiting: glow.teal, error: glow.rose } as const;
+    const actGlow = { working: glow.violet, waiting: glow.gold, error: glow.rose } as const;
+    // a few faint links between nearby stars, worked out once
+    const starLinks: [number, number][] = [];
+    for (let i = 0; i < stars.length; i++)
+      for (let j = i + 1; j < stars.length; j++) {
+        const a = stars[i].p;
+        const b = stars[j].p;
+        if ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 < 0.28 && starLinks.length < 120) starLinks.push([i, j]);
+      }
+    // edges a collaboration flow can run along: inside an area, or from the core outwards
+    const regionEdges = new Map<string, number[]>();
+    edges.forEach(([a, b], i) => {
+      const key = nodes[a].part === 'core' || nodes[b].part === 'core' ? `core>${nodes[a].part === 'core' ? nodes[b].region : nodes[a].region}` : nodes[a].region === nodes[b].region ? nodes[a].region : '';
+      if (!key) return;
+      if (!regionEdges.has(key)) regionEdges.set(key, []);
+      regionEdges.get(key)!.push(i);
+    });
     const sx = new Float32Array(nodes.length);
     const sy = new Float32Array(nodes.length);
     const sz = new Float32Array(nodes.length);
     const ss = new Float32Array(nodes.length);
-    const pulses = Array.from({ length: 16 }, () => ({ e: Math.floor(Math.random() * edges.length), t: Math.random() }));
+    const pulses = Array.from({ length: 22 }, () => ({ e: Math.floor(Math.random() * edges.length), t: Math.random(), flow: false }));
+    /** While two or more areas work, most pulses run from the core into those areas: agents working together. */
+    const nextEdge = (): { e: number; flow: boolean } => {
+      const working = Object.entries(activityRef.current).filter(([, a]) => a === 'working').map(([r]) => r);
+      if (working.length >= 2 && Math.random() < 0.8) {
+        const r = working[Math.floor(Math.random() * working.length)];
+        const pool = Math.random() < 0.55 ? regionEdges.get(`core>${r}`) ?? regionEdges.get(r) : regionEdges.get(r);
+        if (pool?.length) return { e: pool[Math.floor(Math.random() * pool.length)], flow: true };
+      }
+      return { e: Math.floor(Math.random() * edges.length), flow: false };
+    };
     let w = 0;
     let h = 0;
     let dpr = 1;
@@ -186,7 +215,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
           p.t += dt * (busy ? 1.6 : 0.55);
           if (p.t >= 1) {
             p.t = 0;
-            p.e = Math.floor(Math.random() * edges.length);
+            Object.assign(p, nextEdge());
           }
         }
         dirty.current = true;
@@ -204,7 +233,8 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
       const sp = Math.sin(v.pitch);
       // the brain is about 2 long and 1.6 high with its stem: fit it to the stage
       // on a narrow (portrait) screen the width limits it: let it use nearly all of it
-      const scale = Math.min(w / (w < h ? 1.8 : 2.2), h / 1.75) * CAMERA * 1.02 * v.zoom;
+      // fills about 85-90% of the stage
+      const scale = Math.min(w / (w < h ? 1.75 : 2.2), h / 1.82) * CAMERA * 1.02 * v.zoom;
       const lit = hover.current ?? activeRef.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -216,6 +246,58 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         sy[i] = y;
         sz[i] = z;
         ss[i] = f;
+      }
+
+      // stars far around the brain; they turn slower (parallax)
+      {
+        const pcy = Math.cos(v.yaw * 0.35);
+        const psy = Math.sin(v.yaw * 0.35);
+        const pts = stars.map((st) => project(st.p, pcy, psy, cp, sp, scale * 0.82));
+        ctx.lineWidth = 0.6;
+        ctx.strokeStyle = 'rgba(120,160,255,0.07)';
+        ctx.beginPath();
+        for (const [a, b] of starLinks) {
+          ctx.moveTo(pts[a][0], pts[a][1]);
+          ctx.lineTo(pts[b][0], pts[b][1]);
+        }
+        ctx.stroke();
+        for (let i = 0; i < stars.length; i++) {
+          const img = stars[i].gold ? glow.gold : glow.star;
+          if (!img) continue;
+          const size = (stars[i].gold ? 7 : 5) * (pts[i][3] / CAMERA / 60);
+          ctx.globalAlpha = stars[i].gold ? 0.55 : 0.4;
+          ctx.drawImage(img, pts[i][0] - size / 2, pts[i][1] - size / 2, size, size);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // soft volumetric glow inside the glass
+      {
+        const [gx, gy, , gf] = project([0, 0.05, 0], cy, sy_, cp, sp, scale);
+        const rad = gf * 1.05;
+        const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
+        g.addColorStop(0, 'rgba(110,90,255,0.16)');
+        g.addColorStop(0.45, 'rgba(60,110,255,0.07)');
+        g.addColorStop(1, 'rgba(20,30,80,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
+      }
+
+      // gyri: curved glass lines over the cortex, brighter at the front, cyan in the chosen area
+      ctx.lineWidth = 1.15;
+      for (const st of strands) {
+        const isLit = !!lit && st.region === lit;
+        ctx.beginPath();
+        let zSum = 0;
+        st.pts.forEach((pt, i) => {
+          const [x, y, z] = project(pt, cy, sy_, cp, sp, scale);
+          zSum += z;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        const depth = (zSum / st.pts.length + 1.2) / 2.4;
+        ctx.strokeStyle = isLit ? `rgba(47,230,255,${0.25 + depth * 0.5})` : `rgba(150,195,255,${0.05 + depth * 0.36})`;
+        ctx.stroke();
       }
 
       // links, in three depth bands so the back of the brain fades
@@ -235,8 +317,8 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
             any = true;
           }
           if (!any) continue;
-          const alpha = [0.05, 0.12, 0.22][band];
-          ctx.strokeStyle = litPass ? `rgba(46,230,214,${alpha * 2.4})` : `rgba(150,118,255,${alpha})`;
+          const alpha = [0.04, 0.09, 0.17][band];
+          ctx.strokeStyle = litPass ? `rgba(47,230,255,${alpha * 2.6})` : `rgba(130,160,255,${alpha})`;
           ctx.stroke();
         }
       }
@@ -252,8 +334,8 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         const base = ss[i] / CAMERA / 60;
         const img = isLit ? glow.teal : act ? actGlow[act] : n.part === 'core' ? glow.core : n.spark ? glow.spark : glow.body;
         if (!img) continue;
-        const size = (isLit ? 13 : n.spark ? 9 : act ? 10 : 6.5) * base * (0.5 + depth * 0.65) * (n.part === 'core' ? 1.25 : 1);
-        ctx.globalAlpha = Math.max(0.08, Math.min(1, 0.15 + depth * 0.9)) * (isLit ? 1 : act ? 0.85 * breath : n.spark ? 0.55 : n.part === 'core' ? 0.85 : 0.62);
+        const size = (isLit ? 13 : n.spark ? 10 : act ? 11 : 4.6) * base * (0.5 + depth * 0.65) * (n.part === 'core' ? 1.3 : 1);
+        ctx.globalAlpha = Math.max(0.06, Math.min(1, 0.12 + depth * 0.9)) * (isLit ? 1 : act ? 0.9 * breath : n.spark ? 0.8 : n.part === 'core' ? 0.85 : 0.38);
         ctx.drawImage(img, sx[i] - size / 2, sy[i] - size / 2, size, size);
       }
 
@@ -262,12 +344,17 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         const busy = stateRef.current === 'busy';
         for (const p of pulses) {
           const [a, b] = edges[p.e];
-          const x = sx[a] + (sx[b] - sx[a]) * p.t;
-          const y = sy[a] + (sy[b] - sy[a]) * p.t;
-          const size = 10 * (ss[a] / CAMERA / 60);
-          ctx.globalAlpha = busy ? 0.95 : 0.6;
-          const pg = busy ? glow.gold : glow.spark;
-          if (pg) ctx.drawImage(pg, x - size / 2, y - size / 2, size, size);
+          const pg = p.flow ? glow.teal : busy ? glow.violet : glow.spark;
+          if (!pg) continue;
+          // a short comet: the head and two fading points behind it
+          for (let k = 0; k < (p.flow ? 3 : 1); k++) {
+            const t = Math.max(0, p.t - k * 0.09);
+            const x = sx[a] + (sx[b] - sx[a]) * t;
+            const y = sy[a] + (sy[b] - sy[a]) * t;
+            const size = (p.flow ? 11 : 9) * (ss[a] / CAMERA / 60) * (1 - k * 0.25);
+            ctx.globalAlpha = (p.flow ? 0.95 : busy ? 0.85 : 0.5) * (1 - k * 0.35);
+            ctx.drawImage(pg, x - size / 2, y - size / 2, size, size);
+          }
         }
       }
       ctx.globalAlpha = 1;
@@ -536,6 +623,13 @@ export function regionStatus(region: BrainRegion, agents: AgentState[] | undefin
   return { status: 'Rustig', tone: 'silver', next: region.id === 'core' ? 'Typ hieronder wat je digitale team moet doen.' : `Niets open. Begin in ${region.module.label}.` };
 }
 
+/** The task an agent of this area is doing now, from its real state only. */
+function currentTask(region: BrainRegion, agents: AgentState[] | undefined): string {
+  const busy = (agents ?? []).find((a) => region.agents.includes(a.id) && a.activeJob);
+  if (!agents) return 'laden…';
+  return busy?.activeJob ? `${busy.name}: ${busy.activeJob.title}` : 'Geen taak';
+}
+
 function RegionPanel({
   region,
   counts,
@@ -578,11 +672,16 @@ function RegionPanel({
       <p className={`region-panel__status sig-text--${st.tone}`}>
         <span className={`sig-dot sig--${st.tone}`} aria-hidden="true" /> {st.status}
       </p>
-      <p className="region-panel__next">{st.next}</p>
+      <dl className="region-panel__facts">
+        <dt>Huidige taak</dt>
+        <dd>{currentTask(region, agents)}</dd>
+        <dt>Volgende stap</dt>
+        <dd className="region-panel__next">{st.next}</dd>
+      </dl>
       <div className="region-panel__actions">
         {region.module.href.startsWith('#/') ? (
-          <a className="region-panel__open" href={region.module.href}>
-            Open {region.module.label}
+          <a className="region-panel__open" href={region.module.href} aria-label={`Open ${region.module.label}`}>
+            Open module <span className="region-panel__module">· {region.module.label}</span>
           </a>
         ) : (
           <button

@@ -20,6 +20,7 @@ import { TradingLab } from './sections/TradingLab';
 import { Projects } from './sections/Projects';
 import { Skills } from './sections/Skills';
 import { Automations } from './sections/Automations';
+import { NightShift } from './sections/NightShift';
 import { Memory } from './sections/Memory';
 import { Settings } from './sections/Settings';
 import { ApprovalCenter } from './sections/ApprovalCenter';
@@ -59,6 +60,7 @@ const SECTIONS = [
   { id: 'assets', label: 'Asset Library', glyph: '◫', Component: AssetLibrary },
   { id: 'skills', label: 'Skills', glyph: '✦', Component: Skills },
   { id: 'automations', label: 'Automations', glyph: '↻', Component: Automations },
+  { id: 'nightshift', label: 'Night Shift', glyph: '☾', Component: NightShift },
   { id: 'approvals', label: 'Approvals', glyph: '✓', Component: ApprovalCenter },
   { id: 'settings', label: 'Settings', glyph: '⚙', Component: Settings },
   { id: 'brain', label: 'Second Brain', glyph: '◇', Component: SecondBrain },
@@ -67,43 +69,58 @@ const SECTIONS = [
   { id: 'costs', label: 'Kosten', glyph: '¤', Component: Costs },
 ] as const satisfies readonly { id: string; label: string; glyph: string; Component: ComponentType<SectionProps> }[];
 
-/** The sidebar, in the order you asked for; groups are separated by a thin line. "Files" is the files tab of Memory. */
-const NAV: { label: string; glyph: string; href: string; section: string; tab?: string }[][] = [
-  [
-    { label: 'Brain View', glyph: '◎', href: '#/command', section: 'command' },
-    { label: 'Overview', glyph: '▦', href: '#/company', section: 'company' },
-    { label: 'Agents', glyph: '◉', href: '#/agents', section: 'agents' },
-    { label: 'Task Queue', glyph: '☰', href: '#/queue', section: 'queue' },
-  ],
-  [
-    { label: 'Marketing', glyph: '◈', href: '#/marketing', section: 'marketing' },
-    { label: 'Content', glyph: '✎', href: '#/content', section: 'content' },
-    { label: 'Video', glyph: '▷', href: '#/video', section: 'video' },
-    { label: 'YouTube', glyph: '▶', href: '#/youtube', section: 'youtube' },
-    { label: 'Social Media', glyph: '❖', href: '#/social', section: 'social' },
-  ],
-  [
-    { label: 'Trading', glyph: '◬', href: '#/trading', section: 'trading' },
-    { label: 'Code', glyph: '⌥', href: '#/code', section: 'code' },
-    { label: 'Research', glyph: '⌕', href: '#/research', section: 'research' },
-  ],
-  [
-    { label: 'Memory', glyph: '⛁', href: '#/memory/memories', section: 'memory', tab: 'memories' },
-    { label: 'Files', glyph: '▣', href: '#/memory/files', section: 'memory', tab: 'files' },
-    { label: 'Asset Library', glyph: '◫', href: '#/assets', section: 'assets' },
-  ],
-  [
-    { label: 'Skills', glyph: '✦', href: '#/skills', section: 'skills' },
-    { label: 'Automations', glyph: '↻', href: '#/automations', section: 'automations' },
-    { label: 'Approvals', glyph: '✓', href: '#/approvals', section: 'approvals' },
-    { label: 'Settings', glyph: '⚙', href: '#/settings', section: 'settings' },
-  ],
-  [
-    { label: 'Second Brain', glyph: '◇', href: '#/brain', section: 'brain' },
-    { label: 'Projects', glyph: '▤', href: '#/projects', section: 'projects' },
-    { label: 'Tools', glyph: '⚒', href: '#/tools', section: 'tools' },
-    { label: 'Kosten', glyph: '¤', href: '#/costs', section: 'costs' },
-  ],
+/** The sidebar, in five named groups. "Files" is the files tab of Memory. */
+type NavItem = { label: string; glyph: string; href: string; section: string; tab?: string };
+const NAV: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Company',
+    items: [
+      { label: 'Brain View', glyph: '◎', href: '#/command', section: 'command' },
+      { label: 'Overview', glyph: '▦', href: '#/company', section: 'company' },
+      { label: 'Agents', glyph: '◉', href: '#/agents', section: 'agents' },
+      { label: 'Task Queue', glyph: '☰', href: '#/queue', section: 'queue' },
+    ],
+  },
+  {
+    title: 'Studios',
+    items: [
+      { label: 'Marketing', glyph: '◈', href: '#/marketing', section: 'marketing' },
+      { label: 'Content', glyph: '✎', href: '#/content', section: 'content' },
+      { label: 'Video', glyph: '▷', href: '#/video', section: 'video' },
+      { label: 'YouTube', glyph: '▶', href: '#/youtube', section: 'youtube' },
+      { label: 'Social Media', glyph: '❖', href: '#/social', section: 'social' },
+    ],
+  },
+  {
+    title: 'Labs',
+    items: [
+      { label: 'Trading', glyph: '◬', href: '#/trading', section: 'trading' },
+      { label: 'Code', glyph: '⌥', href: '#/code', section: 'code' },
+      { label: 'Research', glyph: '⌕', href: '#/research', section: 'research' },
+    ],
+  },
+  {
+    title: 'Knowledge',
+    items: [
+      { label: 'Memory', glyph: '⛁', href: '#/memory/memories', section: 'memory', tab: 'memories' },
+      { label: 'Files', glyph: '▣', href: '#/memory/files', section: 'memory', tab: 'files' },
+      { label: 'Asset Library', glyph: '◫', href: '#/assets', section: 'assets' },
+      { label: 'Skills', glyph: '✦', href: '#/skills', section: 'skills' },
+      { label: 'Tools', glyph: '⚒', href: '#/tools', section: 'tools' },
+      { label: 'Second Brain', glyph: '◇', href: '#/brain', section: 'brain' },
+      { label: 'Projects', glyph: '▤', href: '#/projects', section: 'projects' },
+    ],
+  },
+  {
+    title: 'System',
+    items: [
+      { label: 'Automations', glyph: '↻', href: '#/automations', section: 'automations' },
+      { label: 'Night Shift', glyph: '☾', href: '#/nightshift', section: 'nightshift' },
+      { label: 'Approvals', glyph: '✓', href: '#/approvals', section: 'approvals' },
+      { label: 'Kosten', glyph: '¤', href: '#/costs', section: 'costs' },
+      { label: 'Settings', glyph: '⚙', href: '#/settings', section: 'settings' },
+    ],
+  },
 ];
 
 export type SectionId = (typeof SECTIONS)[number]['id'];
@@ -283,9 +300,12 @@ export function App() {
         >
           <span className="rail__toggle-icon" aria-hidden="true" />
         </button>
-        {NAV.map((group, gi) => (
-          <ul key={gi} className="rail__group">
-            {group.map((n) => {
+        {NAV.map((group) => (
+          <ul key={group.title} className="rail__group" aria-label={group.title}>
+            <li aria-hidden="true">
+              <p className="rail__heading">{group.title}</p>
+            </li>
+            {group.items.map((n) => {
               const here = n.section === current && (!n.tab || (memoryTab ?? 'files') === n.tab);
               return (
                 <li key={n.label}>

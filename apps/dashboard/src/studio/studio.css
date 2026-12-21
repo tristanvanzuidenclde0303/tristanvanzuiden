@@ -7,7 +7,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border: 1px solid rgb(157 124 255 / 0.25);
+  border: 1px solid rgb(155 123 255 / 0.25);
   border-radius: var(--radius-s);
   font-size: 13px;
 }
@@ -57,8 +57,8 @@
   cursor: pointer;
 }
 .studio-platform.is-on {
-  border-color: rgb(157 124 255 / 0.55);
-  background: rgb(157 124 255 / 0.08);
+  border-color: rgb(155 123 255 / 0.55);
+  background: rgb(155 123 255 / 0.08);
 }
 .studio-platform input {
   accent-color: var(--cyan);
@@ -145,7 +145,7 @@
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid rgb(157 124 255 / 0.3);
+  border: 1px solid rgb(155 123 255 / 0.3);
   border-radius: var(--radius-s);
 }
 .studio-confirm .ui-field {

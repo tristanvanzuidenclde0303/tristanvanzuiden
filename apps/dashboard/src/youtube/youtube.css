@@ -240,7 +240,7 @@
 .yt-variant__added {
   margin: 0;
   padding: 0.45rem 0.6rem;
-  background: rgb(164 139 255 / 0.08);
+  background: rgb(155 123 255 / 0.08);
   border-radius: var(--radius-s);
 }
 .yt-variant__added strong {

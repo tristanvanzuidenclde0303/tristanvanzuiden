@@ -39,6 +39,18 @@ describe('brain model', () => {
   });
 });
 
+describe('glass brain look', () => {
+  it('has gyri lines over the cortex and a field of stars, the same every time', () => {
+    const a = buildBrain();
+    const b = buildBrain();
+    expect(a.strands.length).toBeGreaterThan(30);
+    expect(a.strands.every((st) => st.pts.length > 6)).toBe(true);
+    expect(a.stars.length).toBeGreaterThan(80);
+    expect(a.stars.some((st) => st.gold)).toBe(true);
+    expect(JSON.stringify(a.strands[3])).toBe(JSON.stringify(b.strands[3]));
+  });
+});
+
 describe('interactive brain', () => {
   const setup = () => {
     const onCommand = vi.fn();
@@ -70,6 +82,8 @@ describe('interactive brain', () => {
     expect(within(panel).getByRole('link', { name: 'Open Projecten' })).toHaveAttribute('href', '#/projects');
     expect(panel.querySelector('.region-panel__status')).not.toBeNull();
     expect(panel.querySelector('.region-panel__next')?.textContent).not.toBe('');
+    expect(within(panel).getByText('Huidige taak')).toBeInTheDocument();
+    expect(within(panel).getByText('laden…')).toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: /^Werk/ })).toHaveAttribute('href', '#/brain?tag=werk');
     expect(within(panel).getByRole('link', { name: /^Werk/ })).toHaveTextContent('1');
     expect(screen.getByRole('heading', { name: 'Werk en Projecten' })).toHaveFocus();

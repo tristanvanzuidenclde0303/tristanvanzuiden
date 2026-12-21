@@ -529,3 +529,16 @@
 .registry-tools li {
   margin-bottom: 6px;
 }
+
+/* Jarvis's final report */
+.final-report { margin: 12px 0; padding: 14px 16px; border: 1px solid rgb(155 123 255 / 0.28); border-radius: 14px; background: linear-gradient(160deg, rgb(155 123 255 / 0.08), transparent 60%), var(--glass); }
+.final-report__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.final-report__title { margin: 0; font-size: 0.95rem; color: var(--ai); }
+.final-report__summary { margin: 6px 0 12px; }
+.final-report__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 20px; }
+.final-report__grid h4 { margin: 0 0 4px; font-size: 0.74rem; font-weight: 600; color: var(--faint); }
+.origin-chip { display: inline-block; padding: 0 6px; border-radius: 6px; font-size: 0.7rem; border: 1px solid var(--line); color: var(--muted); }
+.origin-chip--memory, .origin-chip--files, .origin-chip--text { border-color: rgb(95 242 182 / 0.4); color: var(--ok); }
+.origin-chip--graphify, .origin-chip--github, .origin-chip--code { border-color: rgb(47 230 255 / 0.4); color: var(--nav); }
+.origin-chip--model { border-color: rgb(155 123 255 / 0.5); color: var(--ai); }
+.origin-chip--web { border-color: rgb(255 181 71 / 0.45); color: var(--activity); }

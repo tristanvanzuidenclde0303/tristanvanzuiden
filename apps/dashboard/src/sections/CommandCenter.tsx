@@ -192,6 +192,10 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
           <span className={`bv-stat__num ${pendingCount ? 'is-teal' : ''}`}>{approvals.data ? pendingCount : '–'}</span>
           <span className="bv-stat__label">Goedkeuringen nodig</span>
         </button>
+        <p className={`bv-sys bv-sys--${brain === 'offline' ? 'down' : failing.length ? 'warn' : 'ok'}`} role="status">
+          <span className="bv-sys__dot" aria-hidden="true" />
+          {brain === 'offline' ? 'API offline' : failing.length ? `${failing.length} koppeling${failing.length === 1 ? '' : 'en'} met fout` : status.data ? 'Systeem in orde' : 'Status laden…'}
+        </p>
       </section>
 
       {showResult && (
@@ -245,7 +249,7 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
           </button>
         </form>
         <div className="bv-command__meta">
-          <span id="cmd-help">Je ziet eerst het plan; er gebeurt pas iets na "Uitvoeren".</span>
+          <span id="cmd-help" className="sr-only">Je ziet eerst het plan; er gebeurt pas iets na "Uitvoeren".</span>
           <label className="bv-command__context">
             <span className="sr-only">Over een item</span>
             <select className="ui-select" value={contextId} onChange={(e) => setContextId(e.target.value)} aria-label="Over een item">

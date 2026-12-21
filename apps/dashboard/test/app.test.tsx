@@ -59,15 +59,16 @@ describe('App shell', () => {
       'Files',
       'Asset Library',
       'Skills',
-      'Automations',
-      'Approvals',
-      'Settings',
+      'Tools',
       'Second Brain',
       'Projects',
-      'Tools',
+      'Automations',
+      'Night Shift',
+      'Approvals',
       'Kosten',
+      'Settings',
     ]);
-    expect(nav.querySelectorAll('ul.rail__group')).toHaveLength(6);
+    expect([...nav.querySelectorAll('ul.rail__group')].map((g) => g.getAttribute('aria-label'))).toEqual(['Company', 'Studios', 'Labs', 'Knowledge', 'System']);
     // Memory and Files open their own tab of the same page
     expect(screen.getByRole('link', { name: 'Memory' })).toHaveAttribute('href', '#/memory/memories');
     expect(screen.getByRole('link', { name: 'Files' })).toHaveAttribute('href', '#/memory/files');

@@ -74,7 +74,14 @@ const orchestration: Orchestration = {
   ],
 };
 
-function setup(orch: Orchestration[] = [orchestration]) {
+const jobLog: unknown[] = [
+  { id: 'j1', title: 'Weekplanning', agentId: 'work', status: 'running', log: [{ at: '2026-12-21T10:05:00Z', by: 'work', text: 'Stap 1 gestart: Taken ophalen' }] },
+  { id: 'j2', title: 'Posts', agentId: 'social', status: 'awaiting_approval', log: [{ at: '2026-12-21T10:07:00Z', by: 'social', text: 'Wacht op goedkeuring', level: 'warning' }] },
+  { id: 'j3', title: 'Oud', agentId: 'code', status: 'queued', log: [] },
+];
+const usage = { today: { calls: 3, inputTokens: 0, outputTokens: 0, costUsd: 0.42 }, settings: { paused: false } };
+
+function setup(orch: Orchestration[] = [orchestration], jobs: unknown[] = jobLog) {
   const calls: string[] = [];
   vi.stubGlobal(
     'fetch',
@@ -83,6 +90,9 @@ function setup(orch: Orchestration[] = [orchestration]) {
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
       if (url === '/api/agents') return json(agents);
       if (url === '/api/orchestrator') return json(orch);
+      if (url.startsWith('/api/jobs')) return json(jobs);
+      if (url === '/api/usage') return json(usage);
+      if (url === '/api/costs/pause') return json({ paused: true });
       if (url.endsWith('/pause')) return json({ paused: 1 });
       return json({});
     }),
@@ -118,7 +128,9 @@ describe('Agents: team overview', () => {
 
     const code = (await screen.findByRole('heading', { name: 'Code Agent', level: 3 })).closest('article')!;
     expect(within(code).getByText('GitHub is niet verbonden.')).toBeInTheDocument();
-    expect(screen.getByText('gepauzeerd').previousSibling).toHaveTextContent('1');
+    const video = screen.getByRole('heading', { name: 'Video Agent', level: 3 }).closest('article')!;
+    expect(within(video).getByRole('button', { name: 'Hervat Video Agent' })).toBeInTheDocument();
+    expect(c.getByText(/^Laatste activiteit:/)).toBeInTheDocument();
   });
 
   it('pauses an agent and resumes a paused one', async () => {
@@ -186,5 +198,48 @@ describe('Werkplaats', () => {
     expect(within(floor).getByText('1 agent is aan het werk.')).toBeInTheDocument();
     act(() => fireEvent.click(desk(/^Work Agent/)));
     await waitFor(() => expect(window.location.hash).toBe('#/agents/work'));
+  });
+});
+
+describe('Agents: command deck', () => {
+  it('shows active, waiting tasks, errors and API cost today, with the three main buttons', async () => {
+    const { navigate, calls } = setup();
+    const deck = await screen.findByRole('region', { name: 'Overzicht van je team' });
+    const stat = (label: string) => within(deck).getByText(label).nextElementSibling?.textContent;
+    await waitFor(() => expect(stat('API-kosten vandaag')).toBe('$0,42'));
+    expect(stat('Actief')).toBe('1');
+    expect(stat('Wachtende taken')).toBe('2');
+    expect(stat('Fouten')).toBe('1');
+    expect(within(deck).getByRole('link', { name: '☾ Night Shift' })).toHaveAttribute('href', '#/nightshift');
+    fireEvent.click(within(deck).getByRole('button', { name: '+ Nieuwe opdracht' }));
+    expect(navigate).toHaveBeenCalledWith('command');
+    fireEvent.click(within(deck).getByRole('button', { name: '❚❚ Alles pauzeren' }));
+    await waitFor(() => expect(calls).toContain('POST /api/costs/pause'));
+  });
+
+  it('lists real events newest first, and says when everyone rests', async () => {
+    setup();
+    const feed = await screen.findByRole('region', { name: 'Live activiteit' });
+    await waitFor(() => expect(within(feed).getAllByRole('listitem')).toHaveLength(2));
+    const rows = within(feed).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Wacht op goedkeuring');
+    expect(rows[0]).toHaveAttribute('data-agent', 'social');
+    expect(rows[1]).toHaveTextContent('Stap 1 gestart');
+  });
+
+  it('shows the resting message when nothing happened', async () => {
+    setup([], []);
+    expect(await screen.findByText('Alle agents zijn in rust. Geef Jarvis een opdracht.')).toBeInTheDocument();
+  });
+
+  it('marks waiting with a clock and errors in the workshop; every desk has its identity colour', async () => {
+    setup();
+    const floor = await screen.findByRole('region', { name: 'Werkplaats' });
+    const desk = (name: RegExp) => within(floor).getByRole('button', { name });
+    expect(desk(/^Social Media Agent/)).toHaveClass('desk--wait');
+    expect(desk(/^Social Media Agent/).querySelector('.desk__mark')).toHaveTextContent('⏱');
+    expect(desk(/^Code Agent/)).toHaveClass('desk--error');
+    expect(desk(/^Work Agent/)).toHaveClass('desk--flow');
+    expect(desk(/^Work Agent/)).toHaveAttribute('data-agent', 'work');
   });
 });

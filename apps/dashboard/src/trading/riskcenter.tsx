@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { LIVE_TRADING_CONDITIONS, type BacktestResult } from '@sbos/types';
+import { LIVE_TRADING_CONDITIONS, type BacktestResult, type LiveCondition } from '@sbos/types';
 import { Button, Chip, ErrorState, LoadingState, Panel } from '@sbos/ui';
 import { api } from '../api';
 import { useAction, useApi } from '../useApi';
@@ -208,14 +208,37 @@ function BacktestView({ r, currency }: { r: BacktestResult; currency: string }) 
 }
 
 /** Live trading is off and has no adapter. This only lists what would have to be true first. */
-export function LiveTradingPanel() {
+/** Live trading stays off. The checklist shows, from real state, what would have to be true before a broker adapter is even built. */
+export function LiveTradingPanel({ conditions }: { conditions?: LiveCondition[] }) {
+  const met = conditions?.filter((c) => c.met).length ?? 0;
   return (
     <Panel label="uit · geen broker" title="Live trading">
       <p className="small">
         <Chip>uit</Chip> Er is geen koppeling met een broker en die wordt niet automatisch gemaakt. Trading Lab plaatst geen echte orders en verplaatst geen geld.
       </p>
+      {conditions && (
+        <section aria-label="Voorwaarden voor een broker-koppeling">
+          <p className="small muted">
+            Voorwaarden voor een broker-koppeling: {met} van {conditions.length} gehaald. Pas als alles gehaald is, kan er over een koppeling gepraat worden.
+          </p>
+          <ul className="plain-list live-checklist">
+            {conditions.map((c) => (
+              <li key={c.label} className={c.met ? 'is-met' : 'is-open'}>
+                <span className="live-checklist__mark" aria-hidden="true">
+                  {c.met ? '✓' : '○'}
+                </span>
+                <span>
+                  <strong>{c.label}</strong>
+                  <span className="sr-only">{c.met ? ': gehaald' : ': nog niet'}</span>
+                  <span className="small muted block">{c.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <details className="section-head__more">
-        <summary>Wat er eerst nodig zou zijn</summary>
+        <summary>Daarnaast nodig</summary>
         <ul className="plain-list small">
           {LIVE_TRADING_CONDITIONS.map((c) => (
             <li key={c}>☐ {c}</li>

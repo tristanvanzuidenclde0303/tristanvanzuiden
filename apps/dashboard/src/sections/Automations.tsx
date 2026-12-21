@@ -14,7 +14,7 @@ const TOOL_LABEL: Record<string, string> = {
 };
 
 /** Always visible: what a background job can never do. */
-function NeverPanel() {
+export function NeverPanel() {
   return (
     <section className="trading-rules night-rules" aria-label="Wat een automation nooit doet">
       <p>
@@ -55,14 +55,45 @@ const TRIGGER: Record<AutomationTrigger, string> = { schedule: 'gepland', catch_
 const DRAFT_TONE: Record<string, 'amber' | 'mint' | 'neutral'> = { draft: 'amber', open: 'mint', verwijderd: 'neutral' };
 const DRAFT_LABEL: Record<string, string> = { draft: 'concept', open: 'behouden', verwijderd: 'weggegooid' };
 
+const HIDDEN_KEY = 'sbos:automations-hidden';
+const readHidden = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Hide an automation you don't use from this page. Nothing is deleted and it can always come back.
+ * Only a switched-off automation can be hidden, so nothing runs out of sight.
+ */
+function useHidden() {
+  const [hidden, setHidden] = useState<string[]>(readHidden);
+  const save = (next: string[]) => {
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode: only for this visit */
+    }
+  };
+  return { hidden, hide: (id: string) => save([...new Set([...hidden, id])]), show: (id: string) => save(hidden.filter((h) => h !== id)) };
+}
+
 export function Automations({ navigate }: SectionProps) {
+  const { hidden, hide, show } = useHidden();
   const data = useApi(() => api.automations(), [], 15_000);
   const agents = useApi(() => api.agents(), []);
   const agentName = new Map<string, string>((Array.isArray(agents.data) ? agents.data : []).map((a) => [a.id, a.name]));
   const disableAgent = useAction(api.disableAgentAutomations);
   // Grouped per agent, in the order the agents first appear.
   const groups = new Map<string, AutomationDefinition[]>();
-  for (const a of data.data?.automations ?? []) groups.set(a.agentId, [...(groups.get(a.agentId) ?? []), a]);
+  // an automation that is switched on is never hidden, whatever was saved
+  const isHidden = (a: AutomationDefinition) => !a.enabled && hidden.includes(a.id);
+  for (const a of data.data?.automations ?? []) if (!isHidden(a)) groups.set(a.agentId, [...(groups.get(a.agentId) ?? []), a]);
+  const hiddenList = (data.data?.automations ?? []).filter(isHidden);
   const scheduler = useAction(api.setScheduler);
   const stopAll = useAction(api.stopAllAutomations);
   const anyOn = !!data.data?.automations.some((a) => a.enabled) || !!data.data?.scheduler.enabled;
@@ -72,10 +103,9 @@ export function Automations({ navigate }: SectionProps) {
   return (
     <div className="stack">
       <SectionHeader
-        title="Night Shift"
+        title="Automations"
         intro="Taken die op vaste tijden concepten voor je klaarzetten. Alles staat standaard uit; jij beslist per concept of je het houdt."
       />
-      <MorningReportPanel version={(data.data?.runs ?? []).map((r) => r.id + r.status).join()} navigate={navigate} />
       <NeverPanel />
       {data.loading && <LoadingState />}
       {!!s?.problems?.length && (
@@ -131,11 +161,26 @@ export function Automations({ navigate }: SectionProps) {
           </div>
           <div className="card-grid">
             {list.map((a) => (
-              <AutomationCard key={a.id} a={a} plannerOn={!!s?.running} runs={(data.data?.runs ?? []).filter((r) => r.automationId === a.id)} onChange={data.reload} />
+              <AutomationCard key={a.id} a={a} plannerOn={!!s?.running} runs={(data.data?.runs ?? []).filter((r) => r.automationId === a.id)} onChange={data.reload} onHide={() => hide(a.id)} />
             ))}
           </div>
         </section>
       ))}
+      {hiddenList.length > 0 && (
+        <details className="hidden-automations">
+          <summary>Verborgen ({hiddenList.length})</summary>
+          <ul className="plain-list">
+            {hiddenList.map((a) => (
+              <li key={a.id} className="row-between">
+                <span>{a.name}</span>
+                <Button small onClick={() => show(a.id)} aria-label={`${a.name} weer tonen`}>
+                  Weer tonen
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <Panel title="Recente runs">
         {data.data?.runs.length === 0 && <EmptyState title="Nog geen runs">Klik op “Nu uitvoeren” om een taak te proberen. Er ontstaan alleen concepten.</EmptyState>}
         <ul className="run-list">
@@ -148,7 +193,7 @@ export function Automations({ navigate }: SectionProps) {
   );
 }
 
-function AutomationCard({ a, plannerOn, runs, onChange }: { a: AutomationDefinition; plannerOn: boolean; runs: AutomationRun[]; onChange: () => void }) {
+function AutomationCard({ a, plannerOn, runs, onChange, onHide }: { a: AutomationDefinition; plannerOn: boolean; runs: AutomationRun[]; onChange: () => void; onHide: () => void }) {
   const run = useAction(api.runAutomation);
   const toggle = useAction(api.setAutomationEnabled);
   return (
@@ -192,6 +237,15 @@ function AutomationCard({ a, plannerOn, runs, onChange }: { a: AutomationDefinit
           </Button>
           <Button small onClick={async () => (await toggle.run(a.id, !a.enabled)) && onChange()}>
             {a.enabled ? 'Uitzetten' : 'Inplannen'}
+          </Button>
+          <Button
+            small
+            disabled={a.enabled}
+            onClick={onHide}
+            aria-label={`Verberg ${a.name}`}
+            title={a.enabled ? 'Zet hem eerst uit; een automation die aan staat blijft altijd zichtbaar' : 'Verbergen van deze pagina. Er wordt niets verwijderd; je haalt hem terug onder "Verborgen".'}
+          >
+            Verbergen
           </Button>
         </div>
         {runs.length > 0 && (
@@ -316,7 +370,7 @@ function TopicsForm({ a, onSaved }: { a: AutomationDefinition; onSaved: () => vo
 }
 
 /** What happened since yesterday evening: runs, agents, drafts, videos, errors, approvals and costs. */
-function MorningReportPanel({ version, navigate }: { version: string; navigate: SectionProps['navigate'] }) {
+export function MorningReportPanel({ version, navigate }: { version: string; navigate: SectionProps['navigate'] }) {
   const r = useApi(() => api.morningReport(), [version]);
   const d: MorningReport | undefined = r.data && Array.isArray(r.data.runs) ? r.data : undefined;
   if (r.error) return <ErrorState error={r.error} onRetry={r.reload} />;

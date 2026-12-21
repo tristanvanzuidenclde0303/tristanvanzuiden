@@ -85,6 +85,20 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
 
       <dl className="agent-facts">
         <div>
+          <dt>Volgende stap</dt>
+          <dd>{agent.plan.find((p) => p.status !== 'done' && p.status !== 'failed')?.label ?? <span className="muted">Geen</span>}</dd>
+        </div>
+        <div>
+          <dt>Goedkeuringen</dt>
+          <dd>
+            {agent.plan.filter((p) => p.status === 'awaiting_approval').length ? (
+              <span className="tone-activity">{agent.plan.filter((p) => p.status === 'awaiting_approval').length} wacht op jou</span>
+            ) : (
+              <span className="muted">Niets open</span>
+            )}
+          </dd>
+        </div>
+        <div>
           <dt>Actieve taak</dt>
           <dd>
             {agent.activeJob ? (
