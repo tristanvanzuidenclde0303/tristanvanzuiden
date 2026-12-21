@@ -5,7 +5,7 @@ import { withUsage } from '../src/services/usage';
 import { makeApp, startServer } from './helpers';
 
 describe('agents', () => {
-  it('ships all twelve agents, valid and with only known tools', () => {
+  it('ships all fourteen agents, valid and with only known tools', () => {
     const agents = AgentRegistry.fromDir();
     expect(agents.list().map((a) => a.id)).toEqual([...AGENT_IDS]);
     for (const a of agents.list()) expect(a.never.length).toBeGreaterThan(0);
@@ -173,7 +173,7 @@ describe('company API', () => {
   it('serves the overview with all agents and no invented numbers', async () => {
     const ctx = await startServer({}, { mode: 'demo' });
     const overview = (await ctx.call('GET', '/api/company')).json;
-    expect(overview.agents).toHaveLength(12);
+    expect(overview.agents).toHaveLength(14);
     expect(overview.agents.every((a: { status: string }) => a.status === 'idle')).toBe(true);
     expect(overview).toMatchObject({ running: [], queued: [], recent: [], approvalsPending: 0, goals: [], usage: { today: { calls: 0 } } });
 

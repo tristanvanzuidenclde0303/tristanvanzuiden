@@ -19,7 +19,8 @@ export function regionActivity(agents: AgentState[] | undefined): Partial<Record
 }
 
 /** Start view: mostly from the side, front to the left, as in the reference picture. */
-const START = { yaw: -1.08, pitch: 0.16, zoom: 1 };
+// almost a side view, like the reference picture: the profile of the brain with its cerebellum and stem
+const START = { yaw: -1.36, pitch: 0.12, zoom: 1 };
 const ZOOM_MIN = 0.6;
 const ZOOM_MAX = 2.6;
 const CAMERA = 4.4;
@@ -117,17 +118,19 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
     const ctx = el?.getContext?.('2d');
     if (!el || !box || !ctx) return; // no canvas (tests, very old browsers): the area buttons still work
     const { nodes, edges, strands, stars } = brain();
-    // Liquid Chrome / Electric Aurora: chrome-white glass, cyan links, amber activity nodes, a white/cyan core,
-    // emerald pulses where agents work, amber where they wait, coral on errors. No purple anywhere.
+    // Neon Spectrum: transparent glass with violet light, cyan links and edges, amber and magenta synapses,
+    // a white-violet core, emerald pulses where agents work, amber where they wait, coral on errors.
     const glow = {
-      body: sprite('rgba(205,228,245,1)'),
+      body: sprite('rgba(196,186,255,1)'),
       spark: sprite('rgba(255,181,71,1)'),
+      magenta: sprite('rgba(255,79,216,1)'),
+      violet: sprite('rgba(140,108,255,1)'),
       teal: sprite('rgba(47,230,255,1)'),
-      core: sprite('rgba(236,250,255,1)'),
+      core: sprite('rgba(238,232,255,1)'),
       gold: sprite('rgba(255,181,71,1)'),
       rose: sprite('rgba(255,111,97,1)'),
       emerald: sprite('rgba(46,229,157,1)'),
-      star: sprite('rgba(200,225,245,1)', 32),
+      star: sprite('rgba(214,210,255,1)', 32),
     };
     const actGlow = { working: glow.emerald, waiting: glow.gold, error: glow.rose } as const;
     // each area lights in its own colour only
@@ -236,7 +239,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
       // the brain is about 2 long and 1.6 high with its stem: fit it to the stage
       // on a narrow (portrait) screen the width limits it: let it use nearly all of it
       // fills about 85-90% of the stage
-      const scale = Math.min(w / (w < h ? 1.75 : 2.2), h / 1.82) * CAMERA * 1.02 * v.zoom;
+      const scale = Math.min(w / (w < h ? 1.8 : 2.3), h / 2.05) * CAMERA * 1.02 * v.zoom;
       const lit = hover.current ?? activeRef.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -256,7 +259,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         const psy = Math.sin(v.yaw * 0.35);
         const pts = stars.map((st) => project(st.p, pcy, psy, cp, sp, scale * 0.82));
         ctx.lineWidth = 0.6;
-        ctx.strokeStyle = 'rgba(160,210,235,0.07)';
+        ctx.strokeStyle = 'rgba(150,130,255,0.07)';
         ctx.beginPath();
         for (const [a, b] of starLinks) {
           ctx.moveTo(pts[a][0], pts[a][1]);
@@ -264,7 +267,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         }
         ctx.stroke();
         for (let i = 0; i < stars.length; i++) {
-          const img = stars[i].gold ? glow.gold : glow.star;
+          const img = stars[i].gold ? (i % 3 === 0 ? glow.magenta : glow.gold) : i % 5 === 0 ? glow.teal : glow.star;
           if (!img) continue;
           const size = (stars[i].gold ? 7 : 5) * (pts[i][3] / CAMERA / 60);
           ctx.globalAlpha = stars[i].gold ? 0.55 : 0.4;
@@ -276,30 +279,50 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
       // soft volumetric glow inside the glass
       {
         const [gx, gy, , gf] = project([0, 0.05, 0], cy, sy_, cp, sp, scale);
-        const rad = gf * 1.05;
+        const rad = gf * 0.82;
         const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
-        g.addColorStop(0, 'rgba(230,248,255,0.15)');
-        g.addColorStop(0.4, 'rgba(47,200,240,0.07)');
-        g.addColorStop(1, 'rgba(10,30,45,0)');
+        g.addColorStop(0, 'rgba(240,234,255,0.22)');
+        g.addColorStop(0.22, 'rgba(124,92,255,0.12)');
+        g.addColorStop(0.55, 'rgba(90,60,200,0.035)');
+        g.addColorStop(1, 'rgba(20,10,45,0)');
         ctx.fillStyle = g;
         ctx.fillRect(gx - rad, gy - rad, rad * 2, rad * 2);
       }
 
-      // gyri: curved glass lines over the cortex, brighter at the front, cyan in the chosen area
-      ctx.lineWidth = 1.15;
+      // gyri: curved glass lines over the cortex. Like real glass, they shine brightest at the edge of the shape
+      // (where the surface turns away from you): a cyan-white rim around a violet body. The chosen area takes its colour.
+      ctx.lineWidth = 1.1;
       for (const st of strands) {
         const isLit = !!lit && st.region === lit;
-        ctx.beginPath();
-        let zSum = 0;
-        st.pts.forEach((pt, i) => {
-          const [x, y, z] = project(pt, cy, sy_, cp, sp, scale);
-          zSum += z;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        const depth = (zSum / st.pts.length + 1.2) / 2.4;
-        ctx.strokeStyle = isLit ? `rgba(${REGION_COLOR[st.region]},${0.3 + depth * 0.55})` : `rgba(215,236,250,${0.05 + depth * 0.34})`;
-        ctx.stroke();
+        const seg = 7;
+        for (let k = 0; k < st.pts.length - 1; k += seg) {
+          ctx.beginPath();
+          let zSum = 0;
+          let rim = 0;
+          let cnt = 0;
+          for (let i = k; i <= Math.min(st.pts.length - 1, k + seg); i++) {
+            const pt = st.pts[i];
+            const [x, y, z] = project(pt, cy, sy_, cp, sp, scale);
+            // surface normal of the hemisphere, turned like the brain: its depth part says how much it faces you
+            const nx = (pt[0] - st.c[0]) / st.r[0];
+            const ny = (pt[1] - st.c[1]) / st.r[1];
+            const nz = (pt[2] - st.c[2]) / st.r[2];
+            const nl = Math.hypot(nx, ny, nz) || 1;
+            const z1 = -nx * sy_ + nz * cy;
+            const facing = Math.abs((ny * sp + z1 * cp) / nl);
+            rim += 1 - facing;
+            zSum += z;
+            cnt++;
+            if (i === k) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          const depth = (zSum / cnt + 1.2) / 2.4;
+          const r = Math.pow(rim / cnt, 2.2);
+          if (isLit) ctx.strokeStyle = `rgba(${REGION_COLOR[st.region]},${0.3 + depth * 0.5 + r * 0.2})`;
+          else if (r > 0.42) ctx.strokeStyle = `rgba(150,236,255,${0.06 + depth * 0.22 + r * 0.5})`;
+          else ctx.strokeStyle = `rgba(178,156,255,${0.04 + depth * 0.26 + r * 0.25})`;
+          ctx.stroke();
+        }
       }
 
       // links, in three depth bands so the back of the brain fades
@@ -320,7 +343,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
           }
           if (!any) continue;
           const alpha = [0.04, 0.09, 0.17][band];
-          ctx.strokeStyle = litPass && lit ? `rgba(${REGION_COLOR[lit]},${alpha * 2.6})` : `rgba(90,205,240,${alpha})`;
+          ctx.strokeStyle = litPass && lit ? `rgba(${REGION_COLOR[lit]},${alpha * 2.6})` : band === 2 ? `rgba(110,220,255,${alpha})` : `rgba(140,112,255,${alpha * 1.15})`;
           ctx.stroke();
         }
       }
@@ -334,7 +357,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         const isLit = !!lit && n.region === lit;
         const act = acts[n.region];
         const base = ss[i] / CAMERA / 60;
-        const img = isLit ? areaGlow[n.region] : act ? actGlow[act] : n.part === 'core' ? glow.core : n.spark ? glow.spark : glow.body;
+        const img = isLit ? areaGlow[n.region] : act ? actGlow[act] : n.part === 'core' ? (i % 4 === 0 ? glow.violet : glow.core) : n.spark ? (i % 3 === 0 ? glow.magenta : glow.spark) : glow.body;
         if (!img) continue;
         const size = (isLit ? 13 : n.spark ? 10 : act ? 11 : 4.6) * base * (0.5 + depth * 0.65) * (n.part === 'core' ? 1.3 : 1);
         ctx.globalAlpha = Math.max(0.06, Math.min(1, 0.12 + depth * 0.9)) * (isLit ? 1 : act ? 0.9 * breath : n.spark ? 0.8 : n.part === 'core' ? 0.85 : 0.38);
@@ -346,7 +369,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         const busy = stateRef.current === 'busy';
         for (const p of pulses) {
           const [a, b] = edges[p.e];
-          const pg = p.flow ? glow.teal : busy ? glow.emerald : glow.teal;
+          const pg = p.flow ? glow.teal : busy ? glow.emerald : p.e % 3 === 0 ? glow.magenta : p.e % 2 ? glow.violet : glow.teal;
           if (!pg) continue;
           // a short comet: the head and two fading points behind it
           for (let k = 0; k < (p.flow ? 3 : 1); k++) {

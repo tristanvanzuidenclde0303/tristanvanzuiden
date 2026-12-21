@@ -56,8 +56,8 @@ export const INTENT_AGENT: Record<IntentKey, AgentId> = {
 export class AgentRegistryError extends Error {}
 
 /**
- * The twelve agents, read from their files and checked: known ids, known tools,
- * no duplicates, all twelve present. An agent can only ever use the tools on its list.
+ * The fourteen agents, read from their files and checked: known ids, known tools,
+ * no duplicates, all fourteen present. An agent can only ever use the tools on its list.
  */
 export class AgentRegistry {
   private readonly agents = new Map<AgentId, AgentDefinition>();

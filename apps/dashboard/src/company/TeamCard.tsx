@@ -1,14 +1,28 @@
-import { useCallback } from 'react';
-import type { AgentState } from '@sbos/types';
-import { Button } from '@sbos/ui';
-import { api } from '../api';
-import { useAction } from '../useApi';
-import { Progress } from './AgentCard';
-import { AGENT_STATUS, usd } from './labels';
+import { useCallback } from "react";
+import type { AgentState } from "@sbos/types";
+import { Button } from "@sbos/ui";
+import { api } from "../api";
+import { useAction } from "../useApi";
+import { Progress } from "./AgentCard";
+import { AGENT_STATUS, lastActivity, usd } from "./labels";
 
 /** Pause or resume one agent. Its running job stops after the current step; nothing is undone. */
-export function PauseButton({ agent, onChanged, small = true }: { agent: AgentState; onChanged: () => void; small?: boolean }) {
-  const act = useAction(useCallback(async () => (agent.paused ? api.resumeAgent(agent.id) : api.pauseAgent(agent.id)), [agent.id, agent.paused]));
+export function PauseButton({
+  agent,
+  onChanged,
+  small = true,
+}: {
+  agent: AgentState;
+  onChanged: () => void;
+  small?: boolean;
+}) {
+  const act = useAction(
+    useCallback(
+      async () =>
+        agent.paused ? api.resumeAgent(agent.id) : api.pauseAgent(agent.id),
+      [agent.id, agent.paused],
+    ),
+  );
   return (
     <>
       <Button
@@ -18,10 +32,14 @@ export function PauseButton({ agent, onChanged, small = true }: { agent: AgentSt
         }}
         disabled={act.busy}
         aria-pressed={agent.paused}
-        aria-label={`${agent.paused ? 'Hervat' : 'Pauzeer'} ${agent.name}`}
-        title={agent.paused ? 'Hervat deze agent en de taken die met hem gepauzeerd zijn' : 'Pauzeer deze agent: zijn taak stopt na de huidige stap, zijn wachtrij en automations wachten'}
+        aria-label={`${agent.paused ? "Hervat" : "Pauzeer"} ${agent.name}`}
+        title={
+          agent.paused
+            ? "Hervat deze agent en de taken die met hem gepauzeerd zijn"
+            : "Pauzeer deze agent: zijn taak stopt na de huidige stap, zijn wachtrij en automations wachten"
+        }
       >
-        {agent.paused ? '▶ Hervatten' : '❚❚ Pauzeren'}
+        {agent.paused ? "▶ Hervatten" : "❚❚ Pauzeren"}
       </Button>
       {act.error && (
         <span role="alert" className="small sig-text--rose">
@@ -32,22 +50,26 @@ export function PauseButton({ agent, onChanged, small = true }: { agent: AgentSt
   );
 }
 
-/** The newest moment this agent did something, from its log, result or error. */
-export function lastActivity(agent: AgentState): string {
-  const times = [...agent.log.map((l) => l.at), agent.lastResult?.at, agent.lastError?.at].filter((t): t is string => !!t).sort();
-  const t = times[times.length - 1];
-  if (!t) return 'nog niets';
-  const d = new Date(t);
-  const today = new Date().toDateString() === d.toDateString();
-  return today ? `vandaag ${d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}` : d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
-}
+export { lastActivity } from "./labels";
 
 /** One agent on the team overview: everything at a glance, details one click away. */
-export function TeamCard({ agent, onDetails, onChanged }: { agent: AgentState; onDetails: () => void; onChanged: () => void }) {
+export function TeamCard({
+  agent,
+  onDetails,
+  onChanged,
+}: {
+  agent: AgentState;
+  onDetails: () => void;
+  onChanged: () => void;
+}) {
   const s = AGENT_STATUS[agent.status];
   const tools = agent.tools_;
   return (
-    <article className={`team-card sig--${s.signal}`} data-agent={agent.id} aria-labelledby={`team-${agent.id}`}>
+    <article
+      className={`team-card sig--${s.signal}`}
+      data-agent={agent.id}
+      aria-labelledby={`team-${agent.id}`}
+    >
       <header className="team-card__head">
         <h3 id={`team-${agent.id}`} className="team-card__name">
           {agent.name}
@@ -64,20 +86,28 @@ export function TeamCard({ agent, onDetails, onChanged }: { agent: AgentState; o
           <dd>
             {agent.activeJob ? (
               <>
-                <span className="team-facts__task">{agent.activeJob.step ?? agent.activeJob.title}</span>
+                <span className="team-facts__task">
+                  {agent.activeJob.step ?? agent.activeJob.title}
+                </span>
                 <Progress value={agent.progress ?? 0} />
               </>
             ) : (
-              <span className="muted">Geen{agent.queued ? ` · ${agent.queued} in de wachtrij` : ''}</span>
+              <span className="muted">
+                Geen{agent.queued ? ` · ${agent.queued} in de wachtrij` : ""}
+              </span>
             )}
           </dd>
         </div>
         <div>
           <dt>Tools</dt>
-          <dd title={tools.map((t) => t.name).join(', ')}>
+          <dd title={tools.map((t) => t.name).join(", ")}>
             {tools.length ? (
               <>
-                {tools.length} <span className="muted">· {tools.filter((t) => t.needsApproval).length} met goedkeuring</span>
+                {tools.length}{" "}
+                <span className="muted">
+                  · {tools.filter((t) => t.needsApproval).length} met
+                  goedkeuring
+                </span>
               </>
             ) : (
               <span className="muted">Geen</span>
@@ -86,30 +116,54 @@ export function TeamCard({ agent, onDetails, onChanged }: { agent: AgentState; o
         </div>
         <div>
           <dt>Bronnen</dt>
-          <dd title={agent.sources.map((x) => x.label).join(', ')}>{agent.sources.length ? `${agent.sources.length} · ${agent.sources[0].label}` : <span className="muted">Nog geen</span>}</dd>
+          <dd title={agent.sources.map((x) => x.label).join(", ")}>
+            {agent.sources.length ? (
+              `${agent.sources.length} · ${agent.sources[0].label}`
+            ) : (
+              <span className="muted">Nog geen</span>
+            )}
+          </dd>
         </div>
         <div className="team-facts__wide">
           <dt>Laatste resultaat</dt>
-          <dd className="team-facts__clamp">{agent.lastResult ? agent.lastResult.summary : <span className="muted">Nog geen</span>}</dd>
+          <dd className="team-facts__clamp">
+            {agent.lastResult ? (
+              agent.lastResult.summary
+            ) : (
+              <span className="muted">Nog geen</span>
+            )}
+          </dd>
         </div>
         {agent.lastError && (
           <div className="team-facts__wide">
             <dt>Foutmelding</dt>
-            <dd className="team-facts__clamp sig-text--rose">{agent.lastError.error}</dd>
+            <dd className="team-facts__clamp sig-text--rose">
+              {agent.lastError.error}
+            </dd>
           </div>
         )}
         <div className="team-facts__wide">
           <dt>Kosten</dt>
           <dd>
-            {usd(agent.cost.today.costUsd)} vandaag <span className="muted">· {usd(agent.cost.month.costUsd)} deze maand</span>
+            {usd(agent.cost.today.costUsd)} vandaag{" "}
+            <span className="muted">
+              · {usd(agent.cost.month.costUsd)} deze maand
+            </span>
           </dd>
         </div>
       </dl>
 
-      <p className="team-card__last small muted">Laatste activiteit: {lastActivity(agent)}</p>
+      <p className="team-card__last small muted">
+        Laatste activiteit: {lastActivity(agent)}
+      </p>
       <footer className="team-card__actions">
         <PauseButton agent={agent} onChanged={onChanged} />
-        <Button small variant="primary" onClick={onDetails} aria-label={`Details van ${agent.name}`}>
+        <Button
+          small
+          variant="primary"
+          onClick={onDetails}
+          aria-label={`Details van ${agent.name}`}
+        >
           Details
         </Button>
       </footer>

@@ -98,8 +98,8 @@
   gap: 8px;
 }
 .work-day.is-today {
-  border-color: rgb(112 226 255 / 0.45);
-  background: rgb(112 226 255 / 0.04);
+  border-color: rgb(157 132 255 / 0.45);
+  background: rgb(157 132 255 / 0.04);
 }
 .work-day__head {
   display: flex;

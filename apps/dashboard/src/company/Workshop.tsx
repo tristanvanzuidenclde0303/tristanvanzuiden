@@ -21,6 +21,8 @@ const GLYPH: Record<AgentId, string> = {
   trading: "◬",
   automation: "↻",
   approval: "✓",
+  "asset-rights": "©",
+  analytics: "◔",
 };
 
 const BUBBLE: Record<AgentStatus, string | undefined> = {

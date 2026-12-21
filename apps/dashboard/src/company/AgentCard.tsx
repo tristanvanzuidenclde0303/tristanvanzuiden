@@ -1,10 +1,23 @@
-import type { ReactNode } from 'react';
-import type { AgentState } from '@sbos/types';
-import { OriginBadge } from '@sbos/ui';
-import { AGENT_STATUS, JOB_STATUS, TOOL_STATE, usageLine, when } from './labels';
+import type { ReactNode } from "react";
+import type { AgentState } from "@sbos/types";
+import { OriginBadge } from "@sbos/ui";
+import {
+  AGENT_STATUS,
+  JOB_STATUS,
+  TOOL_STATE,
+  lastActivity,
+  usageLine,
+  when,
+} from "./labels";
 
 /** Short card for grids: who, status and what it is doing now. */
-export function AgentTile({ agent, href }: { agent: AgentState; href: string }) {
+export function AgentTile({
+  agent,
+  href,
+}: {
+  agent: AgentState;
+  href: string;
+}) {
   const s = AGENT_STATUS[agent.status];
   return (
     <a className={`agent-tile sig--${s.signal}`} href={href}>
@@ -23,7 +36,7 @@ export function AgentTile({ agent, href }: { agent: AgentState; href: string }) 
         ) : agent.queued ? (
           `${agent.queued} in de wachtrij`
         ) : (
-          'Geen actieve taak'
+          "Geen actieve taak"
         )}
       </span>
     </a>
@@ -32,17 +45,40 @@ export function AgentTile({ agent, href }: { agent: AgentState; href: string }) 
 
 export function Progress({ value }: { value: number }) {
   return (
-    <span className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label={`Voortgang ${value}%`}>
-      <span className="progress__bar" style={{ width: `${Math.max(2, value)}%` }} />
+    <span
+      className="progress"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value}
+      aria-label={`Voortgang ${value}%`}
+    >
+      <span
+        className="progress__bar"
+        style={{ width: `${Math.max(2, value)}%` }}
+      />
     </span>
   );
 }
 
 /** Everything about one agent: skills, tools, task, sources, result, error and log. */
-export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent: AgentState; onOpenJob: (id: string) => void; onApprovals?: () => void; actions?: ReactNode }) {
+export function AgentDetail({
+  agent,
+  onOpenJob,
+  onApprovals,
+  actions,
+}: {
+  agent: AgentState;
+  onOpenJob: (id: string) => void;
+  onApprovals?: () => void;
+  actions?: ReactNode;
+}) {
   const s = AGENT_STATUS[agent.status];
   return (
-    <article className={`agent-detail glass sig--${s.signal}`} aria-labelledby={`agent-${agent.id}`}>
+    <article
+      className={`agent-detail glass sig--${s.signal}`}
+      aria-labelledby={`agent-${agent.id}`}
+    >
       <header className="agent-detail__head">
         <div>
           <h2 id={`agent-${agent.id}`} className="agent-detail__name">
@@ -56,43 +92,84 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
       </header>
       <p className="agent-detail__desc">{agent.description}</p>
       {actions && <div className="agent-detail__actions">{actions}</div>}
-      {agent.paused && <p className="small muted">Gepauzeerd{agent.pausedAt ? ` sinds ${when(agent.pausedAt)}` : ''}: zijn taken en automations wachten tot je hem hervat.</p>}
+      {agent.paused && (
+        <p className="small muted">
+          Gepauzeerd{agent.pausedAt ? ` sinds ${when(agent.pausedAt)}` : ""}:
+          zijn taken en automations wachten tot je hem hervat.
+        </p>
+      )}
 
       <section className="agent-plan" aria-label="Plan">
         <h3 className="small">Plan</h3>
         {agent.plan.length === 0 ? (
-          <p className="muted small">Geen plan: deze agent heeft nu geen taak. Bij een nieuwe opdracht maakt hij eerst een plan dat jij ziet voordat er iets gebeurt.</p>
+          <p className="muted small">
+            Geen plan: deze agent heeft nu geen taak. Bij een nieuwe opdracht
+            maakt hij eerst een plan dat jij ziet voordat er iets gebeurt.
+          </p>
         ) : (
           <ol className="orch-plan">
             {agent.plan.map((p, i) => (
-              <li key={i} className={`orch-plan__step orch-plan__step--${p.status}`}>
+              <li
+                key={i}
+                className={`orch-plan__step orch-plan__step--${p.status}`}
+              >
                 <span className="orch-plan__mark" aria-hidden="true">
-                  {p.status === 'done' ? '✓' : p.status === 'failed' ? '✕' : p.status === 'awaiting_approval' ? '!' : '·'}
+                  {p.status === "done"
+                    ? "✓"
+                    : p.status === "failed"
+                      ? "✕"
+                      : p.status === "awaiting_approval"
+                        ? "!"
+                        : "·"}
                 </span>
                 <span>{p.label}</span>
                 <span className="mono small muted">{p.tool}</span>
-                {p.needsApproval && <span className="orch-plan__approval">via Approval Center</span>}
+                {p.needsApproval && (
+                  <span className="orch-plan__approval">
+                    via Approval Center
+                  </span>
+                )}
               </li>
             ))}
           </ol>
         )}
-        {agent.plan.some((p) => p.status === 'awaiting_approval') && onApprovals && (
-          <button type="button" className="ui-btn ui-btn--primary ui-btn--small" onClick={onApprovals}>
-            Naar Approval Center
-          </button>
-        )}
+        {agent.plan.some((p) => p.status === "awaiting_approval") &&
+          onApprovals && (
+            <button
+              type="button"
+              className="ui-btn ui-btn--primary ui-btn--small"
+              onClick={onApprovals}
+            >
+              Naar Approval Center
+            </button>
+          )}
       </section>
 
       <dl className="agent-facts">
         <div>
+          <dt>Laatste activiteit</dt>
+          <dd>{lastActivity(agent)}</dd>
+        </div>
+        <div>
           <dt>Volgende stap</dt>
-          <dd>{agent.plan.find((p) => p.status !== 'done' && p.status !== 'failed')?.label ?? <span className="muted">Geen</span>}</dd>
+          <dd>
+            {agent.plan.find(
+              (p) => p.status !== "done" && p.status !== "failed",
+            )?.label ?? <span className="muted">Geen</span>}
+          </dd>
         </div>
         <div>
           <dt>Goedkeuringen</dt>
           <dd>
-            {agent.plan.filter((p) => p.status === 'awaiting_approval').length ? (
-              <span className="tone-activity">{agent.plan.filter((p) => p.status === 'awaiting_approval').length} wacht op jou</span>
+            {agent.plan.filter((p) => p.status === "awaiting_approval")
+              .length ? (
+              <span className="tone-activity">
+                {
+                  agent.plan.filter((p) => p.status === "awaiting_approval")
+                    .length
+                }{" "}
+                wacht op jou
+              </span>
             ) : (
               <span className="muted">Niets open</span>
             )}
@@ -103,22 +180,37 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
           <dd>
             {agent.activeJob ? (
               <>
-                <button type="button" className="link-button" onClick={() => onOpenJob(agent.activeJob!.id)}>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => onOpenJob(agent.activeJob!.id)}
+                >
                   {agent.activeJob.title}
                 </button>
-                <span className="muted small"> · {JOB_STATUS[agent.activeJob.status].label}</span>
-                {agent.activeJob.step && <span className="small block">Stap: {agent.activeJob.step}</span>}
+                <span className="muted small">
+                  {" "}
+                  · {JOB_STATUS[agent.activeJob.status].label}
+                </span>
+                {agent.activeJob.step && (
+                  <span className="small block">
+                    Stap: {agent.activeJob.step}
+                  </span>
+                )}
                 <Progress value={agent.progress ?? 0} />
               </>
             ) : (
-              <span className="muted">Geen{agent.queued ? ` · ${agent.queued} in de wachtrij` : ''}</span>
+              <span className="muted">
+                Geen{agent.queued ? ` · ${agent.queued} in de wachtrij` : ""}
+              </span>
             )}
           </dd>
         </div>
         <div>
           <dt>Skills</dt>
           <dd>
-            {agent.skills.length === 0 && <span className="muted">Geen eigen skills</span>}
+            {agent.skills.length === 0 && (
+              <span className="muted">Geen eigen skills</span>
+            )}
             <ul className="tag-list">
               {agent.activeSkills.map((k) => (
                 <li key={k} className="tag sig--teal">
@@ -126,7 +218,11 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
                 </li>
               ))}
               {agent.missingSkills.map((k) => (
-                <li key={k} className="tag sig--silver" title="Staat uit of ontbreekt onder Skills">
+                <li
+                  key={k}
+                  className="tag sig--silver"
+                  title="Staat uit of ontbreekt onder Skills"
+                >
                   {k} (uit)
                 </li>
               ))}
@@ -136,12 +232,22 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
         <div>
           <dt>Tools</dt>
           <dd>
-            {agent.tools_.length === 0 && <span className="muted">Geen tools: deze agent voert zelf niets uit</span>}
+            {agent.tools_.length === 0 && (
+              <span className="muted">
+                Geen tools: deze agent voert zelf niets uit
+              </span>
+            )}
             <ul className="tag-list">
               {agent.tools_.map((t) => (
-                <li key={t.name} className={`tag sig--${TOOL_STATE[t.state].signal}`} title={`${TOOL_STATE[t.state].label}${t.needsApproval ? ' · vraagt goedkeuring' : ''}${t.external ? ' · stuurt data naar buiten' : ''}`}>
+                <li
+                  key={t.name}
+                  className={`tag sig--${TOOL_STATE[t.state].signal}`}
+                  title={`${TOOL_STATE[t.state].label}${t.needsApproval ? " · vraagt goedkeuring" : ""}${t.external ? " · stuurt data naar buiten" : ""}`}
+                >
                   <span className="mono">{t.name}</span>
-                  {t.needsApproval && <span aria-label="vraagt goedkeuring"> ✓?</span>}
+                  {t.needsApproval && (
+                    <span aria-label="vraagt goedkeuring"> ✓?</span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -157,7 +263,9 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
                 {agent.sources.slice(0, 6).map((src, i) => (
                   <li key={i}>
                     {src.label}
-                    {src.detail && <span className="muted"> · {src.detail}</span>}
+                    {src.detail && (
+                      <span className="muted"> · {src.detail}</span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -169,7 +277,11 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
           <dd>
             {agent.lastResult ? (
               <>
-                <button type="button" className="link-button" onClick={() => onOpenJob(agent.lastResult!.jobId)}>
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => onOpenJob(agent.lastResult!.jobId)}
+                >
                   {agent.lastResult.title}
                 </button>
                 <OriginBadge origin={agent.lastResult.origin} />
@@ -184,8 +296,12 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
         <div>
           <dt>Kosten</dt>
           <dd>
-            <span className="block small">Vandaag: {usageLine(agent.cost.today)}</span>
-            <span className="block small muted">Deze maand: {usageLine(agent.cost.month)}</span>
+            <span className="block small">
+              Vandaag: {usageLine(agent.cost.today)}
+            </span>
+            <span className="block small muted">
+              Deze maand: {usageLine(agent.cost.month)}
+            </span>
           </dd>
         </div>
         <div>
@@ -218,7 +334,7 @@ export function AgentDetail({ agent, onOpenJob, onApprovals, actions }: { agent:
         ) : (
           <ol className="log-list">
             {agent.log.map((l, i) => (
-              <li key={i} className={`log-row log-row--${l.level ?? 'info'}`}>
+              <li key={i} className={`log-row log-row--${l.level ?? "info"}`}>
                 <span className="mono small muted">{when(l.at)}</span>
                 <span className="small">{l.text}</span>
               </li>

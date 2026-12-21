@@ -75,7 +75,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'YouTube Studio', href: '#/youtube', count: 'youtube' },
       { label: 'Content Studio', href: '#/content', count: 'content' },
     ],
-    agents: ['youtube'],
+    agents: ['youtube', 'analytics'],
   },
   {
     id: 'core',
@@ -102,7 +102,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'Knowledge (Second Brain)', href: '#/brain' },
       { label: 'Memory', href: '#/memory' },
     ],
-    agents: ['research', 'memory'],
+    agents: ['research', 'memory', 'asset-rights'],
   },
   {
     id: 'bottom',
@@ -124,13 +124,13 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
  * Only used to light that one area on hover or selection. As "r,g,b".
  */
 export const REGION_COLOR: Record<RegionId, string> = {
-  trading: '232,194,90', // gold
-  video: '255,181,71', // amber
-  work: '111,168,255', // steel blue
-  marketing: '63,224,200', // aqua
-  top: '127,233,255', // ice cyan
-  core: '236,250,255', // white core energy
-  back: '190,206,222', // chrome silver
+  trading: '255,200,72', // gold: analyses and paper trading
+  video: '255,160,64', // amber: renders
+  work: '96,200,255', // ice cyan
+  marketing: '238,96,255', // magenta: creative agents
+  top: '255,79,216', // hot magenta: YouTube and Content
+  core: '168,136,255', // electric violet: Jarvis
+  back: '206,212,240', // chrome silver: memory
   bottom: '46,229,157', // emerald
 };
 
@@ -149,7 +149,8 @@ export interface BrainGeometry {
   /** Pairs of node indexes. */
   edges: [number, number][];
   /** Curved lines over the cortex (the gyri of the glass brain), each a list of points. */
-  strands: { pts: Vec3[]; region: RegionId }[];
+  /** Each with the centre and radii of the shape it lies on, so the glass can shine at its edge. */
+  strands: { pts: Vec3[]; region: RegionId; c: Vec3; r: Vec3 }[];
   /** Far-away stars around the brain, with a few faint links between them. */
   stars: { p: Vec3; gold: boolean }[];
 }
@@ -158,15 +159,23 @@ export interface BrainGeometry {
 function hemiShape(side: number, [x, y, z]: Vec3): Vec3 {
   const front = 1 - 0.14 * Math.max(0, z) + 0.04 * Math.max(0, -z);
   let px = x * front;
-  const py = (y < 0 ? y * 0.62 : y * (1 - 0.18 * Math.max(0, -z))) * front;
+  // underneath: the back (occipital lobe) and the front sit higher, so the cerebellum and the temporal lobe show below
+  const under = 0.5 - 0.28 * Math.max(0, -z - 0.15) - 0.16 * Math.max(0, z - 0.45);
+  const py = (y < 0 ? y * under : y * (1 - 0.18 * Math.max(0, -z))) * front;
   if (side * px < -0.84) px = side * -0.84;
   return [px, py, z];
 }
 
+/** Radii of one hemisphere: a little higher and shorter than an egg, like a real brain in profile. */
+export const HEMI_R: Vec3 = [0.42, 0.66, 0.92];
+const TEMPORAL_R: Vec3 = [0.26, 0.24, 0.58];
+const CEREBELLUM_C: Vec3 = [0, -0.44, -0.66];
+const CEREBELLUM_R: Vec3 = [0.5, 0.24, 0.3];
+
 function hemiPoint(side: number, d: Vec3): Vec3 {
   const s = hemiShape(side, d);
   const fold = 1 + 0.05 * Math.sin(d[0] * 9 + d[1] * 5) * Math.sin(d[2] * 8 - d[1] * 6);
-  return [side * 0.36 + s[0] * 0.42 * fold, 0.1 + s[1] * 0.6 * fold, s[2] * 0.98 * fold];
+  return [side * 0.36 + s[0] * HEMI_R[0] * fold, 0.1 + s[1] * HEMI_R[1] * fold, s[2] * HEMI_R[2] * fold];
 }
 
 /** Which area a point belongs to. The order of the checks matters. */
@@ -227,12 +236,12 @@ export function buildBrain(seed = 7): BrainGeometry {
     // a hemisphere: flatter underneath, a little narrower at the front, flat along the middle
     add(
       // narrower and lower at the front, fuller at the back, flat underneath, flat along the middle
-      shell([side * 0.36, 0.1, 0], [0.42, 0.6, 0.98], 420, rand, (d) => hemiShape(side, d)),
+      shell([side * 0.36, 0.1, 0], HEMI_R, 420, rand, (d) => hemiShape(side, d)),
       'cortex',
     );
-    add(shell([side * 0.5, -0.22, 0.12], [0.26, 0.24, 0.58], 90, rand), 'temporal');
+    add(shell([side * 0.5, -0.22, 0.12], TEMPORAL_R, 90, rand), 'temporal');
   }
-  add(shell([0, -0.42, -0.72], [0.52, 0.24, 0.3], 130, rand), 'cerebellum');
+  add(shell(CEREBELLUM_C, CEREBELLUM_R, 130, rand), 'cerebellum');
   for (let i = 0; i < 42; i++) {
     const t = i / 41;
     const a = rand() * Math.PI * 2;
@@ -275,7 +284,7 @@ export function buildBrain(seed = 7): BrainGeometry {
     }
   }
   // Gyri: winding lines over each hemisphere, from the front to the back, like folds in glass.
-  const strands: { pts: Vec3[]; region: RegionId }[] = [];
+  const strands: BrainGeometry['strands'] = [];
   for (const side of [-1, 1]) {
     for (let k = 0; k < 26; k++) {
       const y0 = -0.5 + (k / 25) * 1.42; // from low on the side up over the top
@@ -284,8 +293,8 @@ export function buildBrain(seed = 7): BrainGeometry {
       const freq = 3 + (k % 4);
       const pts: Vec3[] = [];
       for (let i = 0; i <= 56; i++) {
-        const u = 0.06 + (i / 56) * (Math.PI - 0.12); // front to back
-        const y = Math.max(-0.95, Math.min(0.97, y0 + amp * Math.sin(u * freq + phase)));
+        const u = 0.22 + (i / 56) * (Math.PI - 0.44); // front to back, not quite to the poles (no bunching there)
+        const y = Math.max(-0.95, Math.min(0.97, y0 + amp * Math.sin(u) * Math.sin(u * freq + phase))); // calmer towards the ends
         const ring = Math.sqrt(1 - y * y);
         const z = Math.cos(u) * ring;
         const x = side * Math.sqrt(Math.max(0, 1 - y * y - z * z));
@@ -293,8 +302,32 @@ export function buildBrain(seed = 7): BrainGeometry {
         if (p[1] < -0.28) continue;
         pts.push(p);
       }
-      if (pts.length > 6) strands.push({ pts, region: regionOf(pts[Math.floor(pts.length / 2)], 'cortex') });
+      if (pts.length > 6) strands.push({ pts, region: regionOf(pts[Math.floor(pts.length / 2)], 'cortex'), c: [side * 0.36, 0.1, 0], r: HEMI_R });
     }
+    // the temporal lobe: a few lines along its outer side, front to back
+    const tc: Vec3 = [side * 0.5, -0.22, 0.12];
+    for (let k = 0; k < 6; k++) {
+      const yy = -0.75 + k * 0.3;
+      const pts: Vec3[] = [];
+      for (let i = 0; i <= 30; i++) {
+        const u = 0.3 + (i / 30) * (Math.PI - 0.6);
+        const ring = Math.sqrt(Math.max(0, 1 - yy * yy));
+        const d: Vec3 = [side * Math.sin(u) * ring, yy, Math.cos(u) * ring];
+        pts.push([tc[0] + d[0] * TEMPORAL_R[0], tc[1] + d[1] * TEMPORAL_R[1], tc[2] + d[2] * TEMPORAL_R[2]]);
+      }
+      strands.push({ pts, region: regionOf(pts[15], 'temporal'), c: tc, r: TEMPORAL_R });
+    }
+  }
+  // the cerebellum: fine horizontal ridges, as in the reference picture
+  for (let k = 0; k < 9; k++) {
+    const yy = -0.85 + k * 0.21;
+    const ring = Math.sqrt(Math.max(0, 1 - yy * yy));
+    const pts: Vec3[] = [];
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      pts.push([CEREBELLUM_C[0] + Math.cos(a) * ring * CEREBELLUM_R[0], CEREBELLUM_C[1] + yy * CEREBELLUM_R[1], CEREBELLUM_C[2] + Math.sin(a) * ring * CEREBELLUM_R[2]]);
+    }
+    strands.push({ pts, region: 'bottom', c: CEREBELLUM_C, r: CEREBELLUM_R });
   }
 
   // Stars: a wide, sparse shell far behind and around the brain.
