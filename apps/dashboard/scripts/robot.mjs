@@ -1,4 +1,5 @@
-// Draws the robot head of the start screen: an original 3D shape, computed here, so there is no stock picture to license.
+// Draws the hologram head of the start screen: an original 3D shape of black glass under a net of glowing lines,
+// computed here, so there is no stock picture to license.
 // Usage: node apps/dashboard/scripts/robot.mjs [out folder] [height in pixels]. Needs ffmpeg.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -25,14 +26,6 @@ const rod = (x, y, z, a, b, ra, rb) => {
 // The lines where the plates meet, seen from the front (x is already mirrored).
 const crownLine = (x) => 0.7 - 0.42 * x * x;
 const jawLine = (x) => -0.548 + 0.36 * step(0.17, 0.62, x);
-const seams = (x, y) => Math.min(
-  Math.abs(y - crownLine(x)),
-  Math.abs(y - jawLine(x)) + (x < 0.19 ? 1 : 0),
-  y > crownLine(x) ? Math.abs(x - 0.3 - 0.12 * (y - 0.7)) : 1,
-  y < crownLine(x) && y > 0.24 ? Math.abs(x - 0.2 - 0.32 * (y - 0.24)) : 1,
-  y < -0.02 && y > jawLine(x) ? Math.abs(x - 0.4 + 0.16 * Math.sin((-0.02 - y) * 5)) : 1,
-  y < -0.72 ? Math.abs(x - 0.2 - 0.18 * (-0.72 - y)) : 1,
-);
 
 function metal(px, y, z) {
   const x = Math.abs(px);
@@ -42,8 +35,10 @@ function metal(px, y, z) {
   d = blend(d, ball(x, y + 0.99, z - 0.5, 0.17, 0.12, 0.14), 0.16);
   d = blend(d, ball(x - 0.39, y + 0.17, z - 0.46, 0.17, 0.1, 0.17), 0.18);
   d = blend(d, ball(x, y + 0.53, z - 0.62, 0.24, 0.22, 0.17), 0.16);
-  d = cut(d, ball(x - 0.265, y - 0.03, z - 0.86, 0.165, 0.064, 0.26), 0.09);
-  d = blend(d, rod(x, y, z, [0.09, 0.15, 0.77], [0.44, 0.215, 0.6], 0.035, 0.03), 0.12);
+  const u = x - 0.27;
+  const v = y - 0.028;
+  d = cut(d, ball(u * 0.97 + v * 0.24, v * 0.97 - u * 0.24, z - 0.86, 0.17, 0.056, 0.27), 0.085);
+  d = blend(d, rod(x, y, z, [0.075, 0.105, 0.785], [0.45, 0.245, 0.6], 0.045, 0.028), 0.1);
   d = blend(d, rod(x, y, z, [0, 0.12, 0.75], [0, -0.24, 0.93], 0.045, 0.062), 0.085);
   d = blend(d, ball(x, y + 0.265, z - 0.93, 0.066, 0.055, 0.06), 0.05);
   d = blend(d, ball(x - 0.082, y + 0.292, z - 0.84, 0.04, 0.036, 0.07), 0.075);
@@ -51,16 +46,8 @@ function metal(px, y, z) {
   d = blend(d, ball(x - 0.05, y + 0.512, z - 0.765, 0.135, 0.036, 0.07), 0.05);
   d = blend(d, ball(x, y + 0.588, z - 0.76, 0.14, 0.044, 0.078), 0.05);
   d = cut(d, rod(x, y, z, [0, -0.548, 0.85], [0.18, -0.542, 0.75], 0.012, 0.007), 0.02);
-  // side vents on the jaw
-  if (x > 0.3 && y < -0.3 && y > -0.95) {
-    const u = x - 0.46 - 0.24 * (y + 0.6);
-    d = cut(d, Math.max(Math.abs(u) - 0.052, Math.abs(y + 0.61) - 0.17, 0.02 - Math.abs(((y * 14 + 100) % 1) - 0.5) / 14), 0.012);
-  }
-  // ear: a disc with a ring
-  const r = Math.hypot(y - 0.02, (z + 0.1) * 0.9);
-  const ear = Math.max(r - 0.19, Math.abs(x - 0.7) - 0.07) - 0.02;
-  d = blend(d, cut(ear, Math.hypot(r - 0.12, x - 0.79) - 0.03, 0.02), 0.03);
-  if (z > -0.3) d += 0.013 * (1 - step(0.004, 0.013, seams(x, y)));
+  // ear
+  d = blend(d, Math.max(ball(x - 0.7 - 0.12 * (y - 0.02), y - 0.02, z + 0.14, 0.055, 0.2, 0.12), -ball(x - 0.76 - 0.12 * (y - 0.02), y - 0.04, z + 0.03, 0.035, 0.12, 0.06)), 0.05);
   return d;
 }
 const eye = (px, y, z) => ball(Math.abs(px) - 0.265, y - 0.022, z - 0.555, 0.125, 0.125, 0.125);
@@ -71,21 +58,87 @@ function neck(x, y, z) {
   return Math.max(body, y + 0.72) * 0.7;
 }
 
-/** The room the metal mirrors: black glass with a white lamp above and neon at the sides. */
+/** The room the glass mirrors: almost dark, with a red lamp on each side and a thin cold one above. */
 function room(x, y, z) {
   const band = (v, a, b, soft) => step(a - soft, a, v) * (1 - step(b, b + soft, v));
-  const lamp = band(y, 0.5, 0.8, 0.16) * (1 - step(0.12, 0.5, Math.abs(x))) * 1.15;
-  const sky = band(y, 0.06, 0.3, 0.06) * 0.2 * (1 - 0.6 * step(0.3, 0.8, Math.abs(x)));
-  const slit = band(Math.abs(x), 0.3, 0.36, 0.05) * band(y, -0.5, 0.75, 0.2) * 0.42;
-  const side = band(Math.abs(x), 0.86, 0.93, 0.07) * band(y, -0.45, 0.4, 0.22) * 1.25;
-  const cyan = x < 0 ? side : 0;
-  const pink = x < 0 ? 0 : side;
-  const violet = band(y, -0.93, -0.84, 0.1) * 0.22;
-  const base = 0.028 + 0.07 * step(-0.2, 0.5, y) + lamp + sky + slit;
-  return [base * 0.94 + 0.03 * cyan + pink + 0.36 * violet, base * 0.98 + 0.78 * cyan + 0.07 * pink + 0.14 * violet, base * 1.1 + cyan + 0.72 * pink + violet];
+  const side = band(Math.abs(x), 0.88, 0.95, 0.07) * band(y, -0.5, 0.4, 0.25);
+  const top = band(y, 0.55, 0.7, 0.25) * (1 - step(0.05, 0.6, Math.abs(x)));
+  return [0.004 + 0.06 * side + 0.012 * top, 0.004 + 0.001 * side + 0.02 * top, 0.007 + 0.003 * side + 0.045 * top];
 }
 
-function shoot(sx, sy, cache) {
+// ---- the net: points on the face, closer together where the shape changes, joined into triangles ----
+function rng(seed) { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const onHead = (x, y) => { for (let z = 1.2; z > -0.8; ) { const v = metal(x, y, z); if (v < 0.004) return true; z -= Math.max(v * 0.8, 0.004); } return false; };
+function net() {
+  const rand = rng(11);
+  const pts = [];
+  const add = (x, y, r) => pts.every((p) => Math.hypot(p[0] - x, p[1] - y) > r) && pts.push([x, y]);
+  const both = (x, y, r) => (add(x, y, r), add(-x, y, r));
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; const c = Math.cos(a) * 0.17; const q = Math.sin(a) * 0.075; both(0.27 + c * 0.97 - q * 0.24, 0.03 + q * 0.97 + c * 0.24, 0.02); }
+  for (let i = 0; i <= 6; i++) both(0.075 + i * 0.065, 0.13 + i * 0.026, 0.02);
+  for (const [x, y] of [[0, 0.12], [0, 0], [0, -0.12], [0, -0.23], [0.05, 0.02], [0.065, -0.12], [0.075, -0.22], [0.12, -0.3], [0.05, -0.33], [0, -0.3], [0, -0.42], [0.04, -0.475], [0.1, -0.495], [0.18, -0.54], [0, -0.548], [0.09, -0.548], [0.1, -0.62], [0, -0.64]]) both(x, y, 0.015);
+  for (let x = 0.24; x < 0.72; x += 0.075) both(x, jawLine(x), 0.03);
+  for (let x = 0; x < 0.75; x += 0.095) both(x, crownLine(x), 0.03);
+  for (let i = 0; i < 9000; i++) {
+    const x = (rand() - 0.5) * 1.7;
+    const y = -1.15 + rand() * 2.5;
+    if (!onHead(x, y)) continue;
+    const near = Math.min(Math.hypot(Math.abs(x) - 0.27, y - 0.03), Math.hypot(x, y + 0.25), Math.hypot(x, y + 0.55));
+    add(x, y, 0.045 + 0.06 * step(0.12, 0.55, near) + 0.025 * rand());
+  }
+  // Bowyer-Watson
+  const all = [...pts, [-20, -20], [20, -20], [0, 30]];
+  const circle = (a, b, c) => {
+    const [ax, ay] = all[a], [bx, by] = all[b], [cx, cy] = all[c];
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    const A = ax * ax + ay * ay, B = bx * bx + by * by, C = cx * cx + cy * cy;
+    const x = (A * (by - cy) + B * (cy - ay) + C * (ay - by)) / d;
+    const y = (A * (cx - bx) + B * (ax - cx) + C * (bx - ax)) / d;
+    return { v: [a, b, c], x, y, r: (ax - x) ** 2 + (ay - y) ** 2 };
+  };
+  let tris = [circle(pts.length, pts.length + 1, pts.length + 2)];
+  pts.forEach(([x, y], i) => {
+    const edges = new Map();
+    tris = tris.filter((t) => {
+      if ((t.x - x) ** 2 + (t.y - y) ** 2 >= t.r) return true;
+      for (let k = 0; k < 3; k++) { const e = [t.v[k], t.v[(k + 1) % 3]].sort((m, n) => m - n); const key = e.join(); edges.has(key) ? edges.set(key, null) : edges.set(key, e); }
+      return false;
+    });
+    for (const e of edges.values()) if (e) tris.push(circle(e[0], e[1], i));
+  });
+  const seen = new Map();
+  for (const t of tris) for (let k = 0; k < 3; k++) { const e = [t.v[k], t.v[(k + 1) % 3]].sort((m, n) => m - n); if (e[1] < pts.length) seen.set(e.join(), e); }
+  const lines = [...seen.values()].map(([a, b]) => [...pts[a], ...pts[b], 0.35 + 0.65 * rand() ** 2]).filter(([a, b, c, d]) => Math.hypot(a - c, b - d) < 0.32);
+  return { pts: pts.map((p) => [...p, rand()]), lines };
+}
+const CELL = 0.05;
+function grid({ pts, lines }) {
+  const cells = new Map();
+  const put = (x, y, kind, v) => { const k = `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`; const c = cells.get(k) ?? cells.set(k, { lines: new Set(), pts: new Set() }).get(k); c[kind].add(v); };
+  const wide = (x, y, kind, v) => { for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) put(x + i * CELL, y + j * CELL, kind, v); };
+  for (const l of lines) for (let i = 0; i <= 12; i++) wide(mix(l[0], l[2], i / 12), mix(l[1], l[3], i / 12), 'lines', l);
+  for (const p of pts) wide(p[0], p[1], 'pts', p);
+  return cells;
+}
+/** The lines of the lips. */
+const lips = (x, y) => Math.max(...[[-0.548, 0, 0.19, 1], [-0.482 - 0.014 * Math.cos(x * 60) * step(0.07, 0, Math.abs(x)), -1.8, 0.17, 0.7], [-0.632, 1.9, 0.17, 0.7]].map(([base, bow, wide, w]) => w * Math.exp(-(((y - base - bow * x * x) / 0.0032) ** 2)) * step(wide, wide - 0.05, Math.abs(x))));
+/** Light of the net at a point of the face: thin bright lines, a soft glow around them, and knots. */
+function netLight(cells, x, y) {
+  const c = cells.get(`${Math.floor(x / CELL)},${Math.floor(y / CELL)}`);
+  if (!c) return 0;
+  let v = 0;
+  let glow = 0;
+  for (const [ax, ay, bx, by, w] of c.lines) {
+    const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2));
+    const d = Math.hypot(x - mix(ax, bx, t), y - mix(ay, by, t));
+    v = Math.max(v, w * Math.exp(-((d / 0.0021) ** 2)));
+    glow = Math.max(glow, w * Math.exp(-d / 0.009));
+  }
+  for (const [px, py, w] of c.pts) v = Math.max(v, (0.6 + 1.2 * w * w) * Math.exp(-((Math.hypot(x - px, y - py) / (0.0035 + 0.003 * w)) ** 2)));
+  return v + 0.16 * glow;
+}
+
+function shoot(sx, sy, cells) {
   const o = [0, sy * 0.12, 6];
   const target = [sx, sy, 0];
   const l = Math.hypot(target[0], target[1] - o[1], 6);
@@ -118,12 +171,28 @@ function shoot(sx, sy, cache) {
     const c = room(...m);
     const rim = (1 - Math.abs(nd)) ** 3;
     const grain = 1 + 0.05 * Math.sin(p[1] * 900 + Math.sin(p[0] * 60) * 2);
-    const dark = kind === 'neck' ? 0.34 : 0.8;
-    const out = c.map((v, i) => (v * clear * (dark + 0.5 * rim) + 0.05 * Math.max(0, n[1] * 0.6 + n[2] * 0.5)) * open * grain + rim * 0.12 * (n[0] < 0 ? [0.1, 0.9, 1] : [1, 0.2, 0.85])[i] * open);
-    if (kind !== 'neck' && p[2] > -0.1) {
-      const g = Math.exp(-((seams(Math.abs(p[0]), p[1]) / 0.006) ** 2));
-      const tone = p[0] < 0 ? [0.1, 0.85, 1] : [1, 0.22, 0.85];
-      out.forEach((_, i) => (out[i] += g * tone[i] * 0.85));
+    
+    const out = c.map((v, i) => v * clear * (0.8 + 0.5 * rim) * open * grain + [0.005, 0.0004, 0.001][i] * open);
+    const ember = [1, 0.2, 0.035];
+    const blood = [1, 0.006, 0.022];
+    if (kind === 'metal') {
+      // height lines that crowd together at the edge of the head, like a scan
+      const turn = Math.abs(nd);
+      const rings = step(0.72, 0.3, turn) * Math.exp(-(((((turn * 17) % 1) - 0.5) / 0.13) ** 2));
+      const front = p[2] > -0.35 ? Math.max(netLight(cells, p[0], p[1]), lips(p[0], p[1])) : 0;
+      const warm = Math.max(Math.exp(-((Math.hypot(p[0], (p[1] + 0.27) * 1.3) / 0.13) ** 2)), Math.exp(-((Math.hypot(p[0] * 0.55, p[1] + 0.55) / 0.075) ** 2)));
+      const tone = blood.map((v, i) => mix(v, ember[i], clamp(warm + rim * 0.55)));
+      const power = front * (0.8 + 1.1 * warm + 0.8 * rim) + rings * 0.6 + rim * rim * 1.6 + rim * 0.12 + warm * 0.07 * (0.3 + Math.max(0, n[1]));
+      out.forEach((_, i) => (out[i] += power * tone[i]));
+    }
+    if (kind === 'neck') {
+      const a = Math.atan2(p[0], p[2] + 0.18) * 13;
+      const id = Math.floor(a);
+      const len = -1.02 - 0.55 * Math.abs(Math.sin(id * 12.9898) * 43758.5 % 1);
+      const strand = Math.exp(-(((a - id - 0.5) / 0.07) ** 2)) * step(len - 0.02, len + 0.03, p[1]);
+      const knot = Math.exp(-((Math.hypot((a - id - 0.5) * 0.03, p[1] - len) / 0.012) ** 2)) * 2;
+      const net = netLight(cells, p[0] * 0.9, p[1] + 0.55) * step(-1.35, -0.95, p[1]) * 0.7;
+      out.forEach((v, i) => (out[i] = v * 0.4 + (strand * 0.55 + knot + net) * blood[i]));
     }
     return { p, n, out };
   };
@@ -145,16 +214,16 @@ function shoot(sx, sy, cache) {
     // light of the eyes, as its own layer so it can switch on
     let g;
     if (isEye) {
-      const ring = Math.exp(-(((r - 0.06) / 0.008) ** 2)) * 1.4;
-      const spokes = r > 0.032 && r < 0.056 ? 0.5 + 0.35 * Math.sin(Math.atan2(s.p[1] - 0.022, ax - 0.265) * 24) : 0;
-      const heart = Math.exp(-((r / 0.024) ** 4)) * 2.4;
-      const haze = Math.exp(-r / 0.045) * 0.9;
-      g = [heart + 0.25 * (ring + spokes + haze), heart + 0.85 * (ring + spokes + haze), heart + 1.1 * (ring + spokes + haze)];
+      const ex = ax - 0.268;
+      const ey = s.p[1] - 0.026;
+      const heart = Math.exp(-((Math.hypot((ex + ey * 0.3) * 0.42, ey - ex * 0.3) / 0.026) ** 2));
+      const haze = Math.exp(-r / 0.09);
+      g = [3 * heart + 1.5 * haze, 2.1 * heart ** 1.7 + 0.03 * haze, 1.3 * heart ** 2.4 + 0.03 * haze];
     } else {
       const v = [0.265 - ax, 0.022 - s.p[1], 0.78 - s.p[2]];
       const q = Math.hypot(...v);
-      const lit = (Math.max(0, ((s.p[0] < 0 ? -1 : 1) * v[0] * s.n[0] + v[1] * s.n[1] + v[2] * s.n[2]) / q) * 0.02) / (q * q + 0.008);
-      g = [lit * 0.12, lit * 0.72, lit * 1.05];
+      const lit = (Math.max(0, ((s.p[0] < 0 ? -1 : 1) * v[0] * s.n[0] + v[1] * s.n[1] + v[2] * s.n[2]) / q) * 0.0095) / (q * q + 0.008);
+      g = [lit, lit * 0.012, lit * 0.015];
     }
     px.eyes = [...g, 1];
   }
@@ -163,6 +232,7 @@ function shoot(sx, sy, cache) {
 
 if (!isMainThread) {
   const { w, h, rows } = workerData;
+  const cells = grid(net());
   const n = 3;
   const k = (VIEW.top - VIEW.bottom) / h;
   for (const y of rows) {
@@ -170,7 +240,7 @@ if (!isMainThread) {
     for (let x = 0; x < w; x++) {
       const sum = {};
       for (let i = 0; i < n * n; i++) {
-        const hit = shoot((x + ((i % n) + 0.5) / n - w / 2) * k, VIEW.top - (y + (Math.floor(i / n) + 0.5) / n) * k);
+        const hit = shoot((x + ((i % n) + 0.5) / n - w / 2) * k, VIEW.top - (y + (Math.floor(i / n) + 0.5) / n) * k, cells);
         for (const [l, c] of Object.entries(hit)) {
           const s = (sum[l] ??= [0, 0, 0, 0]);
           for (let j = 0; j < 3; j++) s[j] += (1 - Math.exp(-1.5 * Math.max(0, c[j]))) ** (1 / 1.75) * c[3];

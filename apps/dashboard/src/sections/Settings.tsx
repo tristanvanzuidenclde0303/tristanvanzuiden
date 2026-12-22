@@ -141,7 +141,7 @@ export function Settings({ mode, status }: SectionProps) {
               <b>Jarvis-stem</b>
               <p className="muted small">
                 Een rustige Britse butler die antwoorden voorleest, met je eigen ElevenLabs-stem. Klik op "Jarvis-stem" bij een antwoord. Hij leest hooguit 600 tekens. De tekst gaat
-                dan naar ElevenLabs; het geluid wordt niet bewaard, behalve "Hello boss" in je eigen browser.
+                dan naar ElevenLabs; het geluid wordt niet bewaard.
               </p>
               <p className="small">
                 {jarvis ? 'Jarvis praat mee: hij begroet je en beantwoordt je vragen hardop, ongeveer 1 cent per antwoord.' : 'Jarvis praat nu niet vanzelf mee. Aanzetten doe je met "Praat met Jarvis" onder het brein; je ziet daar eerst wat het kost.'}

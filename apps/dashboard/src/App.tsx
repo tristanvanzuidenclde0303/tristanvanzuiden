@@ -8,7 +8,6 @@ import { api, type Health } from './api';
 import { useApi, type ApiState } from './useApi';
 import { useOnline, useUpdateAvailable } from './updates';
 import { useMicOpen } from './voice/activity';
-import { JarvisGreeting } from './voice/JarvisSetup';
 import { hashParts } from './hashItem';
 import { ShortcutHelp, useShortcuts } from './shortcuts';
 import { CommandCenter } from './sections/CommandCenter';
@@ -251,7 +250,6 @@ export function App() {
 
   return (
     <div className={`shell ${current === 'command' ? 'shell--brain' : ''} ${railExpanded ? 'shell--rail-expanded' : ''} ${drawerOpen ? 'shell--drawer-open' : ''}`}>
-      {mode === 'live' && <JarvisGreeting />}
       <a className="skip-link" href="#main">
         Naar inhoud
       </a>

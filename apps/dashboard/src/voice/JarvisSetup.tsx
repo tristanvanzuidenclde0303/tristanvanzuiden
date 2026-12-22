@@ -1,17 +1,7 @@
 import { Button } from '@sbos/ui';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { setVoiceProviderId } from './index';
-import { greet, setJarvis, unlockSound, useJarvis } from './jarvis';
-
-/** Says hello once per time you open the app. */
-export function JarvisGreeting() {
-  const on = useJarvis();
-  useEffect(() => {
-    // A missed hello is no reason for an error on your screen.
-    if (on) void greet().catch(() => undefined);
-  }, [on]);
-  return null;
-}
+import { greet, setJarvis, unlockSound } from './jarvis';
 
 /** The talk button before Jarvis is on: says what it does and costs, and asks once. */
 export function JarvisSetup() {
@@ -20,6 +10,8 @@ export function JarvisSetup() {
     unlockSound();
     setVoiceProviderId('browser');
     setJarvis(true);
+    // A missed hello is no reason for an error on your screen.
+    void greet().catch(() => undefined);
   };
   return (
     <>
