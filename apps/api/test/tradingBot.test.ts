@@ -327,6 +327,17 @@ describe('trading bot: the fourteen safety tests', () => {
   });
 });
 
+describe('practice budget', () => {
+  it('can change before the first trade, not after it', async () => {
+    const w = world();
+    const id = w.bot.accounts()[0].id;
+    expect((await w.bot.updateAccount(id, { startingCapital: 2500 })).account.startingCapital).toBe(2500);
+    w.app.store.putDocument('trading_bot_trades', { id: 'bt_x', accountId: id, status: 'closed', openedAt: '2026-12-21T12:00:00Z' } as never);
+    if (!w.bot.trades(id).length) throw new Error('test stored the trade in the wrong place');
+    await expect(w.bot.updateAccount(id, { startingCapital: 9000 })).rejects.toThrow(/al geoefend/);
+  });
+});
+
 describe('the lock on real orders', () => {
   it('stays shut, even when everything else is in order', () => {
     const order = { signalId: 's', instrument: 'XBTEUR', quantity: 1 };

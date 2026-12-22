@@ -1823,6 +1823,17 @@ kbd {
 .tmode__item--stopped strong { color: var(--danger); }
 .tmode__text { grid-column: 1 / -1; margin: 0; padding: 10px 18px; background: var(--panel); color: var(--muted); font-size: 14px; }
 .tcc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.tstart { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.tstart__state, .tstart__budget { display: grid; gap: 8px; justify-items: start; }
+.tstart__state strong { font: 600 clamp(20px, 2.4vw, 28px)/1.2 var(--font-display); }
+.tstart__state .is-on { color: var(--nav); }
+.tstart__next { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.tstart__next > span { display: grid; flex: 1 1 260px; max-width: 70ch; }
+.toffice__about { margin: 10px 0 0; max-width: 80ch; }
+.troad { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+.troad li > span:last-child { display: block; }
+.troad .is-done::marker { color: var(--ok); }
+.tcc details > .tcc { margin-top: 14px; }
 .tcc__wide { grid-column: 1 / -1; }
 .tcc .chips + .run__plan { margin-top: 12px; }
 .tcc__todo, .tcc__now, .tcc__notices, .tcc__prices, .tcheck, .tagents { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -1852,6 +1863,8 @@ kbd {
 .signal__explain { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 20px; font-size: 14px; }
 .signal__explain dt { color: var(--faint); font-size: 12.5px; }
 .signal__explain dd { margin: 0; }
+.ict > li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ict__word { display: contents; }
 .signal__tech { display: grid; gap: 10px; padding-top: 10px; }
 .tcheck { gap: 4px; font-size: 13.5px; }
 .tcheck li { display: grid; grid-template-columns: 34px 1fr; }
@@ -1873,7 +1886,7 @@ kbd {
 .tbt__table th, .tbt__table td { padding: 5px 10px 5px 0; text-align: right; border-bottom: 1px solid var(--line); }
 .tbt__table th:first-child { text-align: left; font-weight: 500; }
 @media (max-width: 820px) {
-  .tcc { grid-template-columns: minmax(0, 1fr); }
+  .tcc, .tstart { grid-template-columns: minmax(0, 1fr); }
   .tmode__item { padding: 10px 12px; }
   .tmode__item strong { font-size: 13px; }
 }

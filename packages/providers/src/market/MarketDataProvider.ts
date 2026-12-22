@@ -125,7 +125,7 @@ export class KrakenMarketData implements MarketDataProvider {
   private async get<T>(path: string, pair: string): Promise<[string, T]> {
     let body: { error?: string[]; result?: Record<string, T> };
     try {
-      const res = await this.fetchImpl(`https://api.kraken.com/0/public/${path}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+      const res = await this.fetchImpl(`https://api.kraken.com/0/public/${path}${TOKENIZED[pair] ? '&asset_class=tokenized_asset' : ''}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new MarketDataError(`Kraken gaf HTTP ${res.status}.`);
       body = (await res.json()) as typeof body;
     } catch (err) {
@@ -145,7 +145,7 @@ export class KrakenMarketData implements MarketDataProvider {
 
   async snapshot(symbol: string): Promise<MarketSnapshot> {
     const pair = pairOf(symbol);
-    const [, t] = await this.get<{ a?: string[]; b?: string[]; c?: string[]; v?: string[]; p?: string[]; o?: string }>(`Ticker?pair=${encodeURIComponent(pair)}`, pair);
+    const [, t] = await this.get<{ a?: string[]; b?: string[]; c?: string[]; v?: string[]; p?: string[]; o?: string }>(`Ticker?pair=${encodeURIComponent(TOKENIZED[pair] ?? pair)}`, pair);
     const price = Number(t?.c?.[0]);
     if (!Number.isFinite(price) || price <= 0) throw new MarketDataError(`Geen koers gevonden voor "${pair}" bij Kraken.`, 404);
     const open = Number(t.o);
@@ -168,7 +168,7 @@ export class KrakenMarketData implements MarketDataProvider {
 
   async candles(symbol: string, minutes: number): Promise<Candle[]> {
     const pair = pairOf(symbol);
-    const [, rows] = await this.get<[number, string, string, string, string, string, string, number][]>(`OHLC?pair=${encodeURIComponent(pair)}&interval=${minutes}`, pair);
+    const [, rows] = await this.get<[number, string, string, string, string, string, string, number][]>(`OHLC?pair=${encodeURIComponent(TOKENIZED[pair] ?? pair)}&interval=${minutes}`, pair);
     if (!Array.isArray(rows)) throw new MarketDataError(`Geen historie gevonden voor "${pair}" bij Kraken.`, 404);
     return finished(
       rows.map((r) => ({ time: new Date(r[0] * 1000).toISOString(), open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[6] })),
@@ -178,6 +178,8 @@ export class KrakenMarketData implements MarketDataProvider {
   }
 }
 
+/** Kraken keeps tokens that follow a fund in their own class, with a lower-case x in the name. */
+const TOKENIZED: Record<string, string> = { QQQXUSD: 'QQQxUSD' };
 const pairOf = (symbol: string) => symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
 /** The running candle still changes, so it never counts. Broken rows are left out. */
 const finished = (list: Candle[], minutes: number, now: Date) =>

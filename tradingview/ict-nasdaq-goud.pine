@@ -1,0 +1,164 @@
+//@version=6
+// ICT: liquidity sweep, MSS, FVG of iFVG, eerste terugkeer, kill zone. ICT heeft geen officiële regels; dit is een meetbare versie.
+// Geen voorspelling. Handelen kan verlies geven.
+// Open een grafiek van 5 minuten: OANDA:NAS100USD (Nasdaq) of OANDA:XAUUSD (goud), gratis en live.
+// Met een CME-abonnement kan het ook op CME_MINI:MNQ1! en COMEX:MGC1!.
+// Kosten zijn een aanname: 0,004% per kant, plus 2 ticks slippage.
+strategy("Second Brain: ICT", shorttitle = "SB ICT", overlay = true, initial_capital = 50000, currency = currency.USD, default_qty_type = strategy.fixed, default_qty_value = 1, commission_type = strategy.commission.percent, commission_value = 0.004, slippage = 2, pyramiding = 0, margin_long = 5, margin_short = 5, max_labels_count = 300)
+
+gRisk = "Risico"
+riskPct = input.float(0.25, "Risico per trade (% van startgeld)", minval = 0.05, maxval = 1, step = 0.05, group = gRisk)
+maxContracts = input.int(40, "Maximaal aantal contracten (bij OANDA: eenheden)", minval = 1, maxval = 40, group = gRisk)
+maxTrades = input.int(3, "Maximaal trades per dag", minval = 1, maxval = 10, group = gRisk)
+dayLossPct = input.float(1.0, "Stop voor vandaag na verlies van (%)", minval = 0.1, maxval = 2, step = 0.1, group = gRisk)
+gPlan = "Regels"
+liq = input.int(24, "Liquiditeit: oude bodem of top van zoveel candles", minval = 5, maxval = 200, group = gPlan)
+window = input.int(16, "Sweep blijft geldig (candles)", minval = 4, maxval = 60, group = gPlan)
+rr = input.float(2.0, "Doel: aantal keer het risico", minval = 1, step = 0.25, group = gPlan)
+tradeHours = input.string("0200-0500,0700-1100,1400-1500", "Kill zones (New York)", group = gPlan)
+flatHours = input.session("1555-1700", "Alles dicht vanaf (New York)", group = gPlan)
+allowShort = input.bool(true, "Ook op daling handelen (short)", group = gPlan)
+useSmt = input.bool(false, "Alleen met SMT (andere markt doet niet mee)", group = gPlan)
+smtSymbol = input.symbol("OANDA:SPX500USD", "Andere markt voor SMT (goud: OANDA:XAGUSD)", group = gPlan)
+gExam = "Oefenexamen (LucidFlex 50K)"
+examTarget = input.float(3000, "Winst om te halen ($)", group = gExam)
+examLoss = input.float(2000, "Maximaal verlies ($)", group = gExam)
+examConsistency = input.float(40, "Beste dag hooguit (% van de winst)", group = gExam)
+
+// ---- de markt lezen ----
+atr = ta.atr(14)
+avgAtr = ta.sma(atr, 100)
+calm = atr < 2 * avgAtr
+inHours = not na(time(timeframe.period, tradeHours, "America/New_York"))
+flatNow = not na(time(timeframe.period, flatHours, "America/New_York"))
+[otherLow, otherLowest, otherHigh, otherHighest] = request.security(smtSymbol, timeframe.period, [low, ta.lowest(low, liq)[1], high, ta.highest(high, liq)[1]])
+
+// Written for a rise. A fall is the same thing with all prices upside down.
+ict(float o, float h, float l, float c, bool smt) =>
+    var float swept = na
+    var int sweptBar = na
+    var float level = na
+    var float top = na
+    var int shiftBar = na
+    var float gapLow = na
+    var float gapHigh = na
+    var int gapBar = na
+    var float oldLow = na
+    var float oldHigh = na
+    var int oldBar = na
+    oldBottom = ta.lowest(l, liq)[1]
+    lastTop = ta.highest(h, 5)
+    bool hit = false
+    if h < l[2]
+        oldLow := h
+        oldHigh := l[2]
+        oldBar := bar_index
+    if not na(swept) and (l < swept or bar_index - sweptBar > window)
+        swept := na
+    if l < oldBottom and c > oldBottom
+        swept := useSmt and not smt ? na : l
+        sweptBar := bar_index
+        level := lastTop
+        top := h
+        shiftBar := na
+        gapLow := na
+    else if not na(swept)
+        top := math.max(top, h)
+        if not na(gapLow) and c < gapLow
+            gapLow := na
+        // First return into the gap only, and never on the candle that made it.
+        if not na(gapLow) and not na(shiftBar) and bar_index > math.max(gapBar, shiftBar) and l <= gapHigh
+            hit := l < (top + swept) / 2
+            gapLow := na
+        if na(shiftBar) and c > level and c - o > 0.8 * atr
+            shiftBar := bar_index
+            if na(gapLow) and oldBar >= sweptBar - 8 and c > oldHigh
+                gapLow := oldLow
+                gapHigh := oldHigh
+                gapBar := bar_index
+        if l > h[2] and (na(shiftBar) or bar_index <= shiftBar + 1)
+            gapLow := h[2]
+            gapHigh := l
+            gapBar := bar_index
+    [hit, swept]
+
+[longHit, sweptLow] = ict(open, high, low, close, otherLow >= otherLowest)
+[shortHit, sweptHighNeg] = ict(-open, -low, -high, -close, otherHigh <= otherHighest)
+longSetup = longHit and calm
+shortSetup = allowShort and shortHit and calm
+
+// ---- oefenexamen en limieten ----
+newDay = timeframe.change("1D")
+var float dayStart = 50000.0
+var int tradesAtStart = 0
+var float examStart = 50000.0
+var float peak = 50000.0
+var float bestDay = 0.0
+var int passed = 0
+var int failed = 0
+realised = strategy.initial_capital + strategy.netprofit
+opened = strategy.closedtrades + strategy.opentrades
+if newDay
+    bestDay := math.max(bestDay, realised - dayStart)
+    // The loss limit moves up with the best closing balance and stops at the start plus 100 dollars.
+    peak := math.max(peak, realised)
+    dayStart := realised
+    tradesAtStart := opened
+examFloor = math.min(peak - examLoss, examStart + 100)
+examProfit = realised - examStart
+bestSoFar = math.max(bestDay, realised - dayStart)
+examPassed = strategy.position_size == 0 and examProfit >= examTarget and bestSoFar <= examProfit * examConsistency / 100
+examFailed = strategy.equity <= examFloor
+if examPassed or examFailed
+    passed += examPassed ? 1 : 0
+    failed += examPassed ? 0 : 1
+    examStart := strategy.equity
+    peak := strategy.equity
+    dayStart := strategy.equity
+    bestDay := 0.0
+if examFailed and not examPassed
+    strategy.close_all(comment = "examen af")
+
+dayOk = realised - dayStart > -strategy.initial_capital * dayLossPct / 100 and opened - tradesAtStart < maxTrades
+canTrade = barstate.isconfirmed and inHours and dayOk and not examFailed and strategy.position_size == 0
+
+// ---- trade ----
+risk = longSetup ? close - sweptLow + 0.1 * atr : shortSetup ? -sweptHighNeg - close + 0.1 * atr : na
+contracts = math.min(maxContracts, math.floor(strategy.initial_capital * riskPct / 100 / (risk * syminfo.pointvalue)))
+goLong = canTrade and longSetup and contracts >= 1
+goShort = canTrade and shortSetup and contracts >= 1
+var float stopPrice = na
+var float targetPrice = na
+if goLong or goShort
+    side = goLong ? 1 : -1
+    stopPrice := math.round_to_mintick(close - side * risk)
+    targetPrice := math.round_to_mintick(close + side * risk * rr)
+    word = goLong ? "KOOP (long)" : "VERKOOP (short)"
+    plan = word + " " + syminfo.ticker + "\nInstap rond " + str.tostring(close, format.mintick) + "\nStop-loss " + str.tostring(stopPrice, format.mintick) + "\nTake-profit " + str.tostring(targetPrice, format.mintick) + "\nContracten " + str.tostring(contracts) + "\nRisico ongeveer $" + str.tostring(contracts * risk * syminfo.pointvalue, "#")
+    strategy.entry(goLong ? "Long" : "Short", goLong ? strategy.long : strategy.short, qty = contracts)
+    label.new(bar_index, goLong ? low : high, plan, style = goLong ? label.style_label_up : label.style_label_down, color = color.new(goLong ? color.teal : color.maroon, 10), textcolor = color.white, size = size.small)
+    alert(plan + "\nMogelijke setup, geen zekerheid.", alert.freq_once_per_bar_close)
+strategy.exit("Long uit", "Long", stop = stopPrice, limit = targetPrice, comment_loss = "stop", comment_profit = "doel")
+strategy.exit("Short uit", "Short", stop = stopPrice, limit = targetPrice, comment_loss = "stop", comment_profit = "doel")
+if flatNow
+    strategy.close_all(comment = "einde dag")
+
+// ---- in beeld ----
+inTrade = strategy.position_size != 0
+plot(sweptLow, "Liquiditeit onder gepakt", color.new(color.aqua, 30), 1, plot.style_linebr)
+plot(-sweptHighNeg, "Liquiditeit boven gepakt", color.new(color.orange, 30), 1, plot.style_linebr)
+bgcolor(inHours ? color.new(color.purple, 93) : na, title = "Kill zone")
+plot(inTrade ? stopPrice : na, "Stop-loss", color.red, 2, plot.style_linebr)
+plot(inTrade ? targetPrice : na, "Take-profit", color.green, 2, plot.style_linebr)
+
+var table t = table.new(position.top_right, 2, 6, bgcolor = color.new(#0a0d12, 10), border_width = 1)
+row(int i, string a, string b, color c) =>
+    table.cell(t, 0, i, a, text_color = color.gray, text_halign = text.align_left, text_size = size.small)
+    table.cell(t, 1, i, b, text_color = c, text_halign = text.align_right, text_size = size.small)
+if barstate.islast
+    row(0, "Liquiditeit gepakt", not na(sweptLow) ? "onder" : not na(sweptHighNeg) ? "boven" : "nee", color.white)
+    row(1, "Nu", inTrade ? "trade loopt" : not inHours ? "geen kill zone" : not dayOk ? "limiet van vandaag bereikt" : "wacht op setup", color.white)
+    row(2, "Examens gehaald", str.tostring(passed), color.aqua)
+    row(3, "Examens mislukt", str.tostring(failed), color.red)
+    row(4, "Huidig examen", "$" + str.tostring(realised - examStart, "#"), color.white)
+    row(5, "Resultaat na kosten", "$" + str.tostring(strategy.netprofit, "#"), color.white)

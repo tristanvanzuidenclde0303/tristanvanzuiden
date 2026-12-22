@@ -341,6 +341,23 @@ export interface StrategyView {
   paper: { trades: number; open: number; pnl: number; winRate?: number };
 }
 
+/** Where each followed market is in the ICT model right now. */
+export interface IctView {
+  killZone?: string;
+  markets: {
+    instrument: string;
+    price: number;
+    at: string;
+    steps: SetupCondition[];
+    swept?: number;
+    shift?: number;
+    gap?: { low: number; high: number; kind: 'FVG' | 'iFVG' };
+    /** Only once the price has turned: before that a stop or target means nothing. */
+    plan?: { entry: number; stop: number; target: number };
+    error?: string;
+  }[];
+}
+
 /** A moment with extra risk (rate decision, inflation figures). You type them in; no news feed is linked. */
 export interface RiskEvent {
   id: string;
@@ -438,6 +455,19 @@ export const BROKERS: BrokerInfo[] = [
     checkedAt: '2026-12-22',
   },
   {
+    id: 'tradovate',
+    name: 'Tradovate',
+    markets: 'Futures, zoals micro-Nasdaq (MNQ) en micro-goud (MGC)',
+    connector: 'mogelijk',
+    paper: 'Er is een demo-omgeving, maar een API-sleutel krijg je pas met een echte rekening.',
+    data: 'Geen koersen via de API zonder aparte CME-licentie. De koersen moeten dus van een andere bron komen.',
+    cost: 'API Access $ 25 per maand en minstens $ 1.000 op een echte rekening.',
+    rights: 'Je kiest de rechten zelf bij het maken van de sleutel. Orders van een bot moeten als automatisch gemeld worden.',
+    never: 'Je wachtwoord in de chat of in GitHub. Prop-rekeningen mogen de API niet gebruiken.',
+    sources: ['https://support.tradovate.com/s/article/Tradovate-API-Access', 'https://api.tradovate.com/'],
+    checkedAt: '2026-12-22',
+  },
+  {
     id: 'other',
     name: 'Andere broker',
     markets: 'Hangt af van je broker',
@@ -503,7 +533,7 @@ export interface TradingBotOverview {
   approvals: number;
 }
 
-const COINS: Record<string, string> = { XBT: 'Bitcoin', BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', DOT: 'Polkadot', LTC: 'Litecoin', LINK: 'Chainlink' };
+const COINS: Record<string, string> = { XBT: 'Bitcoin', BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', DOT: 'Polkadot', LTC: 'Litecoin', LINK: 'Chainlink', PAXG: 'Goud (PAXG)', QQQX: 'Nasdaq 100 (QQQx)' };
 /** "XBTEUR" → "Bitcoin / EUR". */
 export function instrumentName(symbol: string): string {
   const m = /^([A-Z0-9]{2,8})(EUR|USD|GBP)$/.exec(symbol.toUpperCase());

@@ -1,5 +1,6 @@
 import type { SetupCondition } from '@sbos/types';
 import { isWild, range, type Indicators } from './analysis';
+import { ictConditions, ictLevels } from './ict';
 
 export type Params = Record<string, number>;
 
@@ -107,6 +108,25 @@ export const STRATEGIES: Strategy[] = [
       c('De markt beweegt niet extreem', !isWild(x, i)),
     ],
     levels: byAtr,
+    leave: () => false,
+  },
+  {
+    id: 'ict',
+    name: 'ICT: sweep, MSS en FVG',
+    goal: 'Instappen nadat stops onder een oude bodem zijn gepakt, de koers draait en daarna terugkomt in een gat.',
+    timeframe: 60,
+    version: '1.0.0',
+    changedAt: '2026-12-22',
+    params: { liquidity: 24, rr: 2 },
+    grid: { liquidity: [12, 24, 48], rr: [1.5, 2, 3] },
+    maxBars: 24,
+    entry: 'Instappen op de volgende candle als alle zeven voorwaarden kloppen.',
+    exit: 'Uitstappen op stop, doel of na 24 candles.',
+    stop: 'Net onder de bodem waar de liquiditeit is gepakt',
+    target: '2× het risico boven de instap',
+    exclusions: [...COMMON, 'ICT heeft geen officiële vaste regels: dit is een meetbare versie ervan', 'SMT wordt hier niet gemeten; dat zit alleen in het TradingView-script'],
+    conditions: (x, i, p) => [...ictConditions(x, i, p.liquidity), c('De markt beweegt niet extreem', !isWild(x, i))],
+    levels: (x, i, p) => ictLevels(x, i, p.liquidity, p.rr),
     leave: () => false,
   },
 ];

@@ -19,6 +19,7 @@ import {
   type BotAccount,
   type BotAction,
   type BotLimits,
+  type IctView,
   type BotReport,
   type BotTrade,
   type Candle,
@@ -42,6 +43,7 @@ import { KILL_OFF_CONFIRM, TradingGuardError, type TradingGuard } from '../servi
 import { conditionOf, confidenceOf, correlation, factors, indicators, nl, spreadPct, type Indicators } from './analysis';
 import { runBacktest } from './backtest';
 import { checkRisk, executionGuard } from './riskEngine';
+import { ictConditions, ictSetup, killZone } from './ict';
 import { STRATEGIES, strategyById, type Strategy } from './strategies';
 
 const C = { settings: 'trading_bot', accounts: 'trading_bot_accounts', trades: 'trading_bot_trades', signals: 'trading_bot_signals', stops: 'trading_bot_stops', notices: 'trading_bot_notices', events: 'trading_bot_events', backtests: 'trading_bot_backtests', agents: 'trading_bot_agents' } as const;
@@ -81,7 +83,7 @@ const accountInput = z
   .strict();
 export const newAccountSchema = accountInput.partial().required({ name: true });
 export const accountPatchSchema = accountInput
-  .omit({ startingCapital: true, currency: true })
+  .omit({ currency: true })
   .extend({ limits: z.object(Object.fromEntries(BOT_LIMIT_KEYS.map((k) => [k, z.number().min(BOT_LIMIT_INFO[k].min).max(BOT_LIMIT_INFO[k].max)])) as Record<keyof BotLimits, z.ZodNumber>).partial().strict() })
   .partial()
   .strict();
@@ -187,6 +189,8 @@ export class TradingBot {
   async updateAccount(id: string, input: unknown): Promise<{ account: BotAccount; approvals: string[] }> {
     const a = this.account(id);
     const { limits, instruments, hours, ...rest } = accountPatchSchema.parse(input);
+    // A later change would turn the budget into profit or loss.
+    if (rest.startingCapital !== undefined && rest.startingCapital !== a.startingCapital && this.trades(id).length) throw new TradingGuardError('Op deze rekening is al geoefend. Maak een nieuwe oefenrekening voor een ander budget, dan blijven je cijfers kloppen.', 409);
     const looser = limits ? looserLimits(a.limits, limits) : [];
     const strict = Object.fromEntries(Object.entries(limits ?? {}).filter(([k]) => !looser.includes(k as keyof BotLimits)));
     const added = instruments?.some((i) => !a.instruments.includes(i));
@@ -776,7 +780,7 @@ export class TradingBot {
         version: s.version,
         changedAt: s.changedAt,
         agent: 'Strategy Agent',
-        instruments: 'Crypto die op je rekening is toegestaan',
+        instruments: 'Alles wat op je rekening is toegestaan',
         conditions: s.conditions(EMPTY, 0, s.params).map((c) => c.label),
         entry: s.entry,
         exit: s.exit,
@@ -817,6 +821,26 @@ export class TradingBot {
       if (err instanceof TradingGuardError) throw err;
       throw new TradingGuardError((err as Error).message, err instanceof MarketDataError ? err.status : 422);
     }
+  }
+
+  /** The ICT checklist per market. Only looks: it stores nothing and opens nothing. */
+  async ict(): Promise<IctView> {
+    const st = strategyById('ict')!;
+    const list = this.live?.candles ? [...new Set(this.accounts().flatMap((a) => a.instruments))].slice(0, 8) : [];
+    const markets = await Promise.all(
+      list.map(async (instrument): Promise<IctView['markets'][number]> => {
+        try {
+          const x = indicators(await this.candles(instrument, st.timeframe));
+          const i = x.c.length - 1;
+          if (i < st.params.liquidity) throw new Error('Te weinig koershistorie.');
+          const s = ictSetup(x, i, st.params.liquidity);
+          return { instrument, price: x.close[i], at: x.c[i].time, steps: ictConditions(x, i, st.params.liquidity), swept: s.swept?.level, shift: s.shift?.level, gap: s.gap && { low: s.gap.low, high: s.gap.high, kind: s.gap.kind }, plan: s.retest ? { entry: x.close[i], ...st.levels(x, i, st.params) } : undefined };
+        } catch (err) {
+          return { instrument, price: 0, at: this.iso(), steps: [], error: (err as Error).message };
+        }
+      }),
+    );
+    return { killZone: killZone(this.deps.now().getTime()), markets };
   }
 
   /** On needs a backtest and your approval; off is always allowed at once. */

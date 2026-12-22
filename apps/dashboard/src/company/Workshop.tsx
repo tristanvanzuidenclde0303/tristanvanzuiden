@@ -36,7 +36,7 @@ const BUBBLE: Record<AgentStatus, string | undefined> = {
 };
 
 /** A little robot at its desk. How it moves says what the agent is doing; nothing is invented. */
-function Bot({
+export function Bot({
   status,
   glyph,
   big = false,

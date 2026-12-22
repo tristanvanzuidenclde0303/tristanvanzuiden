@@ -117,7 +117,7 @@ export function metrics(runs: { trades: SimTrade[]; curve: { time: string; equit
 }
 
 const combos = (s: Strategy): Params[] => Object.entries(s.grid).reduce<Params[]>((list, [k, values]) => list.flatMap((p) => values.map((v) => ({ ...p, [k]: v }))), [s.params]);
-const show = (s: Strategy, p: Params) => Object.keys(s.grid).map((k) => `${{ stopAtr: 'stop', targetAtr: 'doel', lookback: 'terugkijken' }[k] ?? k} ${String(p[k]).replace('.', ',')}`).join(', ');
+const show = (s: Strategy, p: Params) => Object.keys(s.grid).map((k) => `${{ stopAtr: 'stop', targetAtr: 'doel', lookback: 'terugkijken', liquidity: 'liquiditeit', rr: 'doel' }[k] ?? k} ${String(p[k]).replace('.', ',')}`).join(', ');
 
 /** The full test: train, validation and test apart, walk-forward, other settings, and an honest verdict. */
 export function runBacktest(s: Strategy, data: { instrument: string; candles: Candle[] }[], costs: BacktestCosts, timeframe = s.timeframe): Omit<StrategyBacktest, 'id' | 'origin' | 'source' | 'createdAt'> {

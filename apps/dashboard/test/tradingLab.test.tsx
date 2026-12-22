@@ -203,8 +203,11 @@ describe('Trading Lab', () => {
     const mode = screen.getByRole('region', { name: 'Handelsmodus' });
     expect(within(mode).getByText('DISABLED')).toBeTruthy();
     expect(await within(mode).findByText('SAFE')).toBeTruthy();
-    const blocks = within(screen.getByRole('tabpanel')).getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(blocks).toEqual(['Wat moet ik doen?', 'Systeemstatus', 'Wat gebeurt er nu?', 'Mogelijke setups', 'Risico-overzicht']);
+    const panel = screen.getByRole('tabpanel');
+    // What is folded away does not count: in sight are these four blocks and the office.
+    const blocks = within(panel).getAllByRole('heading', { level: 2 }).filter((h) => !h.closest('details')).map((h) => h.textContent);
+    expect(blocks).toEqual(['Jouw tradingbot', 'Wat gebeurt er nu?', 'Route naar echt geld', 'Mogelijke setups']);
+    expect(within(panel).getByRole('region', { name: 'Het kantoor' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Gratis koersen aanzetten' }));
     await waitFor(() => expect(calls.find((c) => c.url === '/api/trading/bot/source')?.body).toEqual({ on: true }));
     expect(screen.queryByRole('button', { name: /koop|verkoop|live|order/i })).toBeNull();

@@ -29,6 +29,7 @@ import { api } from '../api';
 import { useAction, useApi } from '../useApi';
 import { formatDate } from '../components/common';
 import { money } from './panels';
+import { Office, RoadToReal, StartPanel } from './office';
 
 type Tone = 'neutral' | 'cyan' | 'violet' | 'amber' | 'rose' | 'mint';
 const nf = (n: number | undefined, d = 2) => (n === undefined || !Number.isFinite(n) ? '—' : n.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -70,7 +71,7 @@ function SourceChip({ o }: { o: TradingBotOverview }) {
   return s === 'demo' ? <Chip tone="amber">DEMO DATA</Chip> : s === 'on' ? <Chip tone="cyan" title={o.source.label}>LIVE DATA</Chip> : s === 'error' ? <Chip tone="rose">GEEN KOERSEN</Chip> : <Chip>KOERSEN UIT</Chip>;
 }
 
-/** The start tab: at most five blocks, three setups and three things to do. */
+/** The start tab: the bot, its office, what happens now and the road to real money. The rest is folded away. */
 export function CommandCenter({ o, reload, go }: { o: TradingBotOverview; reload: () => void; go: (t: BotTab) => void }) {
   const source = useAction(api.setBotSource);
   const monitor = useAction(api.setBotMonitor);
@@ -86,6 +87,35 @@ export function CommandCenter({ o, reload, go }: { o: TradingBotOverview; reload
   const error = source.error ?? monitor.error ?? tick.error;
   return (
     <div className="tcc">
+      <StartPanel o={o} reload={reload} />
+      <Office o={o} />
+      <Panel title="Wat gebeurt er nu?">
+        {o.now.length === 0 ? <p className="muted">De bot staat stil.</p> : <ul className="tcc__now">{o.now.map((t) => <li key={t}>{t}</li>)}</ul>}
+        {o.notices.length > 0 && (
+          <>
+            <h3 className="trading-h">Nieuwe meldingen</h3>
+            <ul className="tcc__notices">
+              {o.notices.map((n) => (
+                <li key={n.id} className={`is-${n.level}`}>
+                  <span className="muted small">{formatDate(n.at)}</span> {n.text}
+                </li>
+              ))}
+            </ul>
+            <Button small disabled={read.busy} onClick={async () => (await read.run()) && reload()}>
+              Gelezen
+            </Button>
+          </>
+        )}
+      </Panel>
+      <RoadToReal version={o.monitor.lastRunAt ?? ''} />
+
+      <Panel title="Mogelijke setups" className="tcc__wide" actions={<Button small onClick={() => go('signals')}>Alle signalen</Button>}>
+        {o.signals.length === 0 ? <p className="muted">Nu geen setups. Dat is normaal: de regels zijn streng.</p> : o.signals.map((s) => <SignalCard key={s.id} s={s} />)}
+      </Panel>
+
+      <details className="tcc__wide">
+        <summary>Alle instellingen en cijfers</summary>
+        <div className="tcc">
       <Panel title="Wat moet ik doen?" className="tcc__wide">
         {o.todo.length === 0 && <p>Niets. De bot volgt de markt en meldt zich als er iets is.</p>}
         <ul className="tcc__todo">
@@ -155,29 +185,6 @@ export function CommandCenter({ o, reload, go }: { o: TradingBotOverview; reload
         </label>
       </Panel>
 
-      <Panel title="Wat gebeurt er nu?">
-        {o.now.length === 0 ? <p className="muted">De bot staat stil.</p> : <ul className="tcc__now">{o.now.map((t) => <li key={t}>{t}</li>)}</ul>}
-        {o.notices.length > 0 && (
-          <>
-            <h3 className="trading-h">Nieuwe meldingen</h3>
-            <ul className="tcc__notices">
-              {o.notices.map((n) => (
-                <li key={n.id} className={`is-${n.level}`}>
-                  <span className="muted small">{formatDate(n.at)}</span> {n.text}
-                </li>
-              ))}
-            </ul>
-            <Button small disabled={read.busy} onClick={async () => (await read.run()) && reload()}>
-              Gelezen
-            </Button>
-          </>
-        )}
-      </Panel>
-
-      <Panel title="Mogelijke setups" className="tcc__wide" actions={<Button small onClick={() => go('signals')}>Alle signalen</Button>}>
-        {o.signals.length === 0 ? <p className="muted">Nu geen setups. Dat is normaal: de regels zijn streng.</p> : o.signals.map((s) => <SignalCard key={s.id} s={s} />)}
-      </Panel>
-
       <Panel title="Risico-overzicht" className="tcc__wide" actions={<Button small onClick={() => go('accounts')}>Rekeningen</Button>}>
         {o.accounts.map((a) => (
           <div key={a.id} className="tcc__account">
@@ -198,6 +205,8 @@ export function CommandCenter({ o, reload, go }: { o: TradingBotOverview; reload
           </div>
         ))}
       </Panel>
+        </div>
+      </details>
     </div>
   );
 }
@@ -416,7 +425,7 @@ function ReportPanel({ version, currency }: { version: string; currency: string 
   );
 }
 
-const SIMPLE: Record<TradingAgentId, string> = {
+export const SIMPLE: Record<TradingAgentId, string> = {
   orchestrator: 'De teamleider. Laat iedereen op volgorde aan het woord en niemand mag worden overgeslagen.',
   market: 'Kijkt wat de koersen doen en of er genoeg wordt gehandeld.',
   technical: 'Kijkt naar de grafiek en telt hoeveel voorwaarden kloppen. Zegt nooit alleen “kopen”.',
@@ -499,6 +508,7 @@ export function StrategiesView({ o, reload }: { o: TradingBotOverview; reload: (
   const refresh = () => (list.reload(), reload());
   return (
     <div className="stack">
+      <IctPanel o={o} reload={refresh} />
       <p className="muted small">Een strategie oefent pas na een backtest én jouw goedkeuring. Altijd met virtueel geld.</p>
       {list.loading && <LoadingState />}
       {list.error && <ErrorState error={list.error} onRetry={list.reload} />}
@@ -507,11 +517,82 @@ export function StrategiesView({ o, reload }: { o: TradingBotOverview; reload: (
   );
 }
 
+const ICT_WORDS: [string, string][] = [
+  ['Liquiditeit', 'Plek waar veel stops liggen, zoals net onder een oude bodem. De koers duikt daar vaak even onder.'],
+  ['MSS', 'Market structure shift: de koers breekt met kracht door de laatste top. Het teken dat de richting draait.'],
+  ['FVG', 'Fair value gap: een gat tussen candle 1 en candle 3, omdat de koers te snel ging. De koers komt er vaak terug.'],
+  ['iFVG', 'Een gat uit de daling waar de koers daarna bovenuit sluit. Wat eerst plafond was, wordt vloer.'],
+  ['Discount', 'De onderste helft van de beweging. Daar koop je liever dan in de dure bovenste helft.'],
+  ['Kill zone', 'De drukste uren, in New Yorkse tijd: Londen 2–5 uur, ochtend 7–11 uur en middag 14–15 uur.'],
+  ['SMT', 'Twee markten die normaal samen bewegen, doen het even niet, zoals Nasdaq en S&P 500. Alleen in het TradingView-script.'],
+];
+export const ICT_ACCOUNT = { name: 'Nasdaq en goud', currency: 'USD' as const, instruments: ['QQQXUSD', 'PAXGUSD'], feePct: 0.01, slippagePct: 0.02 };
+
+/** Where each market is in the ICT model, step by step. */
+function IctPanel({ o, reload }: { o: TradingBotOverview; reload: () => void }) {
+  const ict = useApi(() => api.botIct(), []);
+  const make = useAction(api.createBotAccount);
+  const markets = ict.data?.markets ?? [];
+  const has = ICT_ACCOUNT.instruments.every((i) => o.accounts.some((a) => a.instruments.includes(i)));
+  return (
+    <Panel title="ICT nu" actions={ict.data && <Chip tone={ict.data.killZone ? 'amber' : 'neutral'}>{ict.data.killZone ? `kill zone: ${ict.data.killZone}` : 'geen kill zone'}</Chip>}>
+      {ict.loading && <LoadingState />}
+      {ict.error && <ErrorState error={ict.error} onRetry={ict.reload} />}
+      {o.source.state === 'off' && <p className="muted">Zet eerst de koersen aan bij Overzicht. Dan zie je hier per markt hoe ver het ICT-plaatje is.</p>}
+      <ul className="plain-list ict">
+        {markets.map((m) => {
+          const met = m.steps.filter((s) => s.met).length;
+          return (
+            <li key={m.instrument}>
+              <details>
+                <summary>
+                  <strong>{instrumentName(m.instrument)}</strong>{' '}
+                  <span className="muted small">{m.error ?? `${nf(m.price)}, ${met} van ${m.steps.length} stappen${m.plan ? (met === m.steps.length ? ': mogelijke instap' : ': bijna') : ''}`}</span>
+                </summary>
+                <ul className="trading-list">
+                  {m.steps.map((s) => (
+                    <li key={s.label}>
+                      <strong>{s.met ? 'Ja' : 'Nee'}</strong> {s.label}
+                    </li>
+                  ))}
+                </ul>
+                {(m.swept || m.gap || m.plan) && (
+                  <dl className="run__plan">
+                    {m.swept !== undefined && <><dt>Liquiditeit gepakt op</dt><dd>{nf(m.swept)}</dd></>}
+                    {m.shift !== undefined && <><dt>MSS boven</dt><dd>{nf(m.shift)}</dd></>}
+                    {m.gap && <><dt>{m.gap.kind}</dt><dd>{nf(m.gap.low)} tot {nf(m.gap.high)}</dd></>}
+                    {m.plan && <><dt>Instap / stop / doel</dt><dd>{nf(m.plan.entry)} / {nf(m.plan.stop)} / {nf(m.plan.target)}</dd></>}
+                  </dl>
+                )}
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+      {!has && (
+        <div className="row">
+          <Button small variant="primary" disabled={make.busy} onClick={async () => { if (await make.run(ICT_ACCOUNT)) { ict.reload(); reload(); } }}>
+            Nasdaq en goud volgen
+          </Button>
+          <span className="muted small">Maakt een oefenrekening met virtueel geld en lage kosten, zoals bij futures.</span>
+        </div>
+      )}
+      {make.error && <ErrorState error={make.error} />}
+      <details>
+        <summary>Wat betekenen deze woorden?</summary>
+        <dl className="run__plan">{ICT_WORDS.map(([w, t]) => <div key={w} className="ict__word"><dt>{w}</dt><dd>{t}</dd></div>)}</dl>
+      </details>
+      <p className="muted small">Uurcandles, alleen stijgingen. Een vinkje is geen zekerheid: ook een compleet plaatje verliest vaak.</p>
+    </Panel>
+  );
+}
+
 function StrategyCard({ s, o, refresh }: { s: StrategyView; o: TradingBotOverview; refresh: () => void }) {
   const test = useAction(api.runBotBacktest);
   const active = useAction(api.setBotStrategy);
   const stop = useAction(api.setBotStop);
   const [timeframe, setTimeframe] = useState(s.timeframe);
+  const [accountId, setAccountId] = useState(o.accounts[0]?.id);
   const b = s.backtest;
   const status = s.stopped ? 'gestopt' : s.activeOn.length ? 'oefent' : s.pendingOn.length ? 'wacht op goedkeuring' : b ? 'getest, staat uit' : 'nog niet getest';
   return (
@@ -522,14 +603,26 @@ function StrategyCard({ s, o, refresh }: { s: StrategyView; o: TradingBotOvervie
         <label className="small">
           Candles van{' '}
           <select className="ui-input ui-input--inline" value={timeframe} onChange={(e) => setTimeframe(Number(e.target.value))}>
-            {[240, 1440, 60].map((t) => (
+            {[15, 60, 240, 1440].map((t) => (
               <option key={t} value={t}>
                 {timeframeLabel(t)}
               </option>
             ))}
           </select>
         </label>
-        <Button small variant={b ? 'default' : 'primary'} disabled={test.busy || o.source.state === 'off'} onClick={async () => (await test.run(s.id, { timeframe: timeframe as 60 | 240 | 1440 })) && refresh()}>
+        {o.accounts.length > 1 && (
+          <label className="small">
+            Markten van{' '}
+            <select className="ui-input ui-input--inline" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              {o.accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <Button small variant={b ? 'default' : 'primary'} disabled={test.busy || o.source.state === 'off'} onClick={async () => (await test.run(s.id, { accountId, timeframe: timeframe as 15 | 60 | 240 | 1440 })) && refresh()}>
           {test.busy ? 'Bezig met testen' : 'Backtest doen (gratis)'}
         </Button>
         {o.source.state === 'off' && <span className="muted small">Zet eerst de koersen aan bij Overzicht.</span>}

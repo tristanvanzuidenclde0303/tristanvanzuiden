@@ -489,8 +489,8 @@ export interface LiveCondition {
   detail: string;
 }
 
-const PAPER_MIN_TRADES = 30;
-const PAPER_MIN_DAYS = 90;
+export const PAPER_MIN_TRADES = 30;
+export const PAPER_MIN_DAYS = 90;
 
 /**
  * The checklist before any broker adapter, from real state only. Live trading stays off even when every item is met:
