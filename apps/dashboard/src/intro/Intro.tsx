@@ -1,19 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { greet, jarvisIsOn, soundAllowed, stopVoice, voiceLevel } from '../voice/jarvis';
-import crown from './robot/crown.png';
-import eyes from './robot/eyes.png';
-import jaw from './robot/jaw.png';
-import left from './robot/left.png';
-import neck from './robot/neck.png';
-import right from './robot/right.png';
+import { greet, jarvisIsOn, soundAllowed, stopVoice } from '../voice/jarvis';
+import { HeadCanvas } from './HeadCanvas';
 import './intro.css';
 
 const SEEN_KEY = 'sbos.introSeen';
-const PLATES = { neck, crown, left, right, jaw, eyes };
-/** As long as the opening in intro.css. */
+/** As long as the opening in intro.css and HeadCanvas. */
 const OPENING_MS = 2300;
 /** Eyes first, then the voice. */
-const WAKING_MS = 750;
+const WAKING_MS = 1100;
 /** Each word with the second at which greeting.mp3 says it. */
 const HELLO: [string, number][] = [['Hello', 0], ['boss.', 0.4]];
 const QUESTION: [string, number][] = [['Want', 1.39], ['to', 1.63], ['go', 1.72], ['to', 1.87], ['work?', 2]];
@@ -24,24 +18,6 @@ const words = (list: [string, number][]) =>
     </span>
   ));
 
-/** Circuit lines for one side; the other side is its mirror image. */
-const TRACES = ['M0 92H118L150 124H236', 'M0 214H64L92 186H270', 'M34 300H196L226 330H292', 'M0 322H40V396H168L190 418H262', 'M0 470H96L132 506H224', 'M62 40V150H170', 'M20 560H150L196 514H280'];
-const KNOTS = [[236, 124], [270, 186], [292, 330], [262, 418], [224, 506], [170, 150], [280, 514]];
-const Circuit = ({ side }: { side: 'l' | 'r' }) => (
-  <svg className={`intro__wires intro__wires--${side}`} viewBox="0 0 300 600" preserveAspectRatio="xMinYMid meet">
-    {TRACES.map((d, i) => (
-      <g key={d} style={{ '--i': i } as CSSProperties}>
-        <path d={d} />
-        <path d={d} pathLength={100} className="intro__pulse" />
-        <circle cx={KNOTS[i][0]} cy={KNOTS[i][1]} r="3" />
-      </g>
-    ))}
-    {[236, 243, 250, 262, 269].map((y, i) => (
-      <rect key={y} x="0" y={y} width={150 - ((i * 37) % 80)} height="2.4" style={{ '--i': i } as CSSProperties} />
-    ))}
-  </svg>
-);
-
 /**
  * The start screen, once each time you open the app. With Jarvis on it sleeps until the browser allows sound
  * (your first click); then the eyes light up and each word appears as it is spoken. Without Jarvis: the same, silent.
@@ -51,10 +27,19 @@ export function Intro() {
   const [speaks, setSpeaks] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const wokeAt = useRef(0);
+  const look = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, []);
+
+  // While you cannot see the dashboard, its brain waits.
+  const closed = phase === 'asleep' || phase === 'awake';
+  useEffect(() => {
+    if (!closed) return;
+    document.documentElement.classList.add('intro-closed');
+    return () => document.documentElement.classList.remove('intro-closed');
+  }, [closed]);
 
   useEffect(() => {
     if (phase !== 'asleep') return;
@@ -72,15 +57,7 @@ export function Intro() {
     const show = () => setSpeaks(true);
     // Without sound, or when it fails, the words come anyway.
     const t = setTimeout(() => (jarvisIsOn() ? void greet(show).then(show, show) : show()), WAKING_MS);
-    // The jaw and the glow follow the loudness of the voice.
-    let frame = requestAnimationFrame(function talk() {
-      dialog.current?.style.setProperty('--talk', voiceLevel().toFixed(3));
-      frame = requestAnimationFrame(talk);
-    });
-    return () => {
-      clearTimeout(t);
-      cancelAnimationFrame(frame);
-    };
+    return () => clearTimeout(t);
   }, [phase]);
 
   useEffect(() => {
@@ -104,12 +81,6 @@ export function Intro() {
     stopVoice();
     setPhase('opening');
   };
-  const look = (e: PointerEvent) => {
-    const s = dialog.current!.style;
-    s.setProperty('--look-x', (e.clientX / innerWidth - 0.5).toFixed(3));
-    s.setProperty('--look-y', (e.clientY / innerHeight - 0.5).toFixed(3));
-  };
-
   return (
     <dialog
       ref={dialog}
@@ -117,7 +88,7 @@ export function Intro() {
       data-phase={phase}
       data-speaks={speaks}
       aria-labelledby="intro-hello"
-      onPointerMove={look}
+      onPointerMove={(e: PointerEvent) => (look.current = { x: e.clientX / innerWidth - 0.5, y: e.clientY / innerHeight - 0.5 })}
       // The dashboard's shortcuts wait until you are in.
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
@@ -125,18 +96,7 @@ export function Intro() {
         enter();
       }}
     >
-      <div className="intro__glass" aria-hidden="true" />
-      <div className="intro__hud" aria-hidden="true">
-        <Circuit side="l" />
-        <Circuit side="r" />
-      </div>
-      <div className="intro__core" aria-hidden="true" />
-      <div className="intro__head" aria-hidden="true">
-        {Object.entries(PLATES).map(([name, src]) => (
-          <img key={name} className={`intro__plate intro__plate--${name}`} src={src} alt="" draggable={false} />
-        ))}
-        <i className="intro__scan" />
-      </div>
+      <HeadCanvas phase={phase} look={look} />
       <div className="intro__words" lang="en">
         <h1 id="intro-hello">{words(HELLO)}</h1>
         <p>{words(QUESTION)}</p>
@@ -144,7 +104,6 @@ export function Intro() {
           {phase === 'asleep' ? 'Wake me up' : "Let's go to work"}
         </button>
       </div>
-      <div className="intro__ring" aria-hidden="true" />
     </dialog>
   );
 }

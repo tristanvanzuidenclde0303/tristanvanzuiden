@@ -26,12 +26,14 @@ const ZOOM_MAX = 2.6;
 const CAMERA = 4.4;
 
 let geometry: ReturnType<typeof buildBrain> | undefined;
-const brain = () => (geometry ??= buildBrain());
+export const brain = () => (geometry ??= buildBrain());
+/** Where a point of the brain is on your screen now, while the brain is on the page. The start screen flows into it. */
+export const brainOnScreen: { place?: () => (p: Vec3) => [number, number, number, number] } = {};
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Soft round glow, drawn once and stamped for every node. */
-function sprite(color: string, size = 64): HTMLCanvasElement | undefined {
+export function sprite(color: string, size = 64): HTMLCanvasElement | undefined {
   if (typeof document === 'undefined') return undefined;
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -201,7 +203,25 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
       return [w / 2 + x1 * f, h / 2 - y2 * f, z2, f];
     };
 
+    const fit = (v: View) => Math.min(w / (w < h ? 1.8 : 2.3), h / 2.05) * CAMERA * 1.02 * v.zoom;
+    const place = () => {
+      const v = view.current;
+      const box = el.getBoundingClientRect();
+      const turn = [Math.cos(v.yaw), Math.sin(v.yaw), Math.cos(v.pitch), Math.sin(v.pitch), fit(v)] as const;
+      return (p: Vec3): [number, number, number, number] => {
+        const [x, y, z, f] = project(p, ...turn);
+        return [x + box.left, y + box.top, z, f];
+      };
+    };
+    brainOnScreen.place = place;
+
     const frame = (now: number) => {
+      // the start screen covers the brain: wait, so that one gets all the speed
+      if (document.documentElement.classList.contains('intro-closed')) {
+        last = now;
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const v = view.current;
@@ -245,7 +265,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
       // the brain is about 2 long and 1.6 high with its stem: fit it to the stage
       // on a narrow (portrait) screen the width limits it: let it use nearly all of it
       // fills about 85-90% of the stage
-      const scale = Math.min(w / (w < h ? 1.8 : 2.3), h / 2.05) * CAMERA * 1.02 * v.zoom;
+      const scale = fit(v);
       const lit = hover.current ?? activeRef.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -511,6 +531,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
     el.addEventListener('wheel', wheel, { passive: false });
     return () => {
       cancelAnimationFrame(raf);
+      if (brainOnScreen.place === place) brainOnScreen.place = undefined;
       ro?.disconnect();
       el.removeEventListener('pointerdown', down);
       el.removeEventListener('pointermove', move);
