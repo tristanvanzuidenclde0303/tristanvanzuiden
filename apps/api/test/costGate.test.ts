@@ -47,6 +47,34 @@ describe('cost gate', () => {
     await ctx.close();
   });
 
+  it('shows what the Jarvis voice costs first, and reads aloud only after a yes', async () => {
+    const real = globalThis.fetch;
+    let spoken = 0;
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      if (!String(input).startsWith('https://api.elevenlabs.io')) return real(input, init);
+      if (String(input).includes('/user/subscription')) return Response.json({ tier: 'starter', character_count: 0, character_limit: 40_000 });
+      spoken++;
+      return new Response(new Uint8Array(48_000));
+    });
+    const ctx = await startServer({ ELEVENLABS_API_KEY: 'el-secret-123' }, { mode: 'live' });
+    try {
+      ctx.app.connectors.updateSettings({ voice: { voiceId: 'abcdefgh1234', voiceName: 'George' } });
+      await ctx.app.connectors.update('elevenlabs', { enabled: true });
+      const body = { text: 'Goedenavond. Alle systemen werken.', language: 'nl' };
+      const first = await ctx.call('POST', '/api/voice/say', body);
+      expect(first).toMatchObject({ status: 428, json: { cost: { connectors: ['ElevenLabs'] } } });
+      expect(spoken).toBe(0);
+      const yes = await ctx.call('POST', '/api/voice/say', body, { 'x-cost-ok': String(first.json.cost.high) });
+      expect(yes.status).toBe(200);
+      expect(Buffer.from(yes.json.audio, 'base64').subarray(0, 4).toString()).toBe('RIFF');
+      expect(spoken).toBe(1);
+      expect((await ctx.call('GET', '/api/costs/log')).json[0].actualUsd).toBeCloseTo((body.text.length / 1000) * 0.04);
+    } finally {
+      await ctx.close();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('asks separately above the limit per task, for this one task only', async () => {
     const { ctx, asked } = await live();
     ctx.app.usage.updateSettings({ maxCostPerJobUsd: 0.001 });
@@ -116,6 +144,7 @@ describe('nothing slips past the cost gate', () => {
     }
     expect(costKind('POST', '/api/youtube/weekly')).toBe('paid');
     expect(costKind('GET', '/api/youtube/weekly')).toBe('silent');
+    expect(costKind('POST', '/api/voice/say')).toBe('paid');
   });
 
   it('refuses a model call that did not come through the gate', async () => {

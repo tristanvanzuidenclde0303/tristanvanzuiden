@@ -51,7 +51,7 @@ export function loadPicture(p: SfPicture | undefined): Promise<ImageBitmap | und
 }
 
 export const CAPTION_Y = 0.755;
-const CAPTION_PX = 74;
+const CAPTION_PX = 88;
 const CAPTION_WIDTH = 900;
 
 /** Dutch has words such as "achthonderdzevenennegentig": one word that is too wide gets smaller letters, never cut off. */
@@ -72,6 +72,10 @@ export async function drawShort(run: SfRun, short: SfShort, onProgress: (pct: nu
   const counts = s.scenes.map((x) => Math.round((x.durationSec ?? 0) * SF_FPS));
   const total = counts.reduce((a, b) => a + b, 0) + s.captions.length;
   let done = 0;
+  // The last picture of the scene before, for the change to the next one.
+  const from = document.createElement('canvas');
+  from.width = SF_WIDTH;
+  from.height = SF_HEIGHT;
   for (const [i, scene] of s.scenes.entries()) {
     const frames: Uint8Array<ArrayBuffer>[] = [];
     const picture = await loadPicture(scene.picture).catch(() => {
@@ -79,11 +83,12 @@ export async function drawShort(run: SfRun, short: SfShort, onProgress: (pct: nu
     });
     for (let f = 0; f < counts[i]; f++) {
       signal.throwIfAborted();
-      drawScene(c, scene, f / SF_FPS, { demo: run.test, style: run.style, picture });
+      drawScene(c, scene, f / SF_FPS, { demo: run.test, style: run.style, picture, look: s.look, index: i, from });
       frames.push(jpeg(canvas));
       if (++done % 6 === 0) onProgress(Math.round((done / total) * 100));
       await breathe();
     }
+    from.getContext('2d')?.drawImage(canvas, 0, 0);
     await api.sfFrames(run.id, s.id, { version: s.version, client, scene: i }, new Blob(frames));
   }
   const layers: SfLayer[] = [];

@@ -89,6 +89,18 @@ export interface YouTubeReleasePort {
   publish(releaseId: string, videoId: string): Promise<import('@sbos/types').YouTubeRelease>;
 }
 
+/** A ready answer from stored figures: one spoken sentence or two, and the lines behind it. */
+export interface Report {
+  answer: string;
+  lines: { title: string; detail: string }[];
+}
+
+export interface ReportsPort {
+  costs(): Promise<Report>;
+  channel(): Promise<Report & { origin: 'external' | 'demo' }>;
+  nextShort(): Promise<Report>;
+}
+
 /** Everything a tool may touch. Built once by the API and injected. */
 export interface ToolDeps {
   memory: MemoryPort;
@@ -109,5 +121,7 @@ export interface ToolDeps {
   brand?: () => Promise<BrandContext | undefined>;
   /** YouTube releases; absent in setups without the growth module. */
   youtubeReleases?: YouTubeReleasePort;
+  /** Costs, channel figures and the story list, answered without a model. */
+  reports?: ReportsPort;
   now: () => Date;
 }

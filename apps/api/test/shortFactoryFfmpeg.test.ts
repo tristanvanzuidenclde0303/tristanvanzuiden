@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CartoonRenderer, mixTrack } from '@sbos/providers';
+import { SF_FPS } from '@sbos/types';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0 && spawnSync('ffprobe', ['-version']).status === 0;
 
@@ -10,7 +11,7 @@ describe.skipIf(!hasFfmpeg)('Short Factory montage with FFmpeg (only runs when f
   it('turns pictures, sound and a subtitle into a vertical video with sound', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'sbos-sff-'));
     const at = (f: string) => join(dir, f);
-    spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=navy:s=1080x1920:r=12:d=2', '-f', 'mjpeg', at('in.mjpeg')]);
+    spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', `color=c=navy:s=1080x1920:r=${SF_FPS}:d=2`, '-f', 'mjpeg', at('in.mjpeg')]);
     spawnSync('ffmpeg', ['-y', '-f', 'lavfi', '-i', 'color=c=white:s=400x80', '-frames:v', '1', at('sub.png')]);
     const mix = mixTrack([{ durationSec: 2, sfx: 'drum' }]);
     writeFileSync(at('a.wav'), mix.wav);

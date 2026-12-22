@@ -37,7 +37,7 @@ import {
   PRODUCTION_MODES,
   SF_MAX_PICTURES,
   type SfRun,
-  SF_PARTS,
+  SF_LOOKS, SF_PARTS,
   type SfConfirm,
 } from '@sbos/types';
 import { ContentStateError, newId, reviseDraft } from '@sbos/agent-core';
@@ -57,6 +57,7 @@ import { buildSkillRegistry } from '../services/skillRegistry';
 import { withUsage } from '../services/usage';
 import { approvalCheck } from '../services/approvalCheck';
 import { costGate } from './costGate';
+import { chat, dashboardFacts } from '../services/jarvis';
 import { shortSkills } from '../services/shortSkills';
 import { SHORT_FACTORY } from '../services/shortFactory';
 import { connectorIdSchema, connectorSettingsSchema } from '../services/connectors';
@@ -291,17 +292,20 @@ export function buildRouter(app: App): Router {
    * The user confirms with POST /api/command/runs/:id/execute.
    */
   r.post('/api/command', async ({ body }) => {
-    const { text, demo, contextId, speech } = z
+    const { text, demo, contextId, speech, chat: mayChat } = z
       .object({
         text: z.string().trim().min(1).max(5000),
         demo: z.boolean().default(false),
         contextId: z.string().max(100).optional(),
+        /** An ordinary question comes back marked "chat", so Jarvis can answer it instead of it going to your inbox. */
+        chat: z.boolean().default(false),
         // What the browser knew about the spoken sentence. Without it the text counts as checked by you.
         speech: z.object({ confidence: z.number().min(0).max(1).optional(), edited: z.boolean(), checked: z.boolean().optional() }).optional(),
       })
       .parse(body);
     if (demo && app.mode !== 'demo') throw new HttpError(400, 'Demo-invoer is niet toegestaan in Live Mode.');
     const planned = await app.commands.plan(text, { contextId, source: 'voice', speech });
+    if (mayChat && planned.chat) return { run: planned, reply: '', needsConfirmation: false };
     if (planned.status === 'blocked') return { run: planned, reply: planned.blocked, needsConfirmation: false };
     if (!isReadOnlyRun(planned)) {
       return { run: planned, reply: `${planned.intent.label}. Controleer het plan en kies Uitvoeren.`, needsConfirmation: true };
@@ -1297,10 +1301,10 @@ export function buildRouter(app: App): Router {
     return sf.redoAll(params.id, b.note, b.costOk);
   });
   r.post('/api/short-factory/:id/shorts/:sid/redo', ({ params, body }) =>
-    sf.redo(params.id, params.sid, z.object({ part: z.enum(SF_PARTS), scene: z.number().int().min(0).max(20).optional(), note: z.string().max(300).optional(), costOk: z.boolean().optional() }).parse(body)),
+    sf.redo(params.id, params.sid, z.object({ part: z.enum(SF_PARTS), scene: z.number().int().min(0).max(20).optional(), note: z.string().max(300).optional(), line: z.string().trim().min(3).max(260).optional(), costOk: z.boolean().optional() }).parse(body)),
   );
   r.post('/api/short-factory/:id/shorts/:sid/choose', ({ params, body }) =>
-    sf.choose(params.id, params.sid, z.object({ titleIndex: pick, hookIndex: pick, openingIndex: pick, endingIndex: pick, thumbnailIndex: pick, costOk: z.boolean().optional() }).parse(body)),
+    sf.choose(params.id, params.sid, z.object({ titleIndex: pick, hookIndex: pick, openingIndex: pick, endingIndex: pick, thumbnailIndex: pick, look: z.enum(SF_LOOKS).optional(), tempo: z.union([z.literal('auto'), z.number().min(1).max(1.3)]).optional(), costOk: z.boolean().optional() }).parse(body)),
   );
   r.post('/api/short-factory/:id/shorts/:sid/confirm', ({ params, body }) => {
     const b = z.object({ point: z.enum(Object.keys(SF_CONFIRM) as [SfConfirm, ...SfConfirm[]]), on: z.boolean() }).parse(body);
@@ -1506,6 +1510,22 @@ export function buildRouter(app: App): Router {
   });
 
   // ---- voice transcripts ----
+  r.post('/api/voice/chat', async ({ body }) => {
+    const turn = z.object({ you: z.string().max(5000), jarvis: z.string().max(5000) });
+    const b = z.object({ text: z.string().trim().min(1).max(2000), language: z.enum(['nl', 'en']), history: z.array(turn).max(4).default([]) }).strict().parse(body);
+    const approvals = (await app.docs.approvals.list()).filter((a) => a.status === 'pending').length;
+    const shorts = store.listDocuments<SfRun>(SHORT_FACTORY, 3);
+    return chat(app.providers.model, {
+      text: b.text,
+      language: b.language,
+      history: b.history.map((h) => ({ you: h.you.slice(0, 500), jarvis: h.jarvis.slice(0, 500) })),
+      dashboard: dashboardFacts({ now: app.now(), briefing: dailyBriefing(store.all(), app.now(), approvals), approvals, shorts }),
+    });
+  });
+  r.post('/api/voice/say', ({ body }) => {
+    const b = z.object({ text: z.string().trim().min(1).max(20_000), language: z.enum(['nl', 'en']) }).strict().parse(body);
+    return app.connectors.say(b.text, b.language);
+  });
   r.get('/api/voice/turns', () => store.listDocuments<VoiceTurn>(COLLECTIONS.voice, 200));
   r.post('/api/voice/turns', ({ body }) => {
     const turn = z

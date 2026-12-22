@@ -65,6 +65,9 @@ const DEFAULTS: Record<IntentKey, { sources: PlanSource[]; uncertainties: string
   trading_explain: { sources: [TEXT, MODEL], uncertainties: [NO_ADVICE, MODEL_MAY_ERR] },
   paper_trading: { sources: [TEXT, MODEL], uncertainties: [NO_ADVICE, 'Er wordt nooit een order geplaatst en er is geen koppeling met een broker.'] },
   web_research: { sources: [{ kind: 'web', label: 'Internet', detail: 'via de zoektool van Anthropic, na jouw goedkeuring' }, MODEL], uncertainties: ['Alleen bronnen die de zoektool echt vond tellen; aannames en onzekerheden staan apart in het rapport.', 'Elke zoekopdracht kost $0,01 plus tokens en telt mee voor je limieten.'] },
+  costs: { sources: [{ ...MEMORY, detail: 'je kostenlogboek en limieten' }], uncertainties: ['Dit is een schatting op basis van lijstprijzen. Je echte factuur staat bij Anthropic en ElevenLabs.'] },
+  channel: { sources: [{ kind: 'video', label: 'YouTube', detail: 'openbare cijfers van je eigen kanaal, alleen lezen' }], uncertainties: ['Openbare cijfers lopen soms een paar uur achter. Kijktijd en wegklikken staan er niet in.'] },
+  short_topic: { sources: [{ ...MEMORY, detail: 'de verhalenlijst en je eigen opdrachten' }], uncertainties: ['Of een verhaal aanslaat, weet je pas na het plaatsen.'] },
   inbox: { sources: [TEXT], uncertainties: ['Niet herkend als opdracht. Bedoelde je iets anders? Kies een voorbeeld of formuleer het als "Maak …", "Schrijf …" of "Welke …".'] },
 };
 
@@ -137,6 +140,24 @@ export function planCommand(input: PlannerInput): PlannedCommand {
 function understand(input: PlannerInput): PlannedCommand {
   const text = input.text.trim();
   const lower = text.toLowerCase();
+
+  // ---- figures the app already has: answered without a model ----
+  const asks = /^(hoeveel|hoe|wat|waar|welke?|toon|laat|geef|kies)\b/i.test(text) && !text.includes(':');
+  if (asks && /\b(volgende|nieuwe) (short|verhaal)\b|\bwelke short (moet|zal|kan) ik\b/i.test(text)) {
+    return plain('short_topic', 'Volgende verhaal', 'Kiest uit de lijst met uitgezochte verhalen wat je nog niet hebt gemaakt. Zonder AI, dus gratis.', 'story-scout', [
+      { label: 'Volgende verhaal kiezen', tool: 'shorts.next', input: {} },
+    ], 'Een voorstel voor je volgende Short en de verhalen daarna. Er wordt niets gemaakt.');
+  }
+  if (asks && /\bheb ik\b.*\b(uitgegeven|verbruikt)\b|\b(mijn|m'n) (ai-?)?(kosten|budget|daglimiet|tokens|tokenverbruik)\b|\bhoeveel (tokens|budget|tegoed)\b|\bkostenoverzicht\b/i.test(text)) {
+    return plain('costs', 'Kosten en limieten', 'Leest je eigen kostenlogboek: vandaag, deze maand, wat er over is en wat het meest kostte. Zonder AI, dus gratis.', 'cost-saver', [
+      { label: 'Kosten op een rij zetten', tool: 'costs.report', input: {} },
+    ], 'Wat je hebt uitgegeven, wat er over is en waar je kunt besparen.');
+  }
+  if (asks && !/\b(idee|maak|schrijf|script)/i.test(text) && /\b(hoeveel|welke) (views|weergaven|abonnees|likes)\b|\bhoe (doe[nt]|gaa?t?n?|lope?n?t?)\b.*\b(short|shorts|video'?s?|kanaal|youtube)\b|\bmijn (youtube|kanaal)-?cijfers\b|\bwelke (short|video)\b.*\bbest/i.test(text)) {
+    return plain('channel', 'Hoe doet je kanaal het?', 'Leest de openbare cijfers van je eigen kanaal en zet je video’s op volgorde. Zonder AI, dus gratis.', 'youtube-coach', [
+      { label: 'Cijfers van je kanaal lezen', tool: 'youtube.report', input: {} },
+    ], 'Abonnees, views en welke video het best loopt. Er verandert niets op YouTube.');
+  }
 
   // ---- questions about your own Second Brain ----
   if (/^(wat moet ik|wat staat er|plan mijn dag|dagplanning|briefing|wat doe ik)\b/i.test(text) || (/\bvandaag\b/.test(lower) && /\b(doen|oppakken|focus|planning|plannen|plan)\b/.test(lower))) {

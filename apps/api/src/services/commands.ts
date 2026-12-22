@@ -5,6 +5,7 @@ import type { SkillLibrary } from '@sbos/skills';
 import type { StatusService } from './status';
 import type { AgentId } from '@sbos/types';
 import { withUsage } from './usage';
+import { isChat } from './jarvis';
 
 export const RUNS = 'command_runs';
 
@@ -23,6 +24,7 @@ const SENDS: Partial<Record<ToolName, string>> = {
   'files.summarize': 'De tekst van de gekoppelde bronnen en notities gaat naar het taalmodel.',
   'code.analyze_change': 'De diff van de wijziging gaat naar het taalmodel.',
   'code.explain': 'De code van het gekozen bestand (geheimen verborgen), de context uit Graphify en je foutmelding gaan naar het taalmodel.',
+  'youtube.report': 'Een leesverzoek naar YouTube voor openbare cijfers van je eigen kanaal. Er gaat verder geen data van jou mee.',
   'github.branches': 'Een leesverzoek naar GitHub. Er gaat geen data van jou mee.',
 };
 
@@ -116,6 +118,7 @@ export class CommandService {
       text,
       status: blocked ? 'blocked' : 'planned',
       intent: { key: planned.intent, label: planned.label, explanation: planned.explanation },
+      ...(isChat(planned.intent, text) ? { chat: true } : {}),
       skill: { name: planned.skill, version: skill?.version ?? '?', description: skill?.description ?? '' },
       context: planned.context,
       expected: planned.expected,
@@ -304,6 +307,12 @@ export function describe(step: RunStep, data: unknown, origin: DataOrigin): RunR
         data: { commits: commits.map((c) => ({ ...c, message: String(c.message).split('\n')[0].slice(0, 200) })) },
       };
     }
+    case 'costs.report':
+      return { summary: String(d.answer), origin, links: [{ label: 'Naar Settings', section: 'settings' }], data: { lines: d.lines } };
+    case 'youtube.report':
+      return { summary: String(d.answer), origin, links: [{ label: 'Naar YouTube Studio', section: 'youtube' }], data: { lines: d.lines } };
+    case 'shorts.next':
+      return { summary: String(d.answer), origin, links: [{ label: 'Naar Short Factory', section: 'shorts' }], data: { lines: d.lines } };
     default:
       return { summary: typeof d.answer === 'string' ? d.answer : 'Klaar.', origin, links, data };
   }

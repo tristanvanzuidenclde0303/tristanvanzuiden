@@ -126,6 +126,8 @@ export const PAID_ACTIONS = [
   post('short.choose', '/api/short-factory/:id/shorts/:sid/choose'),
   post('short.variants', '/api/short-factory/:id/shorts/:sid/variants'),
   post('connector.try', '/api/connectors/:id/try'),
+  post('voice.say', '/api/voice/say'),
+  post('voice.chat', '/api/voice/chat'),
 ] as const;
 
 /** Free work that is still written down in the cost log, as €0,00. */

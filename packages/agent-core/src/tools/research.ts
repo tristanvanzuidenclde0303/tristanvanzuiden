@@ -119,7 +119,7 @@ export const webSearch = defineTool({
       nextSteps: parts.nextSteps,
       sources: r.sources,
       assumptions: parts.assumptions,
-      uncertainties: parts.uncertainties.length || r.sources.length ? parts.uncertainties : ['Er is geen bron gevonden: behandel het antwoord als niet gecontroleerd.'],
+      uncertainties: r.uncited ? ['Het antwoord noemt geen bron per zin. De bronnen zijn de pagina’s die de zoekopdracht vond: controleer zelf wat waar staat.', ...parts.uncertainties] : parts.uncertainties.length || r.sources.length ? parts.uncertainties : ['Er is geen bron gevonden: behandel het antwoord als niet gecontroleerd.'],
       queries: r.queries,
       searches: r.searches,
       model: r.model,

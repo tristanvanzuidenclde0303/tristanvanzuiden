@@ -674,3 +674,24 @@
 .bv .region-panel__open:hover { background: linear-gradient(135deg, #a084ff, #7856ff 60%, #6140f5); }
 /* the primary dock button follows the same chrome */
 .bv-command__go:not(:disabled) { background: linear-gradient(135deg, #8f6dff, #6a45ff 60%, #5634e8); color: #fff; }
+
+/* talk to Jarvis: the button in the command bar */
+.bv-command .ptt__mic--talk { width: auto; height: 44px; padding: 0 16px 0 12px; border-radius: 12px; display: inline-flex; align-items: center; gap: 8px; font: 600 14px/1 var(--font-sans); white-space: nowrap; }
+.jarvis-setup { order: 10; flex-basis: 100%; display: grid; gap: 10px; padding: 12px 12px 10px 0; }
+.jarvis-setup .mini-list { margin: 0; }
+@media (max-width: 640px) {
+  .bv-command .ptt__mic--talk { flex: 1 1 auto; justify-content: center; }
+}
+/* the conversation sits above the bar, so the field and the buttons keep their place */
+.bv-command .ptt__bubble,
+.bv-command .ptt__review,
+.bv-command .ptt__plan,
+.bv-command .ptt__notice,
+.bv-command .ptt__error { order: -1; flex: 1 0 100%; box-sizing: border-box; max-width: 100%; margin: 0 0 6px; max-height: 32vh; overflow: auto; }
+.bv-command__form:has(.ptt__bubble, .ptt__review, .ptt__plan, .ptt__notice, .ptt__error) { padding-left: 7px; padding-top: 7px; }
+.bv-command__form:has(.ptt__bubble, .ptt__review, .ptt__plan, .ptt__notice, .ptt__error) .bv-command__input { padding-left: 11px; }
+@media (max-width: 760px) {
+  /* narrow window: the field gets its own line, the buttons stay together under it */
+  .bv-command__form:has(.ptt__mic--talk) .bv-command__input { flex-basis: 100%; }
+  .bv-command .ptt__mic--talk { flex: 1 1 auto; justify-content: center; }
+}

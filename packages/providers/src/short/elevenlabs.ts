@@ -84,8 +84,9 @@ export class ElevenLabsVoice implements VoiceProvider {
     return s.voiceName ?? 'eigen stem';
   }
 
-  async synthesize(text: string, language: SfLanguage): Promise<Buffer> {
-    const s = this.opts.settings();
+  /** own: other settings for this one text, such as the voice that reads answers aloud. */
+  async synthesize(text: string, language: SfLanguage, own?: Partial<VoiceSettings>): Promise<Buffer> {
+    const s = { ...this.opts.settings(), ...own };
     if (!s.voiceId) throw new Error('Kies eerst een ElevenLabs-stem in Settings.');
     const spoken = sayAs(text, s.say);
     const usd = voiceUsd(spoken.length, s.model);

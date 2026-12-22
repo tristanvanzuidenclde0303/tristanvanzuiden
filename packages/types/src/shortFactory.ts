@@ -4,12 +4,12 @@ import type { RenderLayer, SubtitleCue } from './video';
 
 /** Short Factory: one order → research, ideas, scripts, cartoon scenes, voice, a 9:16 render and your review. */
 
-export const SF_ROLES = ['narrator', 'king', 'queen', 'pope', 'knight', 'monk', 'peasant', 'jester', 'scholar', 'merchant', 'soldier', 'doctor', 'judge', 'roman', 'viking', 'pirate', 'pharaoh', 'pig', 'chicken', 'cow', 'horse', 'dog', 'cat', 'rat'] as const;
+export const SF_ROLES = ['narrator', 'king', 'queen', 'pope', 'knight', 'monk', 'peasant', 'jester', 'scholar', 'merchant', 'soldier', 'doctor', 'judge', 'roman', 'viking', 'pirate', 'pharaoh', 'clerk', 'noble', 'angel', 'greek', 'general', 'trooper', 'caesar', 'artist', 'cyclist', 'pig', 'chicken', 'cow', 'horse', 'dog', 'cat', 'rat'] as const;
 export const SF_EXPRESSIONS = ['happy', 'shocked', 'angry', 'smug', 'confused', 'scared', 'sad', 'dizzy'] as const;
-export const SF_ACTIONS = ['idle', 'talk', 'walk', 'run', 'jump', 'point', 'wave', 'panic', 'dance', 'fall', 'think', 'fight', 'laugh'] as const;
-export const SF_PROPS = ['none', 'bucket', 'sword', 'scroll', 'coin', 'book', 'torch', 'mug', 'bread'] as const;
-export const SF_SETTINGS = ['castle', 'throne_room', 'village', 'church', 'battlefield', 'market', 'courtroom', 'dungeon', 'tavern', 'street', 'forest', 'sea', 'desert', 'rome', 'egypt', 'laboratory'] as const;
-export const SF_CAMERAS = ['static', 'zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'shake'] as const;
+export const SF_ACTIONS = ['idle', 'talk', 'walk', 'run', 'jump', 'point', 'wave', 'panic', 'dance', 'fall', 'think', 'fight', 'laugh', 'thrown', 'push', 'bow', 'sneak', 'cry', 'clap', 'shrug', 'facepalm', 'cheer', 'sleep', 'hide'] as const;
+export const SF_PROPS = ['none', 'bucket', 'sword', 'scroll', 'coin', 'book', 'torch', 'mug', 'bread', 'quill', 'letter', 'bag', 'ball', 'needle', 'brush', 'chains'] as const;
+export const SF_SETTINGS = ['castle', 'throne_room', 'village', 'church', 'battlefield', 'market', 'courtroom', 'dungeon', 'tavern', 'street', 'forest', 'sea', 'desert', 'rome', 'egypt', 'laboratory', 'window', 'falling', 'dung_heap', 'office', 'road', 'trench', 'longship', 'arena', 'temple', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck'] as const;
+export const SF_CAMERAS = ['static', 'zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'shake', 'close_up'] as const;
 export const SF_SFX = ['none', 'pop', 'whoosh', 'boing', 'splash', 'thud', 'bell', 'drum', 'sting'] as const;
 
 export type SfRole = (typeof SF_ROLES)[number];
@@ -22,13 +22,19 @@ export type SfSfx = (typeof SF_SFX)[number];
 
 export const SF_SETTING_LABELS: Record<SfSetting, string> = {
   castle: 'Kasteel', throne_room: 'Troonzaal', village: 'Dorp', church: 'Kerk', battlefield: 'Slagveld', market: 'Markt', courtroom: 'Rechtszaal', dungeon: 'Kelder',
-  tavern: 'Herberg', street: 'Straat', forest: 'Bos', sea: 'Zee', desert: 'Woestijn', rome: 'Rome', egypt: 'Egypte', laboratory: 'Werkplaats',
+  tavern: 'Herberg', street: 'Straat', forest: 'Bos', sea: 'Zee', desert: 'Woestijn', rome: 'Rome', egypt: 'Egypte', laboratory: 'Werkplaats', window: 'Zaal met raam', falling: 'Vallend langs de muur', dung_heap: 'Mesthoop', office: 'Schrijfkamer', road: 'Onderweg', trench: 'Loopgraaf', longship: 'Vikingschip', arena: 'Renbaan of arena', temple: 'Griekse tempel', tank_camp: 'Kamp met opblaastanks', pirate_ship: 'Piratenschip', island: 'Eiland', speaker_truck: 'Vrachtwagen met luidsprekers',
 };
-export const SF_CAMERA_LABELS: Record<SfCamera, string> = { static: 'Stil', zoom_in: 'Inzoomen', zoom_out: 'Uitzoomen', pan_left: 'Naar links', pan_right: 'Naar rechts', shake: 'Schudden' };
+/** How a whole Short is drawn. Every new Short gets the look that was used least, so the channel does not show the same picture again and again. */
+export const SF_LOOKS = ['sunny', 'storybook', 'night'] as const;
+export type SfLook = (typeof SF_LOOKS)[number];
+export const SF_LOOK_LABELS: Record<SfLook, string> = { sunny: 'Zonnig, grote hoofden', storybook: 'Oud prentenboek, lange poppetjes', night: 'Donker met spotlicht' };
+
+export const SF_CAMERA_LABELS: Record<SfCamera, string> = { static: 'Stil', zoom_in: 'Inzoomen', zoom_out: 'Uitzoomen', pan_left: 'Naar links', pan_right: 'Naar rechts', shake: 'Schudden', close_up: 'Dichtbij' };
 export const SF_SFX_LABELS: Record<SfSfx, string> = { none: 'Geen', pop: 'Plop', whoosh: 'Woesj', boing: 'Boing', splash: 'Plons', thud: 'Bons', bell: 'Klok', drum: 'Trom', sting: 'Schrikeffect' };
 
-/** Frames per second the cartoon is drawn at ("on twos", like classic cartoons); the finished video is 30 fps. */
-export const SF_FPS = 12;
+/** Frames per second the cartoon is drawn at ("on twos", like classic cartoons): every picture is shown exactly twice in the finished video of 30 fps. */
+/** Every picture of the video is drawn: half of them looked like shaking. */
+export const SF_FPS = 30;
 export const SF_WIDTH = 1080;
 export const SF_HEIGHT = 1920;
 export const SF_MIN_SEC = 30;
@@ -155,11 +161,12 @@ export interface SfHook {
 /** One statement from the script, sorted out by the fact check. */
 export interface SfClaim {
   text: string;
-  kind: 'fact' | 'legend' | 'disputed';
+  /** A joke is made up on purpose and never carries information. */
+  kind: 'fact' | 'legend' | 'disputed' | 'joke';
   /** 1-based numbers in run.sources. */
   sources: number[];
 }
-export const SF_CLAIM_LABELS: Record<SfClaim['kind'], string> = { fact: 'feit', legend: 'legende', disputed: 'omstreden' };
+export const SF_CLAIM_LABELS: Record<SfClaim['kind'], string> = { fact: 'feit', legend: 'legende', disputed: 'omstreden', joke: 'grap' };
 
 /** One ingredient of the video and whether it may be published. */
 export interface SfRight {
@@ -187,6 +194,51 @@ export interface SfMarket {
   videos: SfMarketVideo[];
   origin: Extract<DataOrigin, 'external' | 'demo'>;
   at: string;
+}
+
+/** What the strict viewer scores from 1 to 5 before anything is spoken or drawn. */
+export const SF_GRIP_CRITERIA = ['clarity', 'hook', 'stakes', 'tension', 'humor', 'payoff'] as const;
+export type SfGripCriterion = (typeof SF_GRIP_CRITERIA)[number];
+export const SF_GRIP_LABELS: Record<SfGripCriterion, string> = { clarity: 'Te begrijpen', hook: 'Eerste zin', stakes: 'Meeleven', tension: 'Spanning', humor: 'Humor', payoff: 'Verrassing' };
+
+/** Whether the story holds a viewer. A model's opinion before publishing, never a measured number. */
+export interface SfGrip {
+  /** weak = judged, one rewrite still to come; failed = the judge gave no usable answer. */
+  state: 'todo' | 'weak' | 'done' | 'failed';
+  /** A new script: one rewrite is allowed. A part you made again yourself is only judged. */
+  fresh?: boolean;
+  score?: number;
+  scores?: Record<SfGripCriterion, number>;
+  /** 1-based scene where this viewer would swipe away; empty = stays until the end. */
+  leaveAt?: number;
+  why?: string;
+  fixes?: string[];
+  /** Score of the first version when it was rewritten. */
+  before?: number;
+  /** What this viewer understood, in one sentence. Not what you meant? Then it is not clear. */
+  retell?: string;
+  rewritten?: boolean;
+}
+
+export interface SfTempo {
+  /** Picked by you; empty = the app works it out. */
+  chosen?: number;
+  /** 1 = as spoken. */
+  factor: number;
+  /** Words a second in the finished video, before and after. */
+  from: number;
+  to: number;
+}
+export const SF_TEMPOS = [1, 1.1, 1.2, 1.3] as const;
+
+/** Whether a Short has to be faster. spokenSec is the voice itself, pauseSec all pauses between the lines. Never slower, and never under the minimum length. */
+export function tempoFor(words: number, spokenSec: number, pauseSec: number, language: SfLanguage, chosen?: number): SfTempo {
+  const total = spokenSec + pauseSec;
+  const from = total > 0 ? words / total : 0;
+  const wanted = from ? Math.min(1.25, (language === 'nl' ? 2.9 : 3.15) / from, Math.max(1, total / SF_MIN_SEC)) : 1;
+  // Below four percent nobody hears the difference.
+  const factor = chosen ?? (wanted < 1.04 ? 1 : Math.round(wanted * 100) / 100);
+  return { ...(chosen ? { chosen } : {}), factor, from, to: from * factor };
 }
 
 export interface SfCheck {
@@ -220,7 +272,21 @@ export interface SfShort {
   scoreWhy: string;
   why: string;
   sources: number[];
-  facts: { state: 'todo' | 'ok' | 'issues'; issues: string[]; claims?: SfClaim[]; strongest?: number; summary?: string };
+  /** What the writer made up for the story: the hero, a sidekick, their goal. The fact check still judges it. */
+  invented?: string[];
+  /** The story behind the script; a scene that is made again keeps to it. */
+  plan?: { hero: string; want: string; stakes: string; question: string; runningJoke: string; payoff: string };
+  /** The story as told before it became scenes, and what the test audience missed in it. */
+  story?: { text: string; told: number; remarks: string[] };
+  /** How much faster the voice plays; worked out after speaking, or picked by you. */
+  tempo?: SfTempo;
+  /** The drawing style; Shorts from before this choice are 'night'. */
+  look?: SfLook;
+  /** Stopped before the paid voice because the story is too weak. false: you had it spoken anyway. */
+  held?: boolean;
+  /** The strict viewer; empty in a test order and in Shorts from before this check. */
+  grip?: SfGrip;
+  facts: { /** Wrong lines were rewritten once. */ corrected?: boolean; state: 'todo' | 'ok' | 'issues'; issues: string[]; claims?: SfClaim[]; strongest?: number; summary?: string };
   voice: { state: 'todo' | 'done' | 'off' | 'failed'; provider?: string; detail: string; testOnly?: boolean };
   /** Own rhythm when empty. */
   music?: SfPicture;
@@ -286,6 +352,10 @@ export interface SfRun {
   /** AI backgrounds per Short, 0 = everything drawn by the app. */
   pictures?: number;
   market?: SfMarket;
+  /** What does well now in funny history Shorts, whatever the subject. */
+  trends?: SfMarket;
+  /** Your own Shorts with their public numbers at that moment. */
+  own?: { videos: { title: string; views: number; likes?: number; comments?: number; publishedAt: string }[]; at: string };
   style?: StyleBible;
   useVoice: boolean;
   status: SfStatus;
@@ -340,7 +410,7 @@ export function estimateLineSec(line: string): number {
 export const toFrames = roundFrame;
 
 /** Short subtitle lines from the spoken text, timed inside each scene by their share of the letters. */
-export function captionsFor(scenes: Pick<SfScene, 'line' | 'durationSec'>[], maxChars = 26): SubtitleCue[] {
+export function captionsFor(scenes: Pick<SfScene, 'line' | 'durationSec'>[], maxChars = 19): SubtitleCue[] {
   const cues: SubtitleCue[] = [];
   let at = 0;
   for (const s of scenes) {

@@ -93,12 +93,15 @@ export class AnthropicModelProvider implements ModelProvider {
 
 /** Continuations after pause_turn before we stop; keeps one research bounded. */
 const MAX_CONTINUATIONS = 3;
+/** Pages kept when the answer cites none. */
+const MAX_UNCITED = 10;
 
 type Block = { type: string; text?: string; name?: string; input?: unknown; content?: unknown; citations?: { type: string; url?: string; title?: string | null; cited_text?: string }[] | null };
 
 /**
  * Web research through Anthropic's web search tool. Searches are capped by max_uses; the answer keeps
- * only sources that the search really returned (from the citations), numbered [n].
+ * only sources that the search really returned: the cited ones, numbered [n]. Without any citation it keeps
+ * the pages that were found and says so (uncited).
  */
 export async function anthropicResearch(client: Anthropic, model: string, effort: 'low' | 'medium' | 'high', request: ResearchRequest): Promise<ResearchResult> {
   const fallback = FALLBACK_MODELS.test(model);
@@ -107,6 +110,8 @@ export async function anthropicResearch(client: Anthropic, model: string, effort
   const queries: string[] = [];
   const parts: string[] = [];
   const ages = new Map<string, string>();
+  /** Every page the search returned, for when the answer cites none. */
+  const pages = new Map<string, string>();
   let searches = 0;
   let inputTokens = 0;
   let outputTokens = 0;
@@ -118,7 +123,8 @@ export async function anthropicResearch(client: Anthropic, model: string, effort
       ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       output_config: { effort },
       ...(request.system ? { system: request.system } : {}),
-      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: request.maxSearches }],
+      // Direct, not from code execution: only then the answer cites its sources, and those are what the app keeps.
+      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: request.maxSearches, allowed_callers: ['direct'] }],
       messages,
     });
     usedModel = response.model;
@@ -133,7 +139,11 @@ export async function anthropicResearch(client: Anthropic, model: string, effort
         if (q && !queries.includes(q)) queries.push(q);
       }
       if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) {
-        for (const r of block.content as { url?: string; page_age?: string | null }[]) if (r.url && r.page_age) ages.set(r.url, r.page_age);
+        for (const r of block.content as { url?: string; title?: string | null; page_age?: string | null }[]) {
+          if (!r.url) continue;
+          if (r.page_age) ages.set(r.url, r.page_age);
+          if (!pages.has(r.url)) pages.set(r.url, r.title || r.url);
+        }
       }
       if (block.type !== 'text' || !block.text) continue;
       const marks = new Set<number>();
@@ -149,8 +159,10 @@ export async function anthropicResearch(client: Anthropic, model: string, effort
     // A long search turn was paused: send it back unchanged to let the model continue.
     messages.push({ role: 'assistant', content: response.content as unknown as Anthropic.Beta.BetaContentBlockParam[] });
   }
+  const uncited = !sources.length && pages.size > 0;
+  if (uncited) sources.push(...[...pages].slice(0, MAX_UNCITED).map(([url, title]) => ({ url, title })));
   for (const s of sources) if (ages.has(s.url)) s.pageAge = ages.get(s.url);
-  return { text: parts.join('').trim(), sources, queries, searches, model: usedModel, demo: false, usage: { inputTokens, outputTokens } };
+  return { text: parts.join('').trim(), sources, ...(uncited ? { uncited } : {}), queries, searches, model: usedModel, demo: false, usage: { inputTokens, outputTokens } };
 }
 
 function describeError(err: unknown): string {

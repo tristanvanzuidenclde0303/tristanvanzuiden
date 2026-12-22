@@ -60,7 +60,10 @@
           "market.read",
           "youtube.approve_part",
           "youtube.upload",
-          "youtube.publish"
+          "youtube.publish",
+          "costs.report",
+          "youtube.report",
+          "shorts.next"
         ]
       }
     },
@@ -114,7 +117,10 @@
               "market.read",
               "youtube.approve_part",
               "youtube.upload",
-              "youtube.publish"
+              "youtube.publish",
+              "costs.report",
+              "youtube.report",
+              "shorts.next"
             ]
           }
         },

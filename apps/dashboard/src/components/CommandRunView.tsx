@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { ENTITY_LABELS, type CommandRun, type EntityKind, type PlanSource, type RunStep, type SourceKind, type StepStatus } from '@sbos/types';
 import { Button, Chip, OriginBadge, StatusDot } from '@sbos/ui';
 import type { SectionId } from '../App';
+import { JarvisButton } from '../voice/JarvisButton';
 import { formatDate } from './common';
 
 const HOW = { selected: 'het geopende item', named: 'genoemd in je opdracht', newest: 'je nieuwste project' } as const;
@@ -163,6 +164,11 @@ export function CommandRunView({ run, busy, onRun, onQueue, onDismiss, navigate 
             <span className="mono muted small">{formatDate(run.updatedAt)}</span>
           </div>
           <p>{run.result.summary}</p>
+          {run.result.origin !== 'demo' && (
+            <div className="inline-actions">
+              <JarvisButton key={run.id} text={run.result.summary} />
+            </div>
+          )}
           <ResultData run={run} navigate={navigate} />
           {run.result.links.length > 0 && (
             <div className="inline-actions">
@@ -267,6 +273,19 @@ function ResultData({ run, navigate }: { run: CommandRun; navigate: Props['navig
       return list((data.tasks as Item[]) ?? [], (i) => i.reasons?.join(' · '));
     case 'relevant_files':
       return list((data.files as Item[]) ?? [], (i) => i.reasons?.join(' · '));
+    case 'costs':
+    case 'channel':
+    case 'short_topic':
+      return (
+        <ul className="mini-list">
+          {((data.lines as { title: string; detail: string }[]) ?? []).map((l, i) => (
+            <li key={i}>
+              <span>{l.title}</span>
+              <span className="muted small">{l.detail}</span>
+            </li>
+          ))}
+        </ul>
+      );
     case 'search':
       return list((data.items as Item[]) ?? []);
     case 'repo_changes': {

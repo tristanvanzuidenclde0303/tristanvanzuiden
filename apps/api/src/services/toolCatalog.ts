@@ -37,7 +37,7 @@ const CATALOG: CatalogItem[] = [
     id: 'youtube',
     name: 'YouTube',
     description: 'Kanaalcijfers lezen (met Google-aanmelding ook kijktijd en retentie). Uploaden alleen privé of gepland, nadat je titel, beschrijving, thumbnail, video en de upload zelf apart hebt goedgekeurd. Openbaar maken vraagt nog een aparte goedkeuring.',
-    tools: ['youtube.approve_part', 'youtube.upload', 'youtube.publish'],
+    tools: ['youtube.report', 'youtube.approve_part', 'youtube.upload', 'youtube.publish'],
     provider: 'youtube',
     agents: ['youtube'],
     sends: 'Leesverzoeken naar de YouTube Data API en YouTube Analytics API; na jouw goedkeuring de video, titel, beschrijving en thumbnail, en daarna de zichtbaarheid.',
@@ -106,6 +106,14 @@ const CATALOG: CatalogItem[] = [
     description: 'Taken, projecten, prioriteiten en je agenda (alleen lezen).',
     tools: ['brain.today', 'brain.priorities', 'tasks.create', 'projects.create', 'planning.feature_plan', 'notifications.prepare'],
     sends: 'Niets voor planning; de agenda wordt alleen gelezen via je eigen iCal-links.',
+  },
+  {
+    id: 'reports',
+    name: 'Overzichten zonder AI',
+    description: 'Je kosten en limieten, en het volgende verhaal voor een Short. Uit je eigen gegevens, dus zonder tokens.',
+    tools: ['costs.report', 'shorts.next'],
+    readOnly: true,
+    sends: 'Niets.',
   },
   {
     id: 'code',

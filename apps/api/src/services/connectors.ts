@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { ElevenLabsVoice, OpenAiImages, OpenverseStock, PexelsStock, downloadStock, imageUsd, voiceUsd, type CartoonEngine, type ElevenLabsVoiceInfo, type Env, type ModelProvider, type StockFile, type StockProvider, type VoiceProvider } from '@sbos/providers';
-import {
+import { JARVIS, jarvisText,
   BILLING_ANTHROPIC,
   BILLING_OTHER,
   CONNECTOR_IDS,
@@ -365,6 +365,25 @@ export class ConnectorService {
     if (id === 'elevenlabs') return { action: 'Stem proberen met één zin', connectors: ['ElevenLabs'], audioSec: 5, lines: [{ label: 'Eén zin inspreken', low: voiceUsd(TRY_LINE.length, s.voice.model), high: voiceUsd(TRY_LINE.length, s.voice.model) }] };
     if (id === 'openai-images') return { action: 'Eén proefachtergrond maken', connectors: ['OpenAI-beelden'], images: 1, lines: [{ label: 'Eén AI-beeld', low: imageUsd('low'), high: imageUsd('low') * 1.6 }] };
     return { action: 'Connector proberen' };
+  }
+
+  /** What reading this answer aloud costs. */
+  sayLoad(text: string): Load {
+    const usd = voiceUsd(jarvisText(text).length, JARVIS.model);
+    return { action: 'Antwoord voorlezen met de Jarvis-stem', connectors: ['ElevenLabs'], audioSec: Math.ceil(jarvisText(text).length / 15), lines: [{ label: 'Voorlezen', low: usd, high: usd }] };
+  }
+
+  /** Reads one answer aloud. The sound goes straight to your browser and is not kept. */
+  async say(text: string, language: 'nl' | 'en'): Promise<{ audio: string }> {
+    const spoken = jarvisText(text);
+    if (!spoken) throw new ConnectorError('Er is geen tekst om voor te lezen.', 400);
+    if (!this.eleven || !this.isOn('elevenlabs') || !this.settings().voice.voiceId) throw new ConnectorError('De Jarvis-stem heeft ElevenLabs nodig. Zet die aan en kies een stem onder Settings.', 409);
+    try {
+      return { audio: (await this.eleven.synthesize(spoken, language, JARVIS)).toString('base64') };
+    } catch (err) {
+      if (err instanceof BudgetError) throw err;
+      throw new ConnectorError((err as Error).message, 502);
+    }
   }
 
   /** A small real try. What it makes goes to the Asset Library as a concept, so you can hear or see it. */

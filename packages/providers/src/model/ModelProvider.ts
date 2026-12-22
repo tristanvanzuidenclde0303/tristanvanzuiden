@@ -47,6 +47,8 @@ export interface ResearchCitation {
 export interface ResearchResult {
   /** The answer with [n] marks; n is the 1-based index in sources. */
   text: string;
+  /** True when the answer cited nothing: sources are then the pages the search found, not proof per sentence. */
+  uncited?: boolean;
   sources: ResearchCitation[];
   queries: string[];
   /** Searches the provider reported (billed). */

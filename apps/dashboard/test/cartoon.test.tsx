@@ -1,0 +1,75 @@
+import { describe, expect, it, vi } from 'vitest';
+import { SF_ACTIONS, SF_CAMERAS, SF_EXPRESSIONS, SF_LOOKS, SF_PROPS, SF_ROLES, SF_SETTINGS, type SfFigure, type SfLook, type SfScene } from '@sbos/types';
+import { drawScene, shotAt, steadyHead } from '../src/shorts/cartoon';
+
+/** A canvas that counts, and fails on a number that is not a number or a negative radius: a browser stops there too. */
+function paper() {
+  let calls = 0;
+  const c = new Proxy({} as Record<string, unknown>, {
+    get: (store, key: string) =>
+      store[key] ??
+      ((...a: unknown[]) => {
+        calls++;
+        for (const n of a) if (typeof n === 'number' && !Number.isFinite(n)) throw new Error(`${key}: ${a.join(', ')}`);
+        if (key === 'ellipse' && (Number(a[2]) < 0 || Number(a[3]) < 0)) throw new Error(`negative radius: ${a.join(', ')}`);
+        if (key === 'measureText') return { width: 300 };
+        return { addColorStop() {} };
+      }),
+  });
+  return { c: c as unknown as CanvasRenderingContext2D, calls: () => calls };
+}
+const fig = (over: Partial<SfFigure> = {}): SfFigure => ({ role: 'clerk', expression: 'happy', action: 'idle', side: 'left', prop: 'none', ...over });
+const scene = (over: Partial<SfScene> = {}): SfScene => ({ line: '', text: 'TEKST', visual: '', setting: 'village', figures: [fig()], camera: 'static', sfx: 'none', durationSec: 4, ...over });
+const play = (s: SfScene, look?: SfLook) => {
+  const p = paper();
+  for (let t = 0; t < 4; t += 1 / 15) drawScene(p.c, s, t, { look });
+  return p.calls();
+};
+
+describe('the cartoon', () => {
+  it('draws every place, role, action, feeling and prop from start to end', () => {
+    for (const setting of SF_SETTINGS) for (const camera of SF_CAMERAS) expect(play(scene({ setting, camera }))).toBeGreaterThan(100);
+    for (const role of SF_ROLES) for (const expression of SF_EXPRESSIONS) play(scene({ figures: [fig({ role, expression })] }));
+    for (const action of SF_ACTIONS) for (const setting of ['window', 'falling'] as const) play(scene({ setting, sfx: 'thud', figures: [fig({ action }), fig({ role: 'noble', action: 'push', side: 'right' })] }));
+    for (const prop of SF_PROPS) play(scene({ figures: [fig({ prop })] }));
+  });
+
+  it('draws every place and role in every look', () => {
+    for (const look of SF_LOOKS) {
+      for (const setting of SF_SETTINGS) expect(play(scene({ setting }), look)).toBeGreaterThan(100);
+      for (const role of SF_ROLES) play(scene({ camera: 'close_up', figures: [fig({ role, expression: 'scared' })] }), look);
+    }
+  });
+
+  it('cuts a long scene into shots and leaves a short one whole', () => {
+    expect(shotAt({ camera: 'static' }, 1, 2).n).toBe(0);
+    const shots = [0, 2, 4, 6].map((t) => shotAt({ camera: 'static' }, t, 7));
+    expect(shots.map((x) => x.close)).toEqual([false, true, false, true]);
+    expect(shotAt({ camera: 'close_up' }, 0, 3).close).toBe(true);
+    expect(shotAt({ camera: 'static' }, 99, 3).n).toBe(1); // never past the last shot
+  });
+
+  it('keeps the camera still while a figure jumps about', () => {
+    const wild = (t: number) => ({ x: 500 + 46 * Math.sin(t * 9), y: 800 - 26 * Math.abs(Math.sin(t * 9)) });
+    const seen = Array.from({ length: 90 }, (_, i) => steadyHead(wild, 2 + i / 30));
+    for (const k of ['x', 'y'] as const) expect(Math.max(...seen.map((h) => h[k])) - Math.min(...seen.map((h) => h[k]))).toBeLessThan(4);
+  });
+
+  it('changes from scene to scene, and starts with the figures already there', () => {
+    /** Horizontal places of everything drawn in the first picture. */
+    const first = (index: number, from?: CanvasImageSource) => {
+      const { c, calls } = paper();
+      const drawn = vi.fn();
+      const xs: number[] = [];
+      Object.assign(c, { drawImage: drawn, translate: (x: number) => xs.push(x) });
+      drawScene(c, scene(), 0, { index, from });
+      expect(calls()).toBeGreaterThan(100);
+      return { pasted: drawn.mock.calls.length, xs };
+    };
+    const last = {} as CanvasImageSource;
+    expect([0, 1, 2, 3].map((i) => first(i, last).pasted)).toEqual([0, 2, 1, 0]);
+    const spots = (i: number) => first(i, last).xs.map(Math.round);
+    expect(spots(0)).toContain(429); // on its own spot in the very first picture
+    expect(spots(3)).not.toContain(429); // hops in from the side
+  });
+});

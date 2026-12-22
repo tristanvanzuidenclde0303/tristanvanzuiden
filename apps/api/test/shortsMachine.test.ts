@@ -87,6 +87,26 @@ describe('Connector Setup Center', () => {
     app.close();
   });
 
+  it('reads an answer aloud in the calm voice, short and without links, and keeps nothing', async () => {
+    const { app, n } = online();
+    await expect(app.connectors.say('Hallo daar.', 'nl')).rejects.toThrow(/ElevenLabs nodig/);
+    pickVoice(app);
+    await app.connectors.update('elevenlabs', { enabled: true });
+    const long = `**Klaar.** Zie [de lijst](https://example.org/x). ${'Dit is een zin. '.repeat(80)}`;
+    const { audio } = await app.connectors.say(long, 'nl');
+    expect(Buffer.from(audio, 'base64').subarray(0, 4).toString()).toBe('RIFF');
+    const sent = JSON.parse(String(n.calls.find((c) => c.url.includes('/text-to-speech/'))!.init!.body));
+    expect(sent).toMatchObject({ model_id: 'eleven_flash_v2_5', language_code: 'nl' });
+    expect(sent.text).toMatch(/^Klaar\. Zie de lijst\..*zin\.$/);
+    expect(sent.text.length).toBeLessThanOrEqual(600);
+    expect(app.connectors.sayLoad(long).lines![0].high).toBeCloseTo((sent.text.length / 1000) * 0.04);
+    expect(app.usage.records()).toHaveLength(1);
+    expect(app.assets.list()).toEqual([]);
+    // The voice of your Shorts stays as it was.
+    expect(app.connectors.settings().voice).toMatchObject({ model: 'eleven_multilingual_v2', style: 'energetic' });
+    app.close();
+  });
+
   it('works over HTTP and refuses unknown services and settings', async () => {
     const ctx = await startServer({}, { mode: 'live' });
     expect((await ctx.call('GET', '/api/connectors')).json.length).toBeGreaterThanOrEqual(12);

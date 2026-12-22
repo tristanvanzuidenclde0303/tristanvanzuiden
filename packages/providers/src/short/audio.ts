@@ -52,6 +52,56 @@ export function writeWav(samples: Float32Array, rate = RATE): Buffer {
   return out;
 }
 
+/** Without the silence a voice service leaves before and after a line. */
+export function trimSilence(samples: Float32Array, rate: number): Float32Array {
+  const loud = (v: number) => Math.abs(v) > 0.012;
+  const first = samples.findIndex(loud);
+  if (first < 0) return samples;
+  let last = samples.length - 1;
+  while (!loud(samples[last])) last--;
+  return samples.slice(Math.max(0, first - Math.round(rate * 0.03)), Math.min(samples.length, last + Math.round(rate * 0.1)));
+}
+
+/** Faster at the same pitch (WSOLA): short pieces laid closer together, each shifted a little to where the waves fit. */
+export function speedUp(samples: Float32Array, rate: number, factor: number): Float32Array {
+  const hop = Math.round(rate * 0.012);
+  const size = hop * 2;
+  if (factor <= 1.001 || samples.length < size * 4) return samples;
+  const reach = Math.round(rate * 0.008);
+  const length = Math.floor(samples.length / factor);
+  const out = new Float32Array(length + size);
+  let from = 0;
+  for (let at = 0; at < length; at += hop) {
+    const target = Math.round(at * factor);
+    if (at) {
+      // The piece that would have followed on by itself: the new one has to look like it.
+      const next = from + hop;
+      let best = -Infinity;
+      for (let d = -reach; d <= reach; d += 2) {
+        const p = target + d;
+        if (p < 0 || p + size >= samples.length || next + size >= samples.length) continue;
+        let sum = 0;
+        let power = 1e-6;
+        for (let i = 0; i < size; i += 3) {
+          sum += samples[p + i] * samples[next + i];
+          power += samples[p + i] ** 2;
+        }
+        const fit = sum / Math.sqrt(power);
+        if (fit > best) {
+          best = fit;
+          from = p;
+        }
+      }
+      if (best === -Infinity) from = Math.min(target, samples.length - 1);
+    }
+    for (let i = 0; i < size && from + i < samples.length; i++) {
+      const w = at === 0 && i < hop ? 1 : 0.5 - 0.5 * Math.cos((Math.PI * i) / hop);
+      out[at + i] += samples[from + i] * w;
+    }
+  }
+  return out.slice(0, length);
+}
+
 const TAU = Math.PI * 2;
 /** Repeatable noise, so the same Short always sounds the same. */
 const noise = (i: number) => {
@@ -87,8 +137,8 @@ export interface Mix {
   voiceLevel: number;
 }
 
-/** music: a WAV from the Asset Library, looped quietly under the voice in place of the own rhythm. */
-export function mixTrack(scenes: MixScene[], music?: Buffer): Mix {
+/** tempo: the lines without silence around them and this much faster; empty = as spoken. music: a WAV from the Asset Library, looped quietly under the voice in place of the own rhythm. */
+export function mixTrack(scenes: MixScene[], music?: Buffer, tempo?: number): Mix {
   const durationSec = scenes.reduce((n, s) => n + s.durationSec, 0);
   const total = Math.round(durationSec * RATE);
   const speech = new Float32Array(total);
@@ -97,7 +147,8 @@ export function mixTrack(scenes: MixScene[], music?: Buffer): Mix {
   for (const s of scenes) {
     const from = Math.round(at * RATE);
     if (s.voice) {
-      const { samples, rate } = readWav(s.voice);
+      const { samples: spoken, rate } = readWav(s.voice);
+      const samples = tempo ? speedUp(trimSilence(spoken, rate), rate, tempo) : spoken;
       const n = Math.floor((samples.length / rate) * RATE);
       for (let i = 0; i < n && from + i < total; i++) speech[from + i] += sampleAt(samples, (i * rate) / RATE);
     }

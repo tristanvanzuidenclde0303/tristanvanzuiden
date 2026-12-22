@@ -22,6 +22,7 @@ export * from './connected';
 export * from './company';
 export * from './research';
 export * from './shortFactory';
+export * from './shortTopics';
 export * from './connectors';
 export * from './growth';
 export * from './costs';

@@ -85,6 +85,19 @@ export interface VoiceSettings {
 }
 export const VOICE_SETTINGS_DEFAULT: VoiceSettings = { model: 'eleven_multilingual_v2', style: 'energetic', speed: 1.05, pauseSec: 0.25, say: [] };
 
+/** The calm British butler that reads answers aloud: your own ElevenLabs voice, quiet and quick. Not a copy of an actor. */
+export const JARVIS: Partial<VoiceSettings> & { model: VoiceModelId } = { model: 'eleven_flash_v2_5', style: 'calm', speed: 1, say: [] };
+export const JARVIS_MAX_CHARS = 600;
+
+/** What is really spoken: no links, code or markdown signs, and whole sentences up to the maximum. */
+export function jarvisText(text: string): string {
+  const clean = text.replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, ' ').replace(/[*_#`>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (clean.length <= JARVIS_MAX_CHARS) return clean;
+  const part = clean.slice(0, JARVIS_MAX_CHARS);
+  const end = Math.max(part.lastIndexOf('. '), part.lastIndexOf('! '), part.lastIndexOf('? '));
+  return end > 200 ? part.slice(0, end + 1) : part.slice(0, part.lastIndexOf(' ') > 0 ? part.lastIndexOf(' ') : undefined);
+}
+
 /** The spoken text: your pronunciation rules applied to whole words. */
 export function sayAs(text: string, rules: VoiceSettings['say']): string {
   return rules.reduce((t, r) => (r.word.trim() ? t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${r.word.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), () => r.as) : t), text);

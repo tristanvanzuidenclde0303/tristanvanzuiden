@@ -49,6 +49,9 @@ export const INTENT_AGENT: Record<IntentKey, AgentId> = {
   code_question: 'code',
   code_impact: 'code',
   code_review: 'code',
+  costs: 'analytics',
+  channel: 'youtube',
+  short_topic: 'youtube',
   trading_explain: 'trading',
   paper_trading: 'trading',
 };

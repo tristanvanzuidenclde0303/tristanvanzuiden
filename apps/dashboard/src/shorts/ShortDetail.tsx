@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SF_ANALYTICS_PLAN, SF_CAMERA_LABELS, SF_CLAIM_LABELS, SF_CONFIRM, SF_HEIGHT, SF_HOOK_CRITERIA, SF_HOOK_LABELS, SF_NO_GUARANTEE, SF_SETTING_LABELS, SF_SFX_LABELS, SF_WIDTH, estimateLineSec, shortReport, type Asset, type SfCheck, type SfConfirm, type SfPart, type SfRun, type SfScene, type SfShort, type SfSource, type StyleBible } from '@sbos/types';
+import { SF_ANALYTICS_PLAN, SF_CAMERA_LABELS, SF_CLAIM_LABELS, SF_CONFIRM, SF_HEIGHT, SF_GRIP_CRITERIA, SF_GRIP_LABELS, SF_HOOK_CRITERIA, SF_HOOK_LABELS, SF_LOOKS, SF_LOOK_LABELS, SF_NO_GUARANTEE, SF_SETTING_LABELS, SF_SFX_LABELS, SF_TEMPOS, SF_WIDTH, estimateLineSec, shortReport, type Asset, type SfCheck, type SfConfirm, type SfGrip, type SfLook, type SfPart, type SfRun, type SfScene, type SfShort, type SfSource, type StyleBible } from '@sbos/types';
 import { Button, Chip, ErrorState, Panel } from '@sbos/ui';
 import { api, type SfPick } from '../api';
 import { Tabs } from '../components/Tabs';
@@ -25,7 +25,7 @@ const STRENGTH: Record<SfSource['strength'], { label: string; tone: 'mint' | 'bl
 const CHECK: Record<SfCheck['state'], { sign: string; label: string }> = { ok: { sign: '✓', label: 'in orde' }, warn: { sign: '!', label: 'let op' }, fail: { sign: '×', label: 'fout' }, todo: { sign: '–', label: 'niet gecontroleerd' } };
 
 /** The scene as it will look, drawn small. */
-function SceneThumb({ scene, demo, style }: { scene: SfScene; demo: boolean; style?: StyleBible }) {
+function SceneThumb({ scene, demo, style, look }: { scene: SfScene; demo: boolean; style?: StyleBible; look?: SfLook }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const big = document.createElement('canvas');
@@ -40,13 +40,13 @@ function SceneThumb({ scene, demo, style }: { scene: SfScene; demo: boolean; sty
       .catch(() => undefined)
       .then((picture) => {
         if (!on) return;
-        drawScene(c, scene, 0.9, { demo, style, picture });
+        drawScene(c, scene, 0.9, { demo, style, picture, look });
         out.drawImage(big, 0, 0, 216, 384);
       });
     return () => {
       on = false;
     };
-  }, [scene, demo, style]);
+  }, [scene, demo, style, look]);
   return <canvas ref={ref} width={216} height={384} className="sf-thumb" role="img" aria-label={scene.visual} />;
 }
 
@@ -162,11 +162,86 @@ function Music({ run, short, busy, onDone }: PartProps) {
   );
 }
 
+/** Whether the voice had to go faster. Changing it costs nothing: the recording stays the same. */
+function Tempo({ short, busy, onPick }: { short: SfShort; busy: boolean; onPick: (tempo: number | 'auto') => void }) {
+  const t = short.tempo;
+  if (short.voice.state !== 'done') return null;
+  const speed = (n: number) => n.toFixed(1).replace('.', ',');
+  return (
+    <fieldset className="sf-pick" disabled={busy}>
+      <legend>Tempo</legend>
+      <p className="small muted">
+        {!t ? 'Deze video is nog niet op tempo gecontroleerd. Kies Automatisch.' : t.factor > 1 ? `${t.chosen ? 'Door jou' : 'Automatisch'} ${Math.round((t.factor - 1) * 100)}% versneld: van ${speed(t.from)} naar ${speed(t.to)} woorden per seconde.` : `Versnellen is niet nodig: ${speed(t.from)} woorden per seconde.`} Aanpassen is gratis; de video wordt opnieuw getekend.
+      </p>
+      {(['auto', ...SF_TEMPOS] as const).map((x) => (
+        <label key={x}>
+          <input type="radio" name="sf-tempo" checked={!!t && (x === 'auto' ? !t.chosen : t.chosen === x)} onChange={() => onPick(x)} />
+          <span>{x === 'auto' ? 'Automatisch' : x === 1 ? 'Normaal' : `${Math.round((x - 1) * 100)}% sneller`}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Type the spoken line yourself; the app draws a picture with it and checks the facts again. */
+function OwnLine({ n, line, busy, onSave }: { n: number; line: string; busy: boolean; onSave: (line: string) => void }) {
+  const [text, setText] = useState<string>();
+  if (text === undefined)
+    return (
+      <Button small disabled={busy} aria-label={`Zin van scène ${n} zelf schrijven`} onClick={() => setText(line)}>
+        Zin zelf schrijven
+      </Button>
+    );
+  return (
+    <div className="stack-s">
+      <textarea className="ui-textarea" rows={3} maxLength={260} aria-label={`Eigen zin voor scène ${n}`} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="inline-actions">
+        <Button small variant="primary" disabled={busy || text.trim().length < 3 || text.trim() === line} onClick={() => (onSave(text.trim()), setText(undefined))}>
+          Gebruik deze zin
+        </Button>
+        <Button small onClick={() => setText(undefined)}>
+          Annuleren
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** What the strict viewer thought of the story, before there was a video. */
+function Grip({ grip: g }: { grip: SfGrip }) {
+  const waiting = g.state === 'todo' ? 'Nog niet beoordeeld sinds je laatste keuze.' : g.state === 'failed' ? 'De strenge kijker gaf geen bruikbaar oordeel. Kijk zelf kritisch.' : undefined;
+  return (
+    <section className="stack-s" aria-label="Pakt het verhaal?">
+      <h4>Pakt het verhaal?</h4>
+      {waiting ? (
+        <p>{waiting}</p>
+      ) : (
+        <>
+          {g.retell && <p>Zo begreep de kijker het: {g.retell}</p>}
+          <p>
+            <strong>{g.score}/100.</strong> {g.leaveAt ? `De strenge kijker zou wegvegen bij scène ${g.leaveAt}.` : 'De strenge kijker blijft tot het einde kijken.'} {g.why}
+          </p>
+          {g.scores && <p className="small muted">{SF_GRIP_CRITERIA.filter((k) => g.scores![k]).map((k) => `${SF_GRIP_LABELS[k]} ${g.scores![k]} van 5`).join(', ')}</p>}
+          {g.rewritten && <p className="small">De eerste versie kreeg {g.before}/100 en is herschreven.</p>}
+          {!!g.fixes?.length && (
+            <ul>
+              {g.fixes.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          )}
+          <p className="small muted">Inschatting van het taalmodel, geen gemeten cijfer. Pas na publicatie weet je het echt.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort; onDone: () => void }) {
   const [tab, setTab] = useState<Tab>('story');
   const [note, setNote] = useState('');
   const redo = useCostly(
-    (costOk, body: { part: SfPart; scene?: number; note?: string }) => api.sfRedo(run.id, short.id, { ...body, costOk }),
+    (costOk, body: { part: SfPart; scene?: number; note?: string; line?: string }) => api.sfRedo(run.id, short.id, { ...body, costOk }),
     () => (setNote(''), onDone()),
   );
   const choose = useCostly((costOk, body: SfPick) => api.sfChoose(run.id, short.id, { ...body, costOk }), onDone);
@@ -225,6 +300,22 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
       <div id="sf-panel" role="tabpanel" aria-labelledby={`sf-tab-${tab}`} className="sf-panel">
         {tab === 'story' && (
           <>
+            {short.grip && <Grip grip={short.grip} />}
+            {short.held && (
+              <p className="sf-warn">
+                Gestopt voor het inspreken, zodat je niet betaalt voor een zwak verhaal. Kies Hele Short opnieuw voor een nieuw verhaal, of Stem opnieuw als je het toch goed vindt.
+              </p>
+            )}
+            <fieldset className="sf-pick" disabled={busy}>
+              <legend>Tekenstijl</legend>
+              {SF_LOOKS.map((x) => (
+                <label key={x}>
+                  <input type="radio" name="sf-look" checked={(short.look ?? 'night') === x} onChange={() => pick({ look: x })} />
+                  <span>{SF_LOOK_LABELS[x]}</span>
+                </label>
+              ))}
+            </fieldset>
+            <Tempo short={short} busy={busy} onPick={(tempo) => pick({ tempo })} />
             <fieldset className="sf-pick" disabled={busy}>
               <legend>Openingshook</legend>
               {short.hooks.map((h, i) => (
@@ -264,7 +355,7 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
             <ol className="sf-scenes">
               {short.scenes.map((s, i) => (
                 <li key={i} className="sf-scene">
-                  <SceneThumb scene={s} demo={run.test} style={run.style} />
+                  <SceneThumb scene={s} demo={run.test} style={run.style} look={short.look} />
                   <div className="sf-scene__text">
                     <p className="sf-scene__line">{s.line}</p>
                     <p className="small muted">{s.visual}</p>
@@ -293,6 +384,7 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
                     <Button small disabled={busy} aria-label={`Scène ${i + 1} opnieuw`} onClick={() => again('scene', i)}>
                       Scène opnieuw
                     </Button>
+                    <OwnLine n={i + 1} line={s.line} busy={busy} onSave={(line) => redo.run({ part: 'scene', scene: i, line })} />
                     <Background run={run} short={short} scene={i} busy={busy} onDone={onDone} />
                   </div>
                 </li>
@@ -362,12 +454,12 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
             {run.test && <p className="sf-warn small">Voorbeeldbronnen: de pagina’s bestaan, maar zijn in deze test niet geopend.</p>}
             {short.facts.summary && <p>{short.facts.summary}</p>}
             {!!short.facts.claims?.length && (
-              <ul className="sf-claims" aria-label="Feiten en legendes">
+              <ul className="sf-claims" aria-label="Feiten, legendes en grappen">
                 {short.facts.claims.map((c) => (
                   <li key={c.text}>
-                    <Chip tone={c.kind === 'fact' ? 'mint' : 'amber'}>{SF_CLAIM_LABELS[c.kind]}</Chip>
+                    <Chip tone={c.kind === 'fact' ? 'mint' : c.kind === 'joke' ? 'neutral' : 'amber'}>{SF_CLAIM_LABELS[c.kind]}</Chip>
                     <span>
-                      {c.text} <span className="muted small">{c.sources.length ? `Bron ${c.sources.join(', ')}` : 'geen bron'}</span>
+                      {c.text} <span className="muted small">{c.kind === 'joke' ? 'verzonnen, geen feit' : c.sources.length ? `Bron ${c.sources.join(', ')}` : 'geen bron'}</span>
                     </span>
                   </li>
                 ))}

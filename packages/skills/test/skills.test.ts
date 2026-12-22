@@ -25,13 +25,14 @@ function fileFor(name: string, version: string, extra: object = {}) {
 }
 
 describe('shipped skill files', () => {
-  it('loads the 12 starter skills from skills/ without problems', () => {
+  it('loads the 15 starter skills from skills/ without problems', () => {
     const lib = shipped();
     expect(lib.loadProblems).toEqual([]);
     expect(lib.list().map((s) => s.name)).toEqual([
       'code-builder',
       'code-reviewer',
       'content-writer',
+      'cost-saver',
       'daily-planner',
       'graphify-analyst',
       'idea-organizer',
@@ -39,8 +40,10 @@ describe('shipped skill files', () => {
       'project-manager',
       'research-assistant',
       'social-media-strategist',
+      'story-scout',
       'trading-analyst',
       'video-editor',
+      'youtube-coach',
     ]);
     expect(lib.list().every((s) => s.status === 'active' && s.source === 'repo' && s.instructions.startsWith('## Doel'))).toBe(true);
   });

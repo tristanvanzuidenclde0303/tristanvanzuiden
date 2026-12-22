@@ -1,3 +1,5 @@
+import { JarvisButton } from '../voice/JarvisButton';
+import { setJarvis, useJarvis } from '../voice/jarvis';
 import { useState } from 'react';
 import type { AppMode, ConnectionStatus } from '@sbos/types';
 import { Button, Chip, ConnectionBadge, ErrorState, LoadingState, Panel, StaleNotice } from '@sbos/ui';
@@ -16,6 +18,7 @@ export function Settings({ mode, status }: SectionProps) {
   const [consent, setConsent] = useState(voice === 'browser');
   const [lang, setLang] = useState(getVoiceLang);
   const [token, setToken] = useState('');
+  const jarvis = useJarvis();
   const [saved, setSaved] = useState('');
   const browser = new BrowserVoiceProvider();
   const mock = new MockVoiceProvider();
@@ -134,6 +137,26 @@ export function Settings({ mode, status }: SectionProps) {
               <li>Vragen die alleen iets opzoeken worden meteen beantwoord. Alles wat iets maakt of wijzigt, toont eerst het plan en wacht op "Uitvoeren".</li>
               <li>Er wordt geen audio bewaard; alleen de tekst van het gesprek, die je hieronder of in het Command Center kunt wissen.</li>
             </ul>
+            <div className="stack-s">
+              <b>Jarvis-stem</b>
+              <p className="muted small">
+                Een rustige Britse butler die antwoorden voorleest, met je eigen ElevenLabs-stem. Klik op "Jarvis-stem" bij een antwoord. Hij leest hooguit 600 tekens. De tekst gaat
+                dan naar ElevenLabs; het geluid wordt niet bewaard, behalve "Hallo boss" in je eigen browser.
+              </p>
+              <p className="small">
+                {jarvis ? 'Jarvis praat mee: hij begroet je en beantwoordt je vragen hardop, ongeveer 1 cent per antwoord.' : 'Jarvis praat nu niet vanzelf mee. Aanzetten doe je met "Praat met Jarvis" onder het brein; je ziet daar eerst wat het kost.'}
+              </p>
+              {mode === 'live' && (
+                <div className="inline-actions">
+                  <JarvisButton label="Jarvis laten horen" language="nl" text="Goedenavond. Alle systemen werken naar behoren. Waarmee kan ik u van dienst zijn?" />
+                  {jarvis && (
+                    <Button small onClick={() => setJarvis(false)}>
+                      Jarvis uitzetten
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
             <p className="muted small">
               Altijd-luisteren is bewust niet ingebouwd. De microfoon is alleen actief zolang je de knop ingedrukt houdt; Esc of “Stop” breekt direct af.
             </p>

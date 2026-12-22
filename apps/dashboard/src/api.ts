@@ -98,7 +98,7 @@ import type {
   SfConnector,
   SfLanguage,
   SfLayer,
-  SfPart,
+  SfLook, SfPart,
   SfRun,
   SfShort,
   Connector,
@@ -132,7 +132,7 @@ const TOKEN_KEY = 'sbos.apiToken';
  * One JSON request. Paid work comes back with its costs first (428): then you decide, and only a yes is sent on.
  * No is not an error of the app, but the action did not happen, so the caller hears that in plain words.
  */
-async function request<T>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}, quiet = false): Promise<T> {
   if (costKind(method, path) === 'free') tellFree();
   const token = sessionStorage.getItem(TOKEN_KEY);
   let res: Response;
@@ -152,6 +152,7 @@ async function request<T>(method: string, path: string, body?: unknown, extra: R
   if (res.status === 204) return undefined as T;
   if (res.headers?.get('x-cost-free')) tellFree();
   const data = (await res.json().catch(() => ({}))) as { error?: string; cost?: CostPlan };
+  if (res.status === 428 && data.cost && quiet) throw new ApiError(428, data.error ?? 'Niet gestart. Er is niets uitgegeven.');
   if (res.status === 428 && data.cost) {
     const answer = await askCosts(data.cost, data.error ?? '');
     if (!answer) throw new ApiError(428, 'Niet gestart. Er is niets uitgegeven.');
@@ -213,6 +214,8 @@ export interface SfPick {
   openingIndex?: number;
   endingIndex?: number;
   thumbnailIndex?: number;
+  tempo?: number | 'auto';
+  look?: SfLook;
   costOk?: boolean;
 }
 export type AssetDraft = Omit<Asset, 'id' | 'createdAt' | 'updatedAt' | 'file'>;
@@ -341,7 +344,7 @@ export const api = {
   run: (id: string) => request<CommandRun>('GET', `/api/command/runs/${id}`),
   runs: (limit = 8) => request<CommandRun[]>('GET', `/api/command/runs${qs({ limit })}`),
   /** Plan and run in one go (push-to-talk). demo: true marks what it stores as DEMO DATA (demo voice). */
-  command: (text: string, demo = false, speech?: SpeechCheck) => request<{ run: CommandRun; reply: string; needsConfirmation: boolean }>('POST', '/api/command', { text, demo, speech }),
+  command: (text: string, demo = false, speech?: SpeechCheck, chat?: boolean) => request<{ run: CommandRun; reply: string; needsConfirmation: boolean }>('POST', '/api/command', { text, demo, speech, chat }),
   /** Runs a planned (voice) command after the user confirmed it, and waits for the result. */
   executeRun: (id: string) => request<{ run: CommandRun; reply: string; needsConfirmation: boolean }>('POST', `/api/command/runs/${id}/execute`, {}),
   tools: () => request<ToolDescriptor[]>('GET', '/api/tools'),
@@ -475,7 +478,7 @@ export const api = {
   sfAct: (id: string, action: 'start' | 'stop' | 'resume') => request<SfRun>('POST', `${sf(id)}/${action}`, {}),
   sfRedoAll: (id: string, note?: string, costOk?: boolean) => request<SfRun>('POST', `${sf(id)}/redo`, { note, costOk }),
   sfDelete: (id: string) => request<{ deleted: boolean }>('DELETE', sf(id)),
-  sfRedo: (id: string, sid: string, body: { part: SfPart; scene?: number; note?: string; costOk?: boolean }) => request<SfRun>('POST', `${sf(id, sid)}/redo`, body),
+  sfRedo: (id: string, sid: string, body: { part: SfPart; scene?: number; note?: string; line?: string; costOk?: boolean }) => request<SfRun>('POST', `${sf(id, sid)}/redo`, body),
   sfChoose: (id: string, sid: string, body: SfPick) => request<SfRun>('POST', `${sf(id, sid)}/choose`, body),
   sfConfirm: (id: string, sid: string, point: SfConfirm, on: boolean) => request<SfRun>('POST', `${sf(id, sid)}/confirm`, { point, on }),
   sfVariants: (id: string, sid: string, body: { scene: number; count: number; costOk?: boolean }) => request<Asset[]>('POST', `${sf(id, sid)}/variants`, body),
@@ -586,6 +589,11 @@ export const api = {
   disableAgentAutomations: (agentId: string) => request<AutomationDefinition[]>('POST', `/api/automations/agent/${encodeURIComponent(agentId)}/disable`, {}),
   setAutomationEnabled: (id: string, enabled: boolean) => request<AutomationDefinition>('POST', `/api/automations/${id}/enabled`, { enabled }),
 
+  /** Reads one text aloud with your ElevenLabs voice; asks for the costs first. */
+  say: (text: string, language: 'nl' | 'en', okUsd?: number) => request<{ audio: string }>('POST', '/api/voice/say', { text, language }, okUsd ? { 'x-cost-ok': String(okUsd) } : {}, !!okUsd),
+  /** One short answer to an ordinary question. okUsd: the amount you agreed to when you switched Jarvis on. */
+  chat: (text: string, language: 'nl' | 'en', history: { you: string; jarvis: string }[], okUsd: number) =>
+    request<{ reply: string; origin: 'model' | 'demo' }>('POST', '/api/voice/chat', { text, language, history }, { 'x-cost-ok': String(okUsd) }, true),
   voiceTurns: () => request<VoiceTurn[]>('GET', '/api/voice/turns'),
   saveVoiceTurn: (t: Omit<VoiceTurn, 'id' | 'at'>) => request<VoiceTurn>('POST', '/api/voice/turns', t),
   clearVoiceTurns: () => request<{ deleted: number }>('DELETE', '/api/voice/turns'),

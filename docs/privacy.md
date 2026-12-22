@@ -44,6 +44,8 @@ Graphify wordt nooit gebruikt als persoonlijke database.
 
 - **Standaard:** een demo-stem zonder microfoon. Wat die opslaat, wordt gelabeld als `DEMO DATA`.
 - **Browser-spraak (opt-in, met toestemming in Settings):** Chrome en Edge sturen de opname naar de spraakdienst van Google of Microsoft, Safari naar Apple. Dit gebeurt alleen terwijl je de knop ingedrukt houdt, en nooit langer dan 60 seconden per keer. Wissel je van tabblad, dan stopt de opname. Zolang de microfoon open is, staat er "Microfoon aan" in beeld. Wat je zegt en iets maakt of wijzigt, wordt eerst als plan getoond en pas na "Uitvoeren" gedaan.
+- **Jarvis praat mee (staat uit tot je hem zelf aanzet):** bij een gewone vraag gaan je vraag, de laatste vier vragen en antwoorden, en de titels van je focus, deadlines en Shorts naar Claude; het antwoord gaat naar ElevenLabs. Je akkoord bij het aanzetten geldt per antwoord tot 4 dollarcent en binnen je limieten. Alleen het geluid van "Hallo boss" blijft in je browser staan.
+- **Jarvis-stem per antwoord (betaald, alleen na jouw klik en akkoord op de kosten):** de tekst van dat ene antwoord gaat naar ElevenLabs, hooguit 600 tekens. Het geluid gaat naar je browser en wordt niet bewaard.
 - Er is **geen** altijd-luisteren-modus. Esc of de stopknop breekt een opname direct af.
 - Je kunt de transcriptgeschiedenis wissen vanuit het Command Center of via Memory.
 

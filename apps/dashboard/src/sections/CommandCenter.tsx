@@ -5,6 +5,7 @@ import type { SectionProps } from '../App';
 import { api } from '../api';
 import { useAction, useApi } from '../useApi';
 import { PushToTalk } from '../voice/PushToTalk';
+import { speakJarvis, unlockSound, useJarvis } from '../voice/jarvis';
 import { CommandRunView } from '../components/CommandRunView';
 import { BrainCore, type BrainState } from '../home/BrainCore';
 import { buildAreas } from '../home/areas';
@@ -12,7 +13,7 @@ import '../home/home.css';
 import '../home/brainview.css';
 
 /** Four short examples under the command bar; one click puts it in the field. */
-const EXAMPLES = ['Maak mijn planning voor vandaag', 'Welke taken zijn het belangrijkst?', 'Maak vijf marketingideeën', 'Schrijf drie Instagram-posts', 'Zet deze lange video om in drie korte video-ideeën', 'Maak een paper-tradingplan'];
+const EXAMPLES = ['Maak mijn planning voor vandaag', 'Welke taken zijn het belangrijkst?', 'Hoe doen mijn Shorts het?', 'Wat wordt mijn volgende Short?', 'Hoeveel heb ik uitgegeven?', 'Maak vijf marketingideeën', 'Schrijf drie Instagram-posts', 'Zet deze lange video om in drie korte video-ideeën', 'Maak een paper-tradingplan'];
 
 export const PROVIDER_LABEL = { model: 'Anthropic', graphify: 'Graphify', github: 'GitHub', video: 'Video', youtube: 'YouTube' } as const;
 
@@ -31,6 +32,8 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
   const [run, setRun] = useState<CommandRun | null>(null);
   const [tick, setTick] = useState(0);
   const [voiceBusy, setVoiceBusy] = useState(false);
+  const jarvis = useJarvis() && mode === 'live';
+  const [question, setQuestion] = useState<{ id: string; text: string }>();
   const input = useRef<HTMLInputElement>(null);
   const plan = useAction((t: string, c?: string) => api.planCommand(t, c));
   const start = useAction((id: string) => api.startRun(id));
@@ -55,6 +58,8 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
           const next = await api.run(runId);
           setRun(next);
           if (next.status !== 'running' && next.status !== 'awaiting_approval') refreshAll();
+          // The result is on your screen anyway, so a missed voice is not an error.
+          if (jarvis && runStatus === 'running' && next.status !== 'running' && next.result) void speakJarvis(next.result.summary).catch(() => undefined);
         } catch {
           /* the next tick retries */
         }
@@ -63,15 +68,22 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
       runStatus === 'running' ? 400 : 5000,
     );
     return () => clearTimeout(t);
-  }, [runId, runStatus, tick, refreshAll]);
+  }, [runId, runStatus, tick, refreshAll, jarvis]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
+    if (jarvis) unlockSound();
     const res = await plan.run(text.trim(), contextId || undefined);
-    if (res) {
-      setRun(res);
+    if (!res) return;
+    if (jarvis && res.chat) {
+      setRun(null);
+      setQuestion({ id: res.id, text: res.text });
+      setText('');
+      return;
     }
+    setRun(res);
+    if (jarvis && res.blocked) void speakJarvis(res.blocked).catch(() => undefined);
   };
 
   const execute = async () => {
@@ -231,7 +243,7 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
             id="cmd"
             ref={input}
             className="bv-command__input"
-            placeholder="Wat wil je dat je digitale team doet?"
+            placeholder={jarvis ? 'Stel een vraag of geef een opdracht' : 'Wat wil je dat je digitale team doet?'}
             value={text}
             onChange={(e) => setText(e.target.value)}
             autoComplete="off"
@@ -243,9 +255,9 @@ export function CommandCenter({ mode, status, navigate, offline }: SectionProps)
               <option key={x} value={x} />
             ))}
           </datalist>
-          {mode && <PushToTalk key={mode} mode={mode} compact onCommandDone={refreshAll} onBusyChange={setVoiceBusy} />}
+          {mode && <PushToTalk key={mode} mode={mode} compact onCommandDone={refreshAll} onBusyChange={setVoiceBusy} typed={question} />}
           <button type="submit" className="bv-command__go" disabled={plan.busy || !text.trim()}>
-            {plan.busy ? 'Plannen…' : 'Plan maken'}
+            {plan.busy ? (jarvis ? 'Even kijken…' : 'Plannen…') : jarvis ? 'Vraag' : 'Plan maken'}
           </button>
         </form>
         <div className="bv-command__meta">

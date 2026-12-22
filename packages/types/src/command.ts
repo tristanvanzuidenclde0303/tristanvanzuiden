@@ -28,6 +28,9 @@ export const INTENTS = [
   'trading_explain',
   'paper_trading',
   'web_research',
+  'costs',
+  'channel',
+  'short_topic',
   'inbox',
 ] as const;
 export type IntentKey = (typeof INTENTS)[number];
@@ -98,6 +101,8 @@ export interface CommandRun {
   text: string;
   status: RunStatus;
   intent: { key: IntentKey; label: string; explanation: string };
+  /** An ordinary question or remark instead of a command: Jarvis can simply answer it. */
+  chat?: boolean;
   skill: { name: string; version: string; description: string };
   context?: CommandContext;
   /** What the user gets when it is done. */
@@ -145,7 +150,7 @@ export function speechIsUnclear(text: string, s: SpeechCheck): boolean {
 }
 
 /** Tools that only read. A spoken command made only of these may run without a confirmation click. */
-export const READ_ONLY_TOOLS = ['memory.search', 'brain.today', 'brain.related_ideas', 'brain.priorities', 'files.relevant', 'graphify.query', 'graphify.impact', 'graphify.lookup', 'github.read', 'github.recent_changes', 'github.branches'] as const;
+export const READ_ONLY_TOOLS = ['memory.search', 'brain.today', 'brain.related_ideas', 'brain.priorities', 'files.relevant', 'graphify.query', 'graphify.impact', 'graphify.lookup', 'github.read', 'github.recent_changes', 'github.branches', 'costs.report', 'youtube.report', 'shorts.next'] as const;
 
 /** A step that sends, publishes or needs approval: never on unclear speech. Reading is not weighty. */
 export function isWeightyStep(step: Pick<RunStep, 'tool' | 'external' | 'policy' | 'sends'>): boolean {

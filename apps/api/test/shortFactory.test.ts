@@ -1,12 +1,12 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cartoonArgs, mixTrack, readWav, writeWav, type CartoonEngine, type VoiceProvider } from '@sbos/providers';
-import { SF_CRITERIA, SF_MAX_SEC, SF_MIN_SEC, captionsFor, shortDuration, shortReport, type SfRun } from '@sbos/types';
+import { cartoonArgs, mixTrack, readWav, speedUp, trimSilence, writeWav, type CartoonEngine, type VoiceProvider } from '@sbos/providers';
+import { SF_CRITERIA, SF_MAX_SEC, SF_MIN_SEC, SF_TOPICS, captionsFor, shortDuration, shortReport, tempoFor, type SfRun, type SfSetting } from '@sbos/types';
 import { createApp } from '../src/app';
 import { ideaProblem, ideaTotal, jsonIn, readOrder, sourceStrength } from '../src/services/shortFactory';
-import { dutchWords } from '../src/services/shortFactoryRules';
+import { derivedChecks, dutchWords, historyShorts, isWeak, whatWorks } from '../src/services/shortFactoryRules';
 import { NOW, startServer } from './helpers';
-import { approved, dir, draw, engine, liveApp, scripted, voice } from './shortFactoryHelpers';
+import { approved, dir, draw, engine, judged, liveApp, scriptFor, scripted, voice } from './shortFactoryHelpers';
 
 const demoApp = (over: { voice?: VoiceProvider | null; cartoon?: CartoonEngine } = {}) => createApp({ env: {}, mode: 'demo', dbPath: ':memory:', now: () => NOW, seedDemo: false, voice, cartoon: engine(), ...over });
 const ORDER = 'Maak 3 YouTube Shorts over een vreemde gebeurtenis uit de middeleeuwen. Gebruik grappige geanimeerde poppetjes.';
@@ -19,11 +19,13 @@ describe('Short Factory: reading and scoring', () => {
     expect(readOrder('Maak drie shorts').topic).toBe('');
   });
 
-  it('scores reliability double, treats copyright risk as bad and refuses ideas without a source', () => {
+  it('counts humour most, treats copyright risk as bad and refuses ideas without a source', () => {
     const risks = ['competition', 'copyrightRisk', 'monetizationRisk'];
     const top = Object.fromEntries(SF_CRITERIA.map((c) => [c, risks.includes(c) ? 1 : 5])) as SfRun['ideas'][number]['scores'];
     expect(ideaTotal(top)).toBe(100);
-    expect(ideaTotal({ ...top, reliability: 1 })).toBeLessThan(ideaTotal({ ...top, humor: 1 }));
+    expect(ideaTotal({ ...top, reliability: 1 })).toBeGreaterThan(ideaTotal({ ...top, humor: 1 }));
+    // Funny never beats a missing or shaky source.
+    expect(ideaProblem({ scores: { ...top, humor: 5, reliability: 1 }, sources: [1] })).toMatch(/onzeker/);
     expect(ideaProblem({ scores: top, sources: [] })).toBe('Geen bron');
     expect(ideaProblem({ scores: { ...top, reliability: 2 }, sources: [1] })).toMatch(/onzeker/);
     expect(ideaProblem({ scores: { ...top, copyrightRisk: 4 }, sources: [1] })).toMatch(/Rechten/);
@@ -243,7 +245,7 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(s).toMatchObject({ retentionScore: 100, sources: [1], hashtags: ['#geschiedenis', '#ridder', '#shorts'] });
     expect(s.warnings.join(' ')).toMatch(/Feitencheck: scène 3/);
     expect(s.facts).toMatchObject({ strongest: 1, claims: [{ kind: 'fact', sources: [1] }, { kind: 'disputed' }] });
-    expect(asked).toHaveLength(5); // 1 ideas, 2 scripts, 2 fact checks: nothing double
+    expect(asked).toHaveLength(15); // 1 ideas, and per Short: tellings, audience, script, strict viewer, fact check, correction, fact check: nothing double
     expect(run.costUsd).toBeGreaterThan(0);
 
     run = await draw(app, run);
@@ -265,6 +267,314 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(booked.some((r) => r.webSearches === 1)).toBe(true);
     expect(run.costUsd).toBeCloseTo(booked.reduce((n, r) => n + r.costUsd!, 0), 6);
     await ctx.close();
+  });
+
+  it('asks for new research, with a new approval, after research without sources', async () => {
+    const { model } = scripted();
+    const good = model.research!;
+    model.research = async (r) => ({ ...(await good(r)), sources: [] });
+    const { app } = liveApp(undefined, { providers: { model } });
+    const failed = await approved(app, { count: 1 });
+    expect(failed).toMatchObject({ status: 'failed', error: expect.stringMatching(/geen bronnen op.*Hervatten/) });
+    const calls = app.usage.records().length;
+    const again = app.shortFactory.resume(failed.id);
+    expect(again.status).toBe('awaiting_approval');
+    expect(again.approvalId).toBeUndefined();
+    expect(app.usage.records()).toHaveLength(calls); // nothing paid before your approval
+    model.research = good;
+    const waiting = await app.shortFactory.start(failed.id);
+    expect(waiting.approvalId).not.toBe(failed.approvalId);
+    await app.registry.approveAndRun(waiting.approvalId!);
+    await app.shortFactory.get(failed.id);
+    expect((await app.shortFactory.idle(failed.id)).status).toBe('render');
+    app.close();
+  });
+
+  it('keeps jokes apart from facts, but not a joke with a number', async () => {
+    const check = (jokes: string[], issues: string[] = []) => (req: { system?: string }) =>
+      /strict fact checker/.test(req.system ?? '') ? JSON.stringify({ issues, claims: [{ text: 'Er was een oorlog.', kind: 'fact', sources: [1] }], jokes, strongest: 1, summary: 'Goed.' }) : undefined;
+    const facts = async (answer: ReturnType<typeof check>) => {
+      const { app, asked } = liveApp(answer);
+      const run = await approved(app, { count: 1 });
+      app.close();
+      return { facts: run.shorts[0].facts, asked };
+    };
+    const funny = await facts(check(['De rat zucht.']));
+    expect(funny.facts).toMatchObject({ state: 'ok', issues: [], claims: [{ kind: 'fact' }, { text: 'De rat zucht.', kind: 'joke', sources: [] }] });
+    const script = funny.asked.find((r) => /MAKE THIS SHORT/.test(r.prompt))!;
+    expect(script.system).toMatch(/stand-up comedian/);
+    expect(script.prompt).toMatch(/at most 9 words[\s\S]*titles of at most 50 characters[\s\S]*3 descriptions/);
+    expect((await facts(check(['De ridder betaalde 40 munten.']))).facts).toMatchObject({ state: 'issues', issues: [expect.stringMatching(/Grap met een getal/)], claims: [{ kind: 'fact' }] });
+    // A real mistake still counts, however funny the rest is.
+    expect((await facts(check(['De rat zucht.'], ['scène 2: staat niet in de bron']))).facts.state).toBe('issues');
+  });
+
+  it('tells the fact check which hero is made up, and still lets it object', async () => {
+    const invented = ['Sir Bucket-Lover, a knight who loves a bucket', ''];
+    let issues: string[] = [''];
+    const { app, asked } = liveApp((req) => {
+      const title = /Title of the idea: (.+)/.exec(req.prompt)?.[1];
+      if (title) return JSON.stringify({ ...scriptFor(title), invented });
+      return /strict fact checker/.test(req.system ?? '') ? JSON.stringify({ issues, claims: [], jokes: ['Sir Bucket-Lover', ' '], strongest: 1, summary: 'Goed.' }) : undefined;
+    });
+    const run = await approved(app, { count: 1 });
+    expect(run.shorts[0]).toMatchObject({ invented: [invented[0]], facts: { state: 'ok', claims: [{ text: 'Sir Bucket-Lover', kind: 'joke' }] } });
+    const check = asked.find((r) => /strict fact checker/.test(r.system ?? ''))!;
+    expect(check.prompt).toContain(`Made up on purpose, according to the writer: ${invented[0]}`);
+    expect(check.prompt).toMatch(/you decide[\s\S]*sources say others did/);
+    // The writer's list is no free pass.
+    issues = ['scène 1: de ridder doet wat volgens de bron soldaten deden'];
+    const next = await approved(app, { count: 1, order: 'Maak 1 short over een andere ridder' });
+    expect(next.shorts[0].facts).toMatchObject({ state: 'issues', issues });
+    app.close();
+  });
+
+  it('thinks out the story first, keeps to it when a scene is made again, and pays no second time for a missing plan', async () => {
+    const plan = { hero: 'Filip, a secretary', want: 'a quiet day', stakes: 'his life', question: 'Does he survive?', runningJoke: 'He stays polite.', payoff: 'He becomes Baron of Highfall.' };
+    let given: unknown = plan;
+    const { app, asked } = liveApp((req) => {
+      if (/Make scene \d+ again/.test(req.prompt)) return JSON.stringify({ ...scriptFor('x').scenes[0], line: 'But now they look at Filip.', setting: 'forest' });
+      const title = /Title of the idea: (.+)/.exec(req.prompt)?.[1];
+      return title ? JSON.stringify({ ...scriptFor(title), plan: given }) : undefined;
+    });
+    let run = await approved(app, { count: 1 });
+    const s = run.shorts[0];
+    expect(s.plan).toEqual(plan);
+    const script = asked.find((r) => /MAKE THIS SHORT/.test(r.prompt))!;
+    expect(script.system).toMatch(/Story first/);
+    expect(script.prompt).toMatch(/plan: make this first[\s\S]*running joke comes back three times/);
+    expect(script.prompt).not.toMatch(/Every scene has one joke/);
+
+    await app.shortFactory.redo(run.id, s.id, { part: 'scene', scene: 2, costOk: true });
+    run = await app.shortFactory.idle(run.id);
+    expect(run.shorts[0].scenes[2].line).toBe('But now they look at Filip.');
+    expect(asked.find((r) => /Make scene 3 again/.test(r.prompt))!.prompt).toContain(`Payoff: ${plan.payoff}`);
+
+    given = { hero: 'only half a plan' };
+    const before = asked.length;
+    const next = await approved(app, { count: 1, order: 'Maak 1 short over een andere ridder' });
+    expect(next.shorts[0].plan).toBeUndefined();
+    expect(asked.slice(before).filter((r) => /MAKE THIS SHORT/.test(r.prompt))).toHaveLength(1);
+    app.close();
+  });
+
+  it('warns when the whole Short stays in the same place', async () => {
+    const { app } = liveApp();
+    const run = await approved(app, { count: 1 });
+    const [s] = run.shorts;
+    const variety = (places: SfSetting[]) => derivedChecks(run, { ...s, scenes: s.scenes.map((x, i) => ({ ...x, setting: places[i % places.length] })) }).find((c) => c.id === 'variety');
+    expect(variety(['courtroom'])).toMatchObject({ state: 'warn', detail: expect.stringMatching(/1 plek\./) });
+    expect(variety(['castle', 'forest', 'sea'])).toMatchObject({ state: 'ok' });
+    app.close();
+  });
+
+  describe('the strict viewer', () => {
+    const RETRY = /AN IMPATIENT VIEWER SCORED IT/;
+    const story = (scores: number[], retry?: string) => {
+      const left = [...scores];
+      return liveApp((req) => {
+        if (/impatient viewer/.test(req.system ?? '')) return judged(left.shift() ?? 5);
+        return RETRY.test(req.prompt) ? (retry ?? JSON.stringify(scriptFor('Beter'))) : undefined;
+      });
+    };
+    const rewrites = (asked: { prompt: string }[]) => asked.filter((r) => RETRY.test(r.prompt));
+
+    it('leaves a gripping story alone', async () => {
+      const { app, asked } = story([4]);
+      const [s] = (await approved(app, { count: 1 })).shorts;
+      expect(s.grip).toMatchObject({ state: 'done', score: 80 });
+      expect(rewrites(asked)).toHaveLength(0);
+      app.close();
+    });
+
+    it('has a dull story written again once, with the criticism, and checks the facts of the new one', async () => {
+      const { app, asked } = story([2, 3]);
+      const [s] = (await approved(app, { count: 1 })).shorts;
+      expect(s.grip).toMatchObject({ state: 'done', score: 60, before: 40, rewritten: true });
+      expect(s.titles[0]).toBe('Beter titel 1');
+      expect(rewrites(asked)).toHaveLength(1); // still not great, but never a loop
+      expect(rewrites(asked)[0].prompt).toMatch(/SWIPED AWAY AT SCENE 3[\s\S]*laat zien wat er misgaat/);
+      const checks = asked.filter((r) => /strict fact checker/.test(r.system ?? ''));
+      expect(checks).toHaveLength(0); // 60 is too weak: it waits for you before anything else is paid
+      app.close();
+    });
+
+    it('keeps the first version when the new one is worse or unusable', async () => {
+      const worse = story([3, 2]);
+      expect((await approved(worse.app, { count: 1 })).shorts[0]).toMatchObject({ grip: { state: 'done', score: 60 }, titles: expect.not.arrayContaining(['Beter titel 1']) });
+      worse.app.close();
+      const broken = story([2], 'geen JSON');
+      const run = await approved(broken.app, { count: 1 });
+      expect(run).toMatchObject({ status: 'review', shorts: [{ held: true, voice: { state: 'todo' }, grip: { state: 'done', score: 40 } }] });
+      broken.app.close();
+    });
+
+    it('waits before the paid voice when the story stays weak, and goes on when you say so', async () => {
+      const { app, asked } = story([2, 3]);
+      const run = await approved(app, { count: 1 });
+      expect(run).toMatchObject({ status: 'review', shorts: [{ held: true, voice: { state: 'todo' }, render: { state: 'waiting' }, facts: { state: 'todo' } }] });
+      expect(run.log.some((l) => /Gestopt voor het inspreken: het verhaal kreeg 60\/100/.test(l.text))).toBe(true);
+      expect(app.shortFactory.choose(run.id, run.shorts[0].id, { look: 'night' }).shorts[0]).toMatchObject({ look: 'night', held: true });
+      app.shortFactory.redo(run.id, run.shorts[0].id, { part: 'voice', costOk: true });
+      const after = await app.shortFactory.idle(run.id);
+      expect(after).toMatchObject({ status: 'render', shorts: [{ held: false, voice: { state: 'done' }, render: { state: 'needed' }, grip: { score: 60 } }] });
+      expect(after.shorts[0].facts.state).not.toBe('todo');
+      expect(asked.filter((r) => /impatient viewer/.test(r.system ?? ''))).toHaveLength(2);
+      app.close();
+    });
+
+    it('does not stop the order when it gives no usable answer', async () => {
+      const { app } = liveApp((req) => (/impatient viewer/.test(req.system ?? '') ? 'mooi hoor' : undefined));
+      const run = await approved(app, { count: 1 });
+      expect(run).toMatchObject({ status: 'render', shorts: [{ grip: { state: 'failed' } }] });
+      app.close();
+    });
+
+    it('only judges a scene you made again yourself, and is part of the price', async () => {
+      const left = [4, 2];
+      const { app, asked } = liveApp((req) => (/impatient viewer/.test(req.system ?? '') ? judged(left.shift()!) : /Make scene/.test(req.prompt) ? JSON.stringify({ ...scriptFor('x').scenes[0], line: 'But then the door opens.' }) : undefined));
+      const run = await approved(app, { count: 1 });
+      expect(run.estimate.lines.find((l) => /Strenge kijker/.test(l.label))!.usd).toBeGreaterThan(0);
+      app.shortFactory.redo(run.id, run.shorts[0].id, { part: 'scene', scene: 2, costOk: true });
+      const [s] = (await app.shortFactory.idle(run.id)).shorts;
+      expect(s.scenes[2].line).toBe('But then the door opens.');
+      expect(s.grip).toMatchObject({ state: 'done', score: 40 });
+      expect(rewrites(asked)).toHaveLength(0);
+      app.close();
+    });
+
+    it('calls a story weak on one bad link', () => {
+      expect(isWeak({ clarity: 3, hook: 5, stakes: 5, tension: 5, humor: 5, payoff: 5 })).toBe(true);
+      expect(isWeak({ clarity: 5, hook: 5, stakes: 5, tension: 5, humor: 5, payoff: 2 })).toBe(true);
+      expect(isWeak({ clarity: 4, hook: 4, stakes: 3, tension: 4, humor: 3, payoff: 4 })).toBe(false);
+    });
+  });
+
+  it('looks at what works in history Shorts for every order, without games and stories in another script', async () => {
+    const video = (id: string, title: string, seconds = 40) => ({ id, title, channel: 'c', views: 5000, publishedAt: '2026-01-01T00:00:00Z', seconds });
+    const good = Array.from({ length: 6 }, (_, i) => video(`g${i}`, `Why did King ${i} hide? 😱`));
+    const list = [...good, good[0], video('a', 'King of Roblox #history'), video('b', 'महादेव king history'), video('c', 'My cousin dances'), video('d', 'History of Rome', 140)];
+    expect(historyShorts(list).map((v) => v.id)).toEqual(good.map((v) => v.id));
+
+    const popularShorts = async (q: string) => {
+      if (/sailors/.test(q)) throw new Error('quotum');
+      return list;
+    };
+    const youtube = { demo: false, check: async () => ({ state: 'connected' as const, id: 'yt', detail: 'ok' }), stats: async () => undefined, popularShorts };
+    const { model, asked } = scripted();
+    const { app } = liveApp(undefined, { providers: { model, youtube } });
+    const run = await approved(app, { count: 1 });
+    expect(run.trends?.videos).toHaveLength(6);
+    for (const part of [/Come up with 12/, /MAKE THIS SHORT/]) expect(asked.find((r) => part.test(r.prompt))!.prompt).toMatch(/Doing best:[\s\S]*Why did King/);
+    app.close();
+  });
+
+  it('tells the story first, lets a test audience pick, and puts wrong facts right before the voice', async () => {
+    const { app, asked } = liveApp();
+    const [s] = (await approved(app, { count: 1 })).shorts;
+    expect(s.story).toMatchObject({ text: 'Verteld verhaal 2.', told: 3, remarks: ['Wie is de ridder?'] });
+    expect(asked.find((r) => /MAKE THIS SHORT/.test(r.prompt))!.prompt).toMatch(/Verteld verhaal 2\.[\s\S]*Wie is de ridder/);
+    expect(asked.filter((r) => /strict fact checker/.test(r.system ?? ''))).toHaveLength(2); // before and after, never a loop
+    expect(s.scenes[2].line).toMatch(/^Verbeterd/);
+    expect(s.facts).toMatchObject({ corrected: true, state: 'issues' });
+    app.close();
+  });
+
+  it('writes on without the telling when that fails', async () => {
+    const { app } = liveApp((req) => (/three really different ways/.test(req.prompt) ? 'nee' : undefined));
+    const [s] = (await approved(app, { count: 1 })).shorts;
+    expect(s.story).toBeUndefined();
+    expect(s.scenes.length).toBeGreaterThan(5);
+    app.close();
+  });
+
+  it('works out whether a Short has to be faster', () => {
+    expect(tempoFor(108, 36, 4, 'en')).toMatchObject({ factor: 1.17, from: 2.7 }); // slow: faster
+    expect(tempoFor(130, 38, 3, 'en').factor).toBe(1); // already quick
+    expect(tempoFor(60, 40, 4, 'en').factor).toBe(1.25); // never more than a quarter
+    expect(tempoFor(60, 29, 2, 'en').factor).toBe(1); // never under the shortest length
+    expect(tempoFor(130, 38, 3, 'en', 1.3)).toMatchObject({ factor: 1.3, chosen: 1.3 }); // your choice wins
+  });
+
+  it('plays a voice faster at the same pitch and leaves out the silence around it', () => {
+    const rate = 44_100;
+    const tone = Float32Array.from({ length: rate * 2 }, (_, i) => (i < rate / 2 || i > rate * 1.5 ? 0 : 0.5 * Math.sin((2 * Math.PI * 220 * i) / rate)));
+    const voice = trimSilence(tone, rate);
+    expect(voice.length / rate).toBeCloseTo(1.13, 1);
+    const fast = speedUp(voice, rate, 1.25);
+    expect(fast.length).toBe(Math.floor(voice.length / 1.25));
+    const mid = fast.slice(5000, 5000 + rate / 2);
+    let ups = 0;
+    for (let i = 1; i < mid.length; i++) if (mid[i - 1] < 0 && mid[i] >= 0) ups++;
+    expect(Math.abs(ups * 2 - 220)).toBeLessThan(8); // still 220 waves a second
+    expect(Math.max(...mid)).toBeLessThan(0.6); // and no louder where pieces meet
+    expect(Math.max(...mid)).toBeGreaterThan(0.4);
+  });
+
+  it('changes the tempo without speaking again', async () => {
+    const { app } = liveApp();
+    const run = await approved(app, { count: 1 });
+    const before = run.shorts[0];
+    expect(before.tempo?.factor).toBeGreaterThanOrEqual(1);
+    app.shortFactory.choose(run.id, before.id, { tempo: 1.3 });
+    const [after] = (await app.shortFactory.idle(run.id)).shorts;
+    expect(after.tempo).toMatchObject({ chosen: 1.3, factor: 1.3 });
+    expect(after.scenes.map((x) => x.voiceSha)).toEqual(before.scenes.map((x) => x.voiceSha));
+    expect(after.facts).toEqual(before.facts);
+    expect(after.scenes[1].durationSec!).toBeLessThan(before.scenes[1].durationSec! + 0.001);
+    app.close();
+  });
+
+  it('has big stories ready that fit the order field and are read as one Short', () => {
+    for (const x of SF_TOPICS) {
+      expect(x.order.length, x.id).toBeLessThanOrEqual(1500);
+      expect(readOrder(x.order).count, x.id).toBe(1);
+      expect(readOrder(x.order).topic.length, x.id).toBeGreaterThan(20);
+    }
+    const scores = Object.fromEntries(SF_CRITERIA.map((c) => [c, 3])) as Parameters<typeof ideaTotal>[0];
+    expect(ideaTotal({ ...scores, worldwide: 5 })).toBeGreaterThan(ideaTotal({ ...scores, curiosity: 5 }));
+  });
+
+  it('brings a long script back to size with a question at the end, dresses soldiers for their time and changes the look', async () => {
+    const long = { ...scriptFor('Lang'), endings: [1, 2].map(() => ({ ...scriptFor('x').endings[0], line: `${'woord '.repeat(40)}klaar.` })) };
+    long.scenes[0] = { ...long.scenes[0], setting: 'tank_camp', figures: [{ ...long.scenes[0].figures[0], role: 'soldier' }] };
+    const { app, asked } = liveApp((req) => (/MAKE THIS SHORT/.test(req.prompt) ? JSON.stringify(long) : /TIDY THIS SCRIPT/.test(req.prompt) ? JSON.stringify({ lines: [{ scene: 8, line: 'Zou jij dit durven?' }] }) : undefined));
+    const run = await approved(app, { count: 1 });
+    const [s] = run.shorts;
+    expect(asked.filter((r) => /TIDY THIS SCRIPT/.test(r.prompt))).toHaveLength(1);
+    expect(s.scenes.at(-1)!.line).toBe('Zou jij dit durven?');
+    expect(s.scenes[1].figures[0].role).toBe('trooper');
+    expect(s.look).toBe('sunny');
+    const again = app.shortFactory.choose(run.id, s.id, { look: 'storybook' });
+    expect(again.status).toBe('running');
+    const [t] = (await app.shortFactory.idle(run.id)).shorts;
+    expect(t).toMatchObject({ look: 'storybook', facts: s.facts, render: { state: 'needed' } });
+    expect(t.scenes.map((x) => x.voiceSha)).toEqual(s.scenes.map((x) => x.voiceSha));
+    app.close();
+  });
+
+  it('uses a line you wrote yourself word for word, with a new picture', async () => {
+    const { app } = liveApp((req) => (/Make scene/.test(req.prompt) ? JSON.stringify({ ...scriptFor('x').scenes[0], line: 'Iets heel anders.', setting: 'forest' }) : undefined));
+    const run = await approved(app, { count: 1 });
+    const id = run.shorts[0].id;
+    app.shortFactory.redo(run.id, id, { part: 'scene', scene: 3, line: ' Dit zeg ik zelf. ', costOk: true });
+    const [s] = (await app.shortFactory.idle(run.id)).shorts;
+    expect(s.scenes[3]).toMatchObject({ line: 'Dit zeg ik zelf.', setting: 'forest' });
+    app.shortFactory.redo(run.id, id, { part: 'scene', scene: 0, line: 'Mijn eigen hook.', costOk: true });
+    const [t] = (await app.shortFactory.idle(run.id)).shorts;
+    expect([t.scenes[0].line, t.hooks[t.hookIndex].text]).toEqual(['Mijn eigen hook.', 'Mijn eigen hook.']);
+    app.close();
+  });
+
+  it('learns from numbers per day, and draws no conclusion from new or few videos', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z');
+    const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
+    const trends = { query: 'q', origin: 'external' as const, at: ago(0), videos: Array.from({ length: 6 }, (_, i) => ({ id: `${i}`, title: `V${i}`, channel: 'c', views: 1000, publishedAt: ago(10 ** (i / 2) + 1) })) };
+    const text = whatWorks(trends, { at: ago(0), videos: [{ title: 'Nieuw', views: 900, publishedAt: ago(1) }, { title: 'Ouder', views: 90, publishedAt: ago(3) }] }, now);
+    expect(text).toMatch(/Doing best:\n- V0[\s\S]*Doing worst of this list:[\s\S]*V5/);
+    expect(text).toMatch(/Ouder: 90 views, 30 a day[\s\S]*Too few to draw conclusions/);
+    expect(text).not.toContain('Nieuw');
+    expect(whatWorks(undefined, undefined, now)).toBe('');
   });
 
   it('asks one question when the order has no subject', async () => {
@@ -300,7 +610,7 @@ describe('Short Factory: live order with a scripted model', () => {
 
   it('stops at the cost limit and keeps what is ready', async () => {
     const { app } = liveApp();
-    app.usage.updateSettings({ maxCostPerJobUsd: 0.055 });
+    app.usage.updateSettings({ maxCostPerJobUsd: 0.08 });
     const run = await approved(app);
     expect(run.status).toBe('stopped');
     expect(run.error).toMatch(/limiet/i);

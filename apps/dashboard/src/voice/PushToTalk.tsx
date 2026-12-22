@@ -6,6 +6,9 @@ import { api } from '../api';
 import { useApi } from '../useApi';
 import { createVoiceProvider, type VoiceProvider } from './index';
 import { MAX_RECORDING_MS, setMicOpen } from './activity';
+import { JarvisButton } from './JarvisButton';
+import { JarvisSetup, MicIcon } from './JarvisSetup';
+import { CHAT_OK_USD, setJarvis, speakJarvis, spokenLanguage, stopVoice, unlockSound, useJarvis } from './jarvis';
 
 const STATE_LABEL: Record<VoiceState, string> = {
   idle: 'Klaar',
@@ -26,10 +29,16 @@ interface PushToTalkProps {
   compact?: boolean;
   /** Told when listening or thinking starts and stops (the home page's brain shows it). */
   onBusyChange?: (busy: boolean) => void;
+  /** A typed question for Jarvis; a new id asks it. */
+  typed?: { id: string; text: string };
 }
 
-export function PushToTalk({ provider: injected, mode = 'demo', onCommandDone, compact, onBusyChange }: PushToTalkProps) {
-  const chosen = useMemo(() => injected ?? createVoiceProvider(undefined, mode), [injected, mode]);
+export function PushToTalk({ provider: injected, mode = 'demo', onCommandDone, compact, onBusyChange, typed }: PushToTalkProps) {
+  const jarvis = useJarvis();
+  // Switching Jarvis on also chooses real speech, so look again then.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const chosen = useMemo(() => injected ?? createVoiceProvider(undefined, mode), [injected, mode, jarvis]);
+  if (compact && mode === 'live' && (!chosen || !jarvis)) return <JarvisSetup />;
   if (!chosen && compact) {
     return (
       <div className="ptt-off ptt-off--compact" role="note">
@@ -49,7 +58,7 @@ export function PushToTalk({ provider: injected, mode = 'demo', onCommandDone, c
       </p>
     );
   }
-  return <PushToTalkInner provider={chosen} onCommandDone={onCommandDone} compact={compact} onBusyChange={onBusyChange} />;
+  return <PushToTalkInner provider={chosen} onCommandDone={onCommandDone} compact={compact} onBusyChange={onBusyChange} typed={typed} />;
 }
 
 const READ_KEY = 'sbos.voiceReadAloud';
@@ -59,8 +68,11 @@ const pref = (key: string, fallback: boolean) => {
   return v === null ? fallback : v === '1';
 };
 
-function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omit<PushToTalkProps, 'mode' | 'provider'> & { provider: VoiceProvider }) {
+function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange, typed }: Omit<PushToTalkProps, 'mode' | 'provider'> & { provider: VoiceProvider }) {
   const [state, setState] = useState<VoiceState>('idle');
+  /** Jarvis answers aloud and also answers ordinary questions. Never in Demo Mode. */
+  const jarvis = useJarvis() && !provider.demo;
+  const talk = useRef<{ you: string; jarvis: string }[]>([]);
   useEffect(() => {
     onBusyChange?.(state !== 'idle' && state !== 'review');
   }, [state, onBusyChange]);
@@ -108,14 +120,20 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
   const say = useCallback(
     (text: string) => {
       setState('speaking');
-      provider.speak(text, () => setState((s) => (s === 'speaking' ? 'idle' : s)));
+      const done = () => setState((s) => (s === 'speaking' ? 'idle' : s));
+      if (!jarvis) return provider.speak(text, done);
+      speakJarvis(text).then(done, (e: Error) => {
+        // Limit reached or no connection: the free voice of your browser takes over.
+        setNotice(`Jarvis kon niet praten, dus je hoort de gewone stem. ${e.message}`);
+        provider.speak(text, done);
+      });
     },
-    [provider],
+    [provider, jarvis],
   );
 
   const finish = useCallback(
-    async (text: string, res: { run: CommandRun; reply: string }) => {
-      const origin: DataOrigin = provider.demo ? 'demo' : (res.run.result?.origin ?? 'user');
+    async (text: string, res: { run?: CommandRun; reply: string; origin?: DataOrigin }) => {
+      const origin: DataOrigin = provider.demo ? 'demo' : (res.origin ?? res.run?.result?.origin ?? 'user');
       setReply({ text: res.reply, origin });
       // Only the text is kept, never audio; and only when you keep history on.
       if (keepHistory) {
@@ -125,14 +143,14 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
       onCommandDone?.();
       // Keyboard users land back on the microphone, ready for the next press.
       setTimeout(() => micButton.current?.focus(), 0);
-      if (readAloud) say(res.reply);
+      if (readAloud || jarvis) say(res.reply);
       else setState('idle');
     },
-    [provider, readAloud, keepHistory, history, onCommandDone, say],
+    [provider, readAloud, jarvis, keepHistory, history, onCommandDone, say],
   );
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, just?: { confidence?: number }, isTyped = false) => {
       const clean = text.trim();
       if (!clean) return;
       setTranscript(clean);
@@ -140,12 +158,20 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
       setPending(undefined);
       setState('thinking');
       try {
-        const speech = heard ? { confidence: heard.confidence, edited: clean !== heard.text.trim(), checked } : undefined;
-        const res = await api.command(clean, provider.demo, speech);
+        const speech = just ? { confidence: just.confidence, edited: false, checked: false } : heard && !isTyped ? { confidence: heard.confidence, edited: clean !== heard.text.trim(), checked } : undefined;
+        // A typed question was already recognised as one; what you say is looked at first.
+        const res = isTyped ? undefined : await api.command(clean, provider.demo, speech, jarvis || undefined);
         setHeard(undefined);
+        if (!res || (jarvis && res.run.chat)) {
+          const answer = await api.chat(clean, spokenLanguage(), talk.current, CHAT_OK_USD);
+          talk.current = [...talk.current, { you: clean.slice(0, 500), jarvis: answer.reply.slice(0, 500) }].slice(-4);
+          await finish(clean, answer);
+          return;
+        }
         if (res.needsConfirmation) {
           setPending(res.run);
-          setState('idle');
+          if (jarvis) say(`Ik heb een plan klaar: ${res.run.intent.label}. Klik op Uitvoeren als het klopt.`);
+          else setState('idle');
           return;
         }
         await finish(clean, res);
@@ -154,20 +180,34 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
         setState('error');
       }
     },
-    [provider, finish, heard, checked],
+    [provider, finish, heard, checked, jarvis, say],
   );
+  const lastTyped = useRef<string>(undefined);
+  useEffect(() => {
+    if (!typed || typed.id === lastTyped.current) return;
+    lastTyped.current = typed.id;
+    setError(undefined);
+    setNotice(undefined);
+    setReply(null);
+    void send(typed.text, undefined, true);
+  }, [typed, send]);
 
   /** Recording ended: show what was heard. Nothing is sent until you confirm. */
   const handleFinal = useCallback(
     (text: string, info?: { confidence?: number }) => {
       micClosed();
       setPartial('');
+      // With Jarvis on, a clear sentence is answered at once. Anything that writes still waits for "Uitvoeren".
+      if (jarvis && !speechIsUnclear(text, { confidence: info?.confidence, edited: false, checked: false })) {
+        void send(text, { confidence: info?.confidence });
+        return;
+      }
       setHeard({ text, confidence: info?.confidence });
       setTranscript(text);
       setChecked(false);
       setState('review');
     },
-    [micClosed],
+    [micClosed, jarvis, send],
   );
 
   const reset = useCallback(() => {
@@ -221,6 +261,8 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
       setState('error');
       return;
     }
+    unlockSound();
+    stopVoice();
     provider.stopSpeaking();
     setError(undefined);
     setNotice(undefined);
@@ -262,6 +304,7 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
     const wasRecording = recording.current;
     micClosed();
     if (wasRecording) provider.stopListening();
+    stopVoice();
     provider.stopSpeaking();
     reset();
     setState('idle');
@@ -292,6 +335,7 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
     () => () => {
       provider.stopListening();
       provider.stopSpeaking();
+      stopVoice();
       micClosed();
     },
     [provider, micClosed],
@@ -299,6 +343,11 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
 
   const settings = (
     <>
+      {jarvis && (
+        <label className="ptt__toggle">
+          <input type="checkbox" checked onChange={() => (setJarvis(false), setState('idle'))} /> Jarvis praat mee (ongeveer 1 cent per antwoord)
+        </label>
+      )}
       <label className="ptt__toggle">
         <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} /> Antwoorden automatisch voorlezen
       </label>
@@ -318,7 +367,7 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
         <button
           ref={micButton}
           type="button"
-          className={`ptt__mic ${isRecording ? 'is-recording' : ''}`}
+          className={`ptt__mic ${jarvis && compact ? 'ptt__mic--talk' : ''} ${isRecording ? 'is-recording' : ''}`}
           aria-pressed={isRecording}
           aria-label={isRecording ? 'Opname loopt, loslaten om te stoppen' : 'Ingedrukt houden om te praten'}
           aria-keyshortcuts="Space"
@@ -346,6 +395,7 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
           }}
         >
           <MicIcon />
+          {jarvis && compact && <span>{isRecording ? 'Ik luister…' : state === 'speaking' ? 'Jarvis praat' : busy ? 'Even denken…' : 'Houd vast en praat'}</span>}
         </button>
         <div className="ptt__status" aria-live="polite">
           <span className={`ptt__state ptt__state--${state}`}>
@@ -470,7 +520,7 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
           {reply.text}
           <div className="row">
             {state === 'speaking' ? (
-              <Button small onClick={() => (provider.stopSpeaking(), setState('idle'))}>
+              <Button small onClick={() => (stopVoice(), provider.stopSpeaking(), setState('idle'))}>
                 Stop voorlezen
               </Button>
             ) : (
@@ -478,6 +528,7 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
                 Voorlezen
               </Button>
             )}
+            {!provider.demo && !jarvis && <JarvisButton key={reply.text} text={reply.text} onStart={() => (provider.stopSpeaking(), setState((s) => (s === 'speaking' ? 'idle' : s)))} />}
           </div>
         </div>
       )}
@@ -517,14 +568,5 @@ function PushToTalkInner({ provider, onCommandDone, compact, onBusyChange }: Omi
         )}
       </details>
     </div>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" strokeWidth="1.6" />
-    </svg>
   );
 }

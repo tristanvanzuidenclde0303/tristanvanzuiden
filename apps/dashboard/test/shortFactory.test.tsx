@@ -136,6 +136,26 @@ describe('Short Factory page', () => {
     expect(screen.getByText(/geen gemeten cijfer/)).toBeInTheDocument();
   });
 
+  it('shows what the strict viewer thought, as an estimate, and what works on YouTube now', async () => {
+    const grip = { state: 'done' as const, score: 78, before: 52, rewritten: true, leaveAt: 6, why: 'De val is spannend.', fixes: ['Scène 6: maak dit korter.'], retell: 'Een klerk valt.', scores: { clarity: 5, hook: 5, stakes: 4, tension: 4, humor: 3, payoff: 4 } };
+    show('#/shorts/r1', run({ shorts: [short({ grip, tempo: { factor: 1.17, from: 2.7, to: 3.16 } })], trends: { query: 'q', origin: 'external', at: '2026-12-22', videos: [{ id: 'v', title: 'A funny king', channel: 'K', views: 1000, publishedAt: '2026-12-01' }] } }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bekijk en pas aan' }));
+    const panel = screen.getByRole('region', { name: 'Pakt het verhaal?' });
+    expect(panel).toHaveTextContent(/78\/100.*wegvegen bij scène 6.*Spanning 4 van 5.*eerste versie kreeg 52\/100.*maak dit korter.*geen gemeten cijfer/);
+    expect(panel).toHaveTextContent('Zo begreep de kijker het: Een klerk valt.');
+    expect(screen.getByText(/Automatisch 17% versneld: van 2,7 naar 3,2/)).toBeInTheDocument();
+    const choose = vi.spyOn(api, 'sfChoose').mockResolvedValue(run());
+    fireEvent.click(screen.getByRole('radio', { name: 'Normaal' }));
+    await waitFor(() => expect(choose).toHaveBeenCalledWith('r1', 's1', { tempo: 1 }));
+    const redo = vi.spyOn(api, 'sfRedo').mockResolvedValue(run());
+    fireEvent.click(screen.getByRole('button', { name: 'Zin van scène 1 zelf schrijven' }));
+    fireEvent.change(screen.getByLabelText('Eigen zin voor scène 1'), { target: { value: 'Mijn eigen zin.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gebruik deze zin' }));
+    await waitFor(() => expect(redo).toHaveBeenCalledWith('r1', 's1', expect.objectContaining({ part: 'scene', scene: 0, line: 'Mijn eigen zin.' })));
+    expect(screen.getByText(/Wat nu werkt bij geschiedenis/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'A funny king' })).toBeInTheDocument();
+  });
+
   it('names the price first and only a yes sends the order again', async () => {
     show('#/shorts/r1', run());
     const redo = vi.spyOn(api, 'sfRedo').mockRejectedValueOnce(new ApiError(409, 'Dit kost ongeveer €0,05. Bevestig dat eerst.')).mockResolvedValue(run());
@@ -187,7 +207,7 @@ describe('Short Factory page', () => {
   });
 
   it('gives very long words smaller letters instead of cutting them off', () => {
-    expect(captionPx(400)).toBe(74);
-    expect(captionPx(1200)).toBe(55);
+    expect(captionPx(400)).toBe(88);
+    expect(captionPx(1200)).toBe(66);
   });
 });

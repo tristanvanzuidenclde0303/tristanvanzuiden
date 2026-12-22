@@ -201,6 +201,10 @@ export class CostPlanner {
         return app.shortFactory.quote(params.id, { kind: 'variants', count: Number(b.count ?? 1) }, mode);
       case 'connector.try':
         return app.connectors.tryLoad(params.id);
+      case 'voice.chat':
+        return { action: 'Vraag aan Jarvis', calls: [call('Antwoord bedenken', 'fast', [500, 3500], 1500)] };
+      case 'voice.say':
+        return app.connectors.sayLoad(String(b.text ?? ''));
       default:
         // A paid route without a price here must never slip through.
         return { action: key, unknown: true };

@@ -162,8 +162,28 @@ describe('web research', () => {
     ]);
     expect(r).toMatchObject({ queries: ['sparen 2026'], searches: 2, usage: { inputTokens: 300, outputTokens: 30 } });
     expect(calls).toHaveLength(2);
-    expect(calls[0]).toMatchObject({ tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 4 }], fallbacks: 'default' });
+    expect(calls[0]).toMatchObject({ tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 4, allowed_callers: ['direct'] }], fallbacks: 'default' });
     expect((calls[1] as { messages: unknown[] }).messages).toHaveLength(2); // the paused turn went back unchanged
+  });
+
+  it('keeps the pages it found when the answer cites none, and says so', async () => {
+    const page = (n: number) => ({ type: 'web_search_result', url: `https://museum.org/${n}`, title: `Pagina ${n}` });
+    const content = [
+      // As from code execution: the results sit in the answer, but no sentence points at them.
+      { type: 'web_search_tool_result', content: [page(1), page(2), page(1)] },
+      { type: 'web_search_tool_result', content: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' } },
+      { type: 'text', text: 'Een feit zonder verwijzing.' },
+    ];
+    const client = { beta: { messages: { create: async () => ({ model: 'claude-sonnet-5-5', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 }, content }) } } } as never;
+    const r = await anthropicResearch(client, 'claude-sonnet-5-5', 'medium', { question: 'Q', maxSearches: 2 });
+    expect(r.sources).toEqual([{ url: 'https://museum.org/1', title: 'Pagina 1' }, { url: 'https://museum.org/2', title: 'Pagina 2' }]);
+    expect(r.uncited).toBe(true);
+    const app = createApp({ env: {}, mode: 'live', dbPath: ':memory:', now: () => NOW, providers: { model: { ...searchingModel().model, research: async () => r } } });
+    const asked = (await app.research.request({ question: 'Beerputten' })) as { approvalId: string };
+    const report = ((await app.registry.approveAndRun(asked.approvalId)) as { data: ResearchReport }).data;
+    expect(report.sources).toHaveLength(2);
+    expect(report.uncertainties[0]).toMatch(/geen bron per zin/);
+    app.close();
   });
 
   it('plans "zoek op internet" as an approval-only web search', () => {

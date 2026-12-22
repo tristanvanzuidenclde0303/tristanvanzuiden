@@ -7,7 +7,9 @@
   "skills": [
     "content-writer",
     "social-media-strategist",
-    "video-editor"
+    "video-editor",
+    "youtube-coach",
+    "story-scout"
   ],
   "tools": [
     "web.search",
@@ -20,7 +22,9 @@
     "memory.search",
     "youtube.approve_part",
     "youtube.upload",
-    "youtube.publish"
+    "youtube.publish",
+    "youtube.report",
+    "shorts.next"
   ],
   "region": "top",
   "workspace": "youtube",

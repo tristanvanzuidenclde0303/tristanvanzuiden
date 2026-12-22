@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { SF_CRITERIA, SF_CRITERION_LABELS, SF_LANGUAGES, SF_MAX_PICTURES, SF_RISKS, SF_STEPS, SF_STEP_LABELS, SF_UPLOAD_NOTE, PRODUCTION_MODE_LABELS, eur, type ProductionMode, type SfConnector, type SfLanguage, type SfRun, type SfShort } from '@sbos/types';
+import { SF_TOPICS, SF_CRITERIA, SF_CRITERION_LABELS, SF_LANGUAGES, SF_MAX_PICTURES, SF_RISKS, SF_STEPS, SF_STEP_LABELS, SF_UPLOAD_NOTE, PRODUCTION_MODE_LABELS, eur, type ProductionMode, type SfConnector, type SfLanguage, type SfMarket, type SfRun, type SfShort } from '@sbos/types';
 import { Button, Chip, EmptyState, ErrorState, Field, LoadingState, OriginBadge, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api, ApiError } from '../api';
@@ -96,6 +96,19 @@ function OrderForm({ demo, onCreated }: { demo: boolean; onCreated: (r: SfRun) =
   return (
     <Panel title="Nieuwe opdracht">
       <form className="sf-order" onSubmit={submit}>
+        <fieldset className="sf-pick">
+          <legend>Grote verhalen, klaar om te gebruiken</legend>
+          <ul className="plain-list">
+            {SF_TOPICS.map((x) => (
+              <li key={x.id}>
+                <Button small type="button" aria-pressed={order === x.order} onClick={() => setOrder(x.order)}>
+                  {x.label}
+                </Button>{' '}
+                <span className="small muted">{x.teaser}</span>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
         <Field label="Wat wil je maken?">{(id) => <textarea id={id} className="ui-textarea" rows={3} maxLength={1500} value={order} placeholder={EXAMPLE} onChange={(e) => setOrder(e.target.value)} />}</Field>
         <div className="sf-order__row">
           <Field label="Taal">
@@ -316,19 +329,18 @@ function Ideas({ run }: { run: SfRun }) {
           </tbody>
         </table>
       </div>
-      <p className="small muted">Schaal 1 tot 5. Bij {SF_RISKS.map((k) => SF_CRITERION_LABELS[k].toLowerCase()).join(', ')} is 1 goed. Betrouwbaarheid telt dubbel.{run.test ? '' : ' De scores zijn een inschatting van het taalmodel.'}</p>
+      <p className="small muted">Schaal 1 tot 5. Bij {SF_RISKS.map((k) => SF_CRITERION_LABELS[k].toLowerCase()).join(', ')} is 1 goed. Humor telt drie keer, nieuwsgierigheid en betrouwbaarheid dubbel. Een idee met een onzekere bron valt altijd af.{run.test ? '' : ' De scores zijn een inschatting van het taalmodel.'}</p>
     </details>
   );
 }
 
-/** What already does well on YouTube around this subject. Only patterns are used, nothing is copied. */
-function Market({ run }: { run: SfRun }) {
-  const m = run.market;
+/** What already does well on YouTube, around this subject or in general. Only patterns are used, nothing is copied. */
+function Market({ title, m }: { title: string; m?: SfMarket }) {
   if (!m?.videos.length) return null;
   return (
     <details className="sf-ideas">
       <summary>
-        Wat er al is op YouTube over “{m.query}” <Chip tone={m.origin === 'demo' ? 'amber' : 'mint'}>{m.origin === 'demo' ? 'DEMO DATA' : 'LIVE DATA'}</Chip>
+        {title} <Chip tone={m.origin === 'demo' ? 'amber' : 'mint'}>{m.origin === 'demo' ? 'DEMO DATA' : 'LIVE DATA'}</Chip>
       </summary>
       <ul className="plain-list">
         {m.videos.map((v) => (
@@ -386,7 +398,7 @@ function ShortCard({ run, short, n, active, progress, onOpen, onRetry, onDone }:
       <p className="sf-card__hook">{short.scenes[0]?.line}</p>
       <div className="sf-chips">
         {run.test && <Chip tone="amber">DEMO DATA</Chip>}
-        <Chip tone={short.review === 'approved' ? 'mint' : short.review === 'rejected' ? 'rose' : 'neutral'}>{short.review === 'approved' ? 'goedgekeurd' : short.review === 'rejected' ? 'afgekeurd' : ready ? 'nog te keuren' : RENDER[short.render.state].toLowerCase()}</Chip>
+        <Chip tone={short.review === 'approved' ? 'mint' : short.review === 'rejected' ? 'rose' : 'neutral'}>{short.review === 'approved' ? 'goedgekeurd' : short.review === 'rejected' ? 'afgekeurd' : ready ? 'nog te keuren' : short.held ? 'gestopt: verhaal te zwak' : RENDER[short.render.state].toLowerCase()}</Chip>
         {ready && <Chip tone={bad ? 'rose' : warn ? 'amber' : 'mint'}>{bad ? `${bad} fout` : warn ? `${warn} let op` : 'controle in orde'}</Chip>}
       </div>
       <div className="sf-card__actions">
@@ -561,7 +573,8 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
         </>
       )}
       <Ideas run={run} />
-      <Market run={run} />
+      <Market title={`Wat er al is op YouTube over “${run.market?.query}”`} m={run.market} />
+      <Market title="Wat nu werkt bij geschiedenis-Shorts" m={run.trends} />
       <details className="sf-ideas">
         <summary>Logboek</summary>
         <ul className="sf-log small">

@@ -66,6 +66,11 @@ export async function draw(app: App, run: SfRun, width = 800): Promise<SfRun> {
 // ---- live, with a scripted model ----
 export const words = (n: number) => Array.from({ length: n }, (_, i) => `woord${i}`).join(' ');
 export const look = { text: 'TEKST', visual: 'Een ridder zwaait.', figures: [{ role: 'knight', expression: 'happy', action: 'wave', side: 'center', prop: 'none' }], camera: 'static', sfx: 'pop' };
+/** An answer of the strict viewer, the same score for everything. */
+export const judged = (n: number, over: object = {}) => JSON.stringify({ scores: { clarity: n, hook: n, stakes: n, tension: n, humor: n, payoff: n }, leaveAt: n < 4 ? 3 : 0, why: 'Omdat.', fixes: n < 4 ? ['Scène 3: laat zien wat er misgaat.'] : [], ...over });
+
+export const tellings = JSON.stringify({ tellings: [1, 2, 3].map((n) => ({ plan: { hero: 'h', want: 'w', stakes: 's', question: 'q', runningJoke: 'r', payoff: 'p' }, text: `Verteld verhaal ${n}.` })) });
+
 export const scriptFor = (title: string) => ({
   hooks: Array.from({ length: 10 }, (_, i) => ({ text: `${title} hook ${i}`, why: 'w', scores: Object.fromEntries(SF_HOOK_CRITERIA.map((c) => [c, i === 1 ? 5 : 3])) })),
   openings: ['ruimteschip', 'castle', 'forest'].map((setting) => ({ ...look, setting })),
@@ -95,6 +100,14 @@ export function scripted(answer?: (req: GenerateRequest, n: number) => string | 
         answer?.(req, asked.length) ??
         (title
           ? JSON.stringify(scriptFor(title))
+          : /in three really different ways/.test(req.prompt)
+            ? tellings
+          : /test audience/.test(req.system ?? '')
+            ? JSON.stringify({ best: 2, unclear: ['Wie is de ridder?'], better: [] })
+          : /CORRECT THE FACTS/.test(req.prompt)
+            ? JSON.stringify({ lines: [{ scene: 3, line: `Verbeterd ${words(12)}.` }] })
+          : /impatient viewer/.test(req.system ?? '')
+            ? judged(5)
           : /strict fact checker/.test(req.system ?? '')
             ? JSON.stringify({ issues: ['scène 3: jaartal staat niet in de bron'], claims: [{ text: 'Een ridder vocht.', kind: 'fact', sources: [1, 99] }, { text: 'x', kind: 'onzin', sources: [] }], strongest: 1, summary: 'Goed.' })
             : JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ title: `Idee${i}`, angle: 'hoek', scores: { ...Object.fromEntries(SF_CRITERIA.map((c) => [c, /Risk|competition/.test(c) ? 1 : 4])), reliability: i === 0 ? 1 : 4 }, sources: i === 1 ? [77] : [1] }))));

@@ -1,4 +1,5 @@
 import { CostLog } from './services/costLog';
+import { channelReport, costsReport, nextShortReport } from './services/reports';
 import { CostPlanner } from './services/costPlan';
 import { TradingGuard } from './services/tradingGuard';
 import { ResearchService } from './services/research';
@@ -136,6 +137,15 @@ export function createApp(options: AppOptions) {
       upload: (id, hash) => youtubeReleases.upload(id, hash),
       describePublish: (id) => youtubeReleases.describePublish(id),
       publish: (id, videoId) => youtubeReleases.publish(id, videoId),
+    },
+    reports: {
+      costs: async () => costsReport(usage.overview(), costLog.list(500), now()),
+      channel: async () => {
+        const r = await youtube.stats();
+        if (!r.connected) throw new Error(r.detail);
+        return channelReport(r.stats, now());
+      },
+      nextShort: async () => nextShortReport(store.listDocuments<SfRun>(SHORT_FACTORY, 500)),
     },
     now,
   };
@@ -285,6 +295,10 @@ export function createApp(options: AppOptions) {
     market: () => {
       const search = providers.youtube.popularShorts?.bind(providers.youtube);
       return mode === 'live' && search && connectors.isOn('youtube-public') ? search : undefined;
+    },
+    ownVideos: async () => {
+      const st = mode === 'live' && connectors.isOn('youtube-public') ? await youtube.stats() : undefined;
+      return st?.connected ? st.stats.videos.filter((v) => v.isShort).map(({ title, views, likes, comments, publishedAt }) => ({ title, views, likes, comments, publishedAt })) : [];
     },
     settings: () => connectors.settings(),
     release: (input) => youtubeReleases.create(input),
