@@ -509,3 +509,90 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- growth ---- */
+.yt-tiers,
+.yt-weekly {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem 2rem;
+}
+.yt-tiers h4,
+.yt-weekly h4 {
+  margin: 0.4rem 0;
+}
+.yt-weekly ol {
+  margin: 0;
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.yt-weekly li .small {
+  display: block;
+}
+.yt-goal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.8rem;
+  padding: 0.35rem 0;
+}
+.yt-goal__num {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.yt-goal__bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.yt-goal__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--nav);
+}
+.yt-goal__bar > .is-full {
+  background: var(--ok);
+}
+.yt-scenarios {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.yt-scenarios div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 0.8rem;
+}
+.yt-scenarios dt {
+  color: var(--muted);
+}
+.yt-scenarios dd {
+  margin: 0;
+}
+.yt-curve {
+  margin: 0;
+}
+.yt-curve svg {
+  display: block;
+  width: 100%;
+  height: 160px;
+}
+.yt-curve polyline {
+  fill: none;
+  stroke: var(--nav);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.yt-curve line {
+  vector-effect: non-scaling-stroke;
+}
+.yt-curve__full {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+}
+.yt-curve__drop {
+  stroke: var(--activity);
+  stroke-width: 2;
+}

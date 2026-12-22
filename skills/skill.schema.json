@@ -59,7 +59,8 @@
           "web.search",
           "market.read",
           "youtube.approve_part",
-          "youtube.upload"
+          "youtube.upload",
+          "youtube.publish"
         ]
       }
     },
@@ -112,7 +113,8 @@
               "web.search",
               "market.read",
               "youtube.approve_part",
-              "youtube.upload"
+              "youtube.upload",
+              "youtube.publish"
             ]
           }
         },

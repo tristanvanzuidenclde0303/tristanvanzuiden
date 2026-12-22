@@ -25,4 +25,7 @@ export * from './youtube/client';
 export * from './market/MarketDataProvider';
 export * from './short/voice';
 export * from './short/audio';
+export * from './short/elevenlabs';
+export * from './short/images';
+export * from './short/stock';
 export * from './short/CartoonRenderer';

@@ -18,13 +18,13 @@ const SOURCE: Record<YouTubeConnection['source'], { label: string; tone: 'mint' 
 
 /** Who you are signed in as, what this app may do, and the buttons to change that. */
 export function ConnectionPanel({ connection, onChanged }: { connection?: YouTubeConnection; onChanged: () => void }) {
-  const signIn = useAction((upload: boolean) => api.ytSignIn({ returnTo: window.location.origin, upload }));
+  const signIn = useAction((ask: { upload?: boolean; publish?: boolean }) => api.ytSignIn({ returnTo: window.location.origin, ...ask }));
   const signOut = useAction(() => api.ytSignOut());
   const [note] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('google'));
   if (!connection) return null;
   const c = connection;
-  const go = async (upload: boolean) => {
-    const res = await signIn.run(upload);
+  const go = async (ask: { upload?: boolean; publish?: boolean }) => {
+    const res = await signIn.run(ask);
     if (res) window.location.assign(res.authorizeUrl);
   };
   return (
@@ -36,13 +36,18 @@ export function ConnectionPanel({ connection, onChanged }: { connection?: YouTub
         {c.source !== 'demo' && (
           <div className="inline-actions">
             {!c.signedIn && (
-              <Button variant="primary" disabled={!c.oauthConfigured || signIn.busy || !isLocal()} onClick={() => void go(false)}>
+              <Button variant="primary" disabled={!c.oauthConfigured || signIn.busy || !isLocal()} onClick={() => void go({})}>
                 Inloggen met Google
               </Button>
             )}
             {c.signedIn && !c.canUpload && (
-              <Button disabled={signIn.busy || !isLocal()} onClick={() => void go(true)}>
+              <Button disabled={signIn.busy || !isLocal()} onClick={() => void go({ upload: true })}>
                 Uploads toestaan (privé)…
+              </Button>
+            )}
+            {c.signedIn && c.canUpload && !c.canPublish && (
+              <Button disabled={signIn.busy || !isLocal()} onClick={() => void go({ publish: true })}>
+                Publiceren toestaan…
               </Button>
             )}
             {c.signedIn && (
@@ -59,7 +64,7 @@ export function ConnectionPanel({ connection, onChanged }: { connection?: YouTub
           </p>
         )}
         <p className="muted small">
-          Inloggen geeft alleen leesrechten (kanaal en Analytics). Uploaden vraagt Google apart om toestemming, en elke upload is privé en moet je eerst goedkeuren. Deze app zet nooit een video openbaar.
+          Inloggen geeft alleen leesrechten (kanaal en Analytics). Voor uploaden en voor openbaar maken vraagt Google elk apart om toestemming. Elke upload en elke publicatie keur je eerst zelf goed. Zonder jouw goedkeuring wordt nooit iets openbaar. Openbaar maken kan ook altijd zelf in YouTube Studio; dan is deze extra toestemming niet nodig.
         </p>
         {(signIn.error || signOut.error) && <ErrorState error={(signIn.error ?? signOut.error)!} />}
       </div>

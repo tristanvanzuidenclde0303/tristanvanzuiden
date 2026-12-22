@@ -3,6 +3,7 @@ import type { AppMode, ConnectionStatus } from '@sbos/types';
 import { Button, Chip, ConnectionBadge, ErrorState, LoadingState, Panel, StaleNotice } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api } from '../api';
+import { ConnectorCenter } from '../connectors/ConnectorCenter';
 import { SectionHeader, formatDate } from '../components/common';
 import { useAction, useApi } from '../useApi';
 import { PROVIDER_LABEL } from './CommandCenter';
@@ -42,6 +43,7 @@ export function Settings({ mode, status }: SectionProps) {
           {saved}
         </p>
       )}
+      <ConnectorCenter />
       <div className="card-grid">
         <Panel label="modus" title="Demo Mode of Live Mode">
           {!mode ? (

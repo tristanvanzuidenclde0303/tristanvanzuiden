@@ -11,7 +11,7 @@ import { projectsCreate, tasksCreate } from './planning';
 import { videoPrepare, videoRender } from './video';
 import { webSearch } from './research';
 import { marketRead } from './market';
-import { youtubeApprovePart, youtubeUpload } from './youtube';
+import { youtubeApprovePart, youtubePublish, youtubeUpload } from './youtube';
 
 export const ALL_TOOLS: ToolDefinition[] = [
   memorySearch,
@@ -46,6 +46,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   marketRead,
   youtubeApprovePart,
   youtubeUpload,
+  youtubePublish,
 ] as ToolDefinition[];
 
 export * from './assistant';

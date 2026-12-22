@@ -1,67 +1,12 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cartoonArgs, mixTrack, readWav, writeWav, type CartoonEngine, type CartoonInput, type GenerateRequest, type ModelProvider, type VoiceProvider } from '@sbos/providers';
-import { SF_FPS, SF_MAX_SEC, SF_MIN_SEC, captionsFor, shortDuration, type SfLayer, type SfRun } from '@sbos/types';
+import { cartoonArgs, mixTrack, readWav, writeWav, type CartoonEngine, type VoiceProvider } from '@sbos/providers';
+import { SF_CRITERIA, SF_MAX_SEC, SF_MIN_SEC, captionsFor, shortDuration, shortReport, type SfRun } from '@sbos/types';
 import { createApp } from '../src/app';
 import { ideaProblem, ideaTotal, jsonIn, readOrder, sourceStrength } from '../src/services/shortFactory';
-import { withUsage } from '../src/services/usage';
+import { dutchWords } from '../src/services/shortFactoryRules';
 import { NOW, startServer } from './helpers';
-
-const dir = mkdtempSync(join(tmpdir(), 'sbos-sf-'));
-type App = ReturnType<typeof createApp>;
-
-/** 2.7 words a second, as loud as a voice. */
-const voice: VoiceProvider = {
-  id: 'fake-voice',
-  label: 'Teststem',
-  testOnly: true,
-  voiceFor: async () => 'Fake',
-  synthesize: async (text) => {
-    const samples = new Float32Array(Math.round((text.split(' ').length / 2.7) * 22_050));
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.sin(i / 20) * 0.4;
-    return writeWav(samples, 22_050);
-  },
-};
-
-const engine = (over: Partial<CartoonEngine> = {}) => {
-  let last: CartoonInput | undefined;
-  const e: CartoonEngine = {
-    available: async () => true,
-    render: async (i) => {
-      last = i;
-      writeFileSync(i.output, 'video');
-    },
-    poster: async (_v, out) => writeFileSync(out, 'poster'),
-    probe: async () => ({ width: 1080, height: 1920, durationSec: last?.durationSec, hasAudio: true, hasVideo: true }),
-    ...over,
-  };
-  return e;
-};
-
-const png = (width: number, height: number) => {
-  const b = Buffer.alloc(32);
-  b.writeUInt32BE(width, 16);
-  b.writeUInt32BE(height, 20);
-  return b;
-};
-
-/** Does what the dashboard does: pictures per scene, subtitles, then the montage. */
-async function draw(app: App, run: SfRun, width = 800): Promise<SfRun> {
-  const sha256 = app.videoBlobs.put(png(width, 90));
-  for (const short of run.shorts.filter((s) => s.render.state === 'needed')) {
-    const s = app.shortFactory.claim(run.id, short.id, 'venster-1');
-    for (const [scene, x] of s.scenes.entries()) {
-      const path = join(dir, `${s.id}-${scene}.mjpeg`);
-      writeFileSync(path, Buffer.concat(Array.from({ length: Math.round(x.durationSec! * SF_FPS) }, () => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]))));
-      await app.shortFactory.addFrames(run.id, s.id, { version: s.version, client: 'venster-1', scene, path });
-    }
-    const layers: SfLayer[] = s.captions.map((c) => ({ sha256, x: 0.5, y: 0.75, start: c.start, end: c.end, width: 1, height: 1 }));
-    app.shortFactory.render(run.id, s.id, { version: s.version, client: 'venster-1', layers });
-    await vi.waitFor(async () => expect((await app.shortFactory.get(run.id)).shorts.find((o) => o.id === s.id)!.render.state).toMatch(/done|failed/));
-  }
-  return app.shortFactory.get(run.id);
-}
+import { approved, dir, draw, engine, liveApp, scripted, voice } from './shortFactoryHelpers';
 
 const demoApp = (over: { voice?: VoiceProvider | null; cartoon?: CartoonEngine } = {}) => createApp({ env: {}, mode: 'demo', dbPath: ':memory:', now: () => NOW, seedDemo: false, voice, cartoon: engine(), ...over });
 const ORDER = 'Maak 3 YouTube Shorts over een vreemde gebeurtenis uit de middeleeuwen. Gebruik grappige geanimeerde poppetjes.';
@@ -75,13 +20,22 @@ describe('Short Factory: reading and scoring', () => {
   });
 
   it('scores reliability double, treats copyright risk as bad and refuses ideas without a source', () => {
-    const top = { curiosity: 5, clarity: 5, humor: 5, visual: 5, reliability: 5, shortFit: 5, copyrightRisk: 1 };
+    const risks = ['competition', 'copyrightRisk', 'monetizationRisk'];
+    const top = Object.fromEntries(SF_CRITERIA.map((c) => [c, risks.includes(c) ? 1 : 5])) as SfRun['ideas'][number]['scores'];
     expect(ideaTotal(top)).toBe(100);
     expect(ideaTotal({ ...top, reliability: 1 })).toBeLessThan(ideaTotal({ ...top, humor: 1 }));
     expect(ideaProblem({ scores: top, sources: [] })).toBe('Geen bron');
     expect(ideaProblem({ scores: { ...top, reliability: 2 }, sources: [1] })).toMatch(/onzeker/);
     expect(ideaProblem({ scores: { ...top, copyrightRisk: 4 }, sources: [1] })).toMatch(/Rechten/);
     expect(ideaProblem({ scores: top, sources: [1] })).toBeUndefined();
+    // Orders from before December 2026 have seven scores and still count to 100.
+    expect(ideaTotal({ curiosity: 5, clarity: 5, humor: 5, visual: 5, reliability: 5, shortFit: 5, copyrightRisk: 1 })).toBe(100);
+  });
+
+  it('notices Dutch in an English script, but not a single lookalike', () => {
+    expect(dutchWords('Het was niet leuk voor de koning')).not.toEqual([]);
+    expect(dutchWords('They won a war and took een bucket')).toEqual([]);
+    expect(readOrder('Create 3 funny animated history Shorts about the strangest jobs in medieval Europe. Research the facts.')).toEqual({ count: 3, topic: 'the strangest jobs in medieval Europe' });
   });
 
   it('labels sources by address only and is not fooled by a lookalike', () => {
@@ -130,7 +84,10 @@ describe('Short Factory: test order (DEMO DATA)', () => {
     expect(run.ideas.length).toBeGreaterThanOrEqual(10);
     expect(run.ideas.filter((i) => i.selected)).toHaveLength(3);
     for (const s of run.shorts) {
-      expect(s.hooks.length).toBeGreaterThanOrEqual(3);
+      expect(s.hooks.length).toBeGreaterThanOrEqual(10);
+      expect([s.openings, s.endings, s.thumbnailTexts].map((x) => x!.length)).toEqual([3, 2, 3]);
+      expect(new Set(s.sources).size).toBeGreaterThanOrEqual(3);
+      expect(dutchWords([...s.scenes.map((x) => `${x.line} ${x.text}`), ...s.titles, ...s.descriptions].join(' '))).toEqual([]);
       expect(s.scenes[0].line).toBe([...s.hooks].sort((a, b) => b.score - a.score)[0].text);
       expect(s.titles).toHaveLength(5);
       expect(s.descriptions).toHaveLength(3);
@@ -144,6 +101,9 @@ describe('Short Factory: test order (DEMO DATA)', () => {
     run = await draw(app, run);
     expect(run.status).toBe('review');
     expect(run.shorts.flatMap((s) => s.checks.filter((c) => c.state === 'fail'))).toEqual([]);
+    // Test material never passes the rights check and never goes to YouTube Studio.
+    expect(shortReport(run.shorts[0]).find((l) => l.id === 'rights')).toMatchObject({ ok: false, label: 'Rechten nog niet rond' });
+    expect(() => app.shortFactory.toYouTube(run.id, run.shorts[0].id)).toThrow(/DEMO DATA/);
     expect(app.video.getAsset(run.shorts[0].render.assetId!)).toMatchObject({ role: 'render', origin: 'demo', name: expect.stringMatching(/^DEMO-/) });
 
     for (const [i, s] of run.shorts.entries()) {
@@ -243,64 +203,14 @@ describe('Short Factory: test order (DEMO DATA)', () => {
     expect((await bytes('/api/short-factory/a/shorts/b/frames?version=1&client=venster-1&scene=0')).status).toBe(404);
     expect((await bytes('/api/short-factory/a/shorts/b/render?version=1&client=venster-1')).status).toBe(415);
     for (const what of ['upload', 'publish']) expect((await ctx.call('POST', `/api/short-factory/a/shorts/b/${what}`, {})).status).toBe(404);
-    const upload = (await ctx.call('GET', '/api/short-factory/connectors')).json.find((c: { id: string }) => c.id === 'upload');
-    expect(upload).toMatchObject({ state: 'missing', detail: 'YouTube-upload vereist nog Google OAuth.' });
     await ctx.close();
+    const live = await startServer({}, { mode: 'live' });
+    const upload = (await live.call('GET', '/api/short-factory/connectors')).json.find((c: { id: string }) => c.id === 'upload');
+    expect(upload).toMatchObject({ state: 'missing', detail: 'YouTube-upload vereist nog Google OAuth.' });
+    expect((await live.call('GET', '/api/short-factory/gate')).json).toMatchObject({ open: false });
+    await live.close();
   });
 });
-
-// ---- live, with a scripted model ----
-const words = (n: number) => Array.from({ length: n }, (_, i) => `woord${i}`).join(' ');
-const scriptFor = (title: string) => ({
-  hooks: [{ text: `${title} hook zwak`, score: 40, why: 'w' }, { text: `${title} hook sterk`, score: 90, why: 'w' }, { text: `${title} hook midden`, score: 60, why: 'w' }],
-  scenes: Array.from({ length: 8 }, (_, i) => ({ line: `${title} ${words(13)} ${i}.`, text: 'TEKST', visual: 'Een ridder zwaait.', setting: i ? 'castle' : 'ruimteschip', figures: [{ role: 'knight', expression: 'happy', action: 'wave', side: 'center', prop: 'none' }], camera: 'static', sfx: 'pop' })),
-  titles: [1, 2, 3, 4, 5].map((n) => `${title} titel ${n}`),
-  descriptions: ['a', 'b', 'c'],
-  hashtags: ['geschiedenis', '#Ridder!', 'shorts'],
-  thumbnailText: 'WAT?',
-  seoScore: 70,
-  retentionScore: 140,
-  scoreWhy: 'Inschatting.',
-  why: 'Sterk.',
-  sources: [1, 99],
-});
-
-function scripted(answer?: (req: GenerateRequest, n: number) => string | undefined) {
-  const asked: GenerateRequest[] = [];
-  const model: ModelProvider = {
-    id: 'fake',
-    demo: false,
-    check: async () => ({ state: 'connected', id: 'fake', detail: 'ok', meta: { standard: 'claude-sonnet-5-5' } }),
-    generate: async (req) => {
-      asked.push(req);
-      const title = /Titel van het idee: (.+)/.exec(req.prompt)?.[1];
-      const text =
-        answer?.(req, asked.length) ??
-        (title
-          ? JSON.stringify(scriptFor(title))
-          : /strenge feitenchecker/.test(req.system ?? '')
-            ? '{"issues":["scène 3: jaartal staat niet in de bron"]}'
-            : JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ title: `Idee${i}`, angle: 'hoek', scores: { curiosity: 5, clarity: 4, humor: 4, visual: 4, reliability: i === 0 ? 1 : 4, shortFit: 4, copyrightRisk: 1 }, sources: i === 1 ? [77] : [1] }))));
-      return { text, model: 'claude-sonnet-5-5', demo: false, usage: { inputTokens: 1000, outputTokens: 1000 } };
-    },
-    research: async () => ({ text: 'Een ridder vocht in 1300. [1]', sources: [{ url: 'https://www.britannica.com/a', title: 'Ridders', quote: 'q' }], queries: ['ridders'], searches: 1, model: 'claude-sonnet-5-5', demo: false, usage: { inputTokens: 1000, outputTokens: 200 } }),
-  };
-  return { model, asked };
-}
-
-function liveApp(answer?: (req: GenerateRequest, n: number) => string | undefined) {
-  const { model, asked } = scripted(answer);
-  return { app: createApp({ env: {}, mode: 'live', dbPath: ':memory:', now: () => NOW, providers: { model }, voice, cartoon: engine() }), asked };
-}
-
-async function approved(app: App, input: { order?: string; count?: number } = {}) {
-  const made = await app.shortFactory.create({ order: input.order ?? 'Maak 2 shorts over vreemde ridders', count: input.count });
-  const waiting = await app.shortFactory.start(made.id);
-  // As the approve route does: the research is booked on this order.
-  await withUsage({ jobId: app.shortFactory.jobFor(waiting.approvalId!), purpose: 'test' }, () => app.registry.approveAndRun(waiting.approvalId!));
-  await app.shortFactory.get(made.id);
-  return app.shortFactory.idle(made.id);
-}
 
 describe('Short Factory: live order with a scripted model', () => {
   it('shows the costs first, asks once, and then works through to the previews', async () => {
@@ -314,7 +224,7 @@ describe('Short Factory: live order with a scripted model', () => {
     const waiting = await app.shortFactory.start(made.id);
     const approval = await app.docs.approvals.get(waiting.approvalId!);
     expect(approval).toMatchObject({ status: 'pending' });
-    expect(JSON.stringify(approval)).toMatch(/Geschatte kosten van de hele opdracht/);
+    expect(JSON.stringify(approval)).toMatch(/Geschatte kosten van de hele opdracht\. Short 1: €[\d,]+\. Short 2: €[\d,]+\. Totaal: €.*Daglimiet: .*Resterend budget: /);
     await app.shortFactory.get(made.id);
     expect(asked).toHaveLength(0); // waiting means waiting
     await expect(app.shortFactory.start(made.id)).rejects.toThrow(/al gestart/);
@@ -329,9 +239,10 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(run.ideas.find((i) => i.title === 'Idee0')).toMatchObject({ selected: false, rejected: expect.stringMatching(/onzeker/) });
     expect(run.ideas.find((i) => i.title === 'Idee1')).toMatchObject({ selected: false, rejected: 'Geen bron' });
     const s = run.shorts[0];
-    expect(s.scenes[0]).toMatchObject({ line: s.hooks[1].text, setting: 'village' }); // strongest hook; unknown place → safe default
+    expect(s.scenes[0]).toMatchObject({ line: s.hooks[1].text, setting: 'village' }); // scores → strongest hook; unknown place → safe default
     expect(s).toMatchObject({ retentionScore: 100, sources: [1], hashtags: ['#geschiedenis', '#ridder', '#shorts'] });
     expect(s.warnings.join(' ')).toMatch(/Feitencheck: scène 3/);
+    expect(s.facts).toMatchObject({ strongest: 1, claims: [{ kind: 'fact', sources: [1] }, { kind: 'disputed' }] });
     expect(asked).toHaveLength(5); // 1 ideas, 2 scripts, 2 fact checks: nothing double
     expect(run.costUsd).toBeGreaterThan(0);
 
@@ -375,7 +286,7 @@ describe('Short Factory: live order with a scripted model', () => {
 
   it('makes nothing up when the model answers badly, and resumes without paying twice', async () => {
     let bad = true;
-    const { app, asked } = liveApp((req) => (bad && /Titel van het idee/.test(req.prompt) ? 'Sorry, geen JSON.' : undefined));
+    const { app, asked } = liveApp((req) => (bad && /Title of the idea/.test(req.prompt) ? 'Sorry, geen JSON.' : undefined));
     let run = await approved(app);
     expect(run).toMatchObject({ status: 'failed', shorts: [], error: expect.stringMatching(/Er is niets verzonnen/) });
     bad = false;
@@ -383,17 +294,17 @@ describe('Short Factory: live order with a scripted model', () => {
     app.shortFactory.resume(run.id);
     run = await app.shortFactory.idle(run.id);
     expect(run.status).toBe('render');
-    expect(asked.slice(before).filter((r) => /Bedenk 12/.test(r.prompt))).toHaveLength(0);
+    expect(asked.slice(before).filter((r) => /Come up with 12/.test(r.prompt))).toHaveLength(0);
     app.close();
   });
 
   it('stops at the cost limit and keeps what is ready', async () => {
     const { app } = liveApp();
-    app.usage.updateSettings({ maxCostPerJobUsd: 0.03 });
+    app.usage.updateSettings({ maxCostPerJobUsd: 0.055 });
     const run = await approved(app);
     expect(run.status).toBe('stopped');
     expect(run.error).toMatch(/limiet/i);
-    expect(run.shorts).toHaveLength(1); // $0.014 research + $0.012 ideas + $0.012 script: no second script
+    expect(run.shorts).toHaveLength(1); // the second script no longer fits
     expect(run.ideas.length).toBeGreaterThanOrEqual(10);
     app.close();
   });

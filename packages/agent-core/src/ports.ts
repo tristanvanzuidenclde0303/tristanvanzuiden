@@ -83,8 +83,10 @@ export interface VideoJobsPort {
 export interface YouTubeReleasePort {
   describePart(releaseId: string, part: import('@sbos/types').ReleasePart): Promise<{ preview: string; target: string }>;
   approvePart(releaseId: string, part: import('@sbos/types').ReleasePart, hash: string): Promise<import('@sbos/types').YouTubeRelease>;
-  describeUpload(releaseId: string): Promise<{ preview: string; target: string; files: { path: string; change: string }[] }>;
+  describeUpload(releaseId: string): Promise<{ preview: string; target: string; files: { path: string; change: string }[]; publishAt?: string }>;
   upload(releaseId: string, hash: string): Promise<import('@sbos/types').YouTubeRelease>;
+  describePublish(releaseId: string): Promise<{ preview: string; target: string }>;
+  publish(releaseId: string, videoId: string): Promise<import('@sbos/types').YouTubeRelease>;
 }
 
 /** Everything a tool may touch. Built once by the API and injected. */

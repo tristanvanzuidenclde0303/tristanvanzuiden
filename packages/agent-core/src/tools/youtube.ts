@@ -42,24 +42,27 @@ export const youtubeApprovePart = defineTool({
 
 /**
  * Uploads the approved video to your own channel as PRIVATE, with the approved title, description and
- * thumbnail. Runs only after you approve it in the Approval Center. Making it public is up to you, in YouTube Studio.
+ * thumbnail. Runs only after you approve it in the Approval Center. With a moment you planned, YouTube makes it public
+ * then; the approval says so. Otherwise it stays private.
  */
 export const youtubeUpload = defineTool({
   name: 'youtube.upload',
-  description: 'Upload een volledig goedgekeurde video privé naar je eigen YouTube-kanaal. Publiceert nooit: openbaar zetten doe je zelf.',
+  description: 'Upload een volledig goedgekeurde video privé (of privé tot een moment dat jij koos) naar je eigen YouTube-kanaal.',
   risk: 'high',
   policy: 'approval',
   external: true,
   requires: ['youtube'],
   input: z.object({ releaseId: z.string(), hash: z.string().min(8).max(128) }),
-  summarize: () => 'YouTube: video privé uploaden naar je kanaal',
+  summarize: () => 'YouTube: video uploaden naar je kanaal (privé of gepland)',
   async preview(input, deps) {
     return (await port(deps).describeUpload(input.releaseId)).preview;
   },
   async details(input, deps) {
     const d = await port(deps).describeUpload(input.releaseId);
     return {
-      action: 'De video privé uploaden naar je eigen YouTube-kanaal, met de goedgekeurde titel, beschrijving en thumbnail. Hij wordt niet openbaar: dat doe je zelf in YouTube Studio.',
+      action: d.publishAt
+        ? `De video uploaden naar je eigen YouTube-kanaal. Hij is privé tot ${d.publishAt}; dan maakt YouTube hem vanzelf openbaar.`
+        : 'De video privé uploaden naar je eigen YouTube-kanaal, met de goedgekeurde titel, beschrijving en thumbnail. Hij wordt niet openbaar: dat vraagt daarna een aparte goedkeuring.',
       target: d.target,
       sends: 'Het videobestand, de titel, de beschrijving, de tags en de thumbnail, naar YouTube (Google), via je eigen aanmelding.',
       files: d.files,
@@ -67,5 +70,27 @@ export const youtubeUpload = defineTool({
   },
   async run(input, deps) {
     return { data: await port(deps).upload(input.releaseId, input.hash), origin: 'external' };
+  },
+});
+
+/** Makes one uploaded video public. The last step, with its own approval after you looked at the private video. */
+export const youtubePublish = defineTool({
+  name: 'youtube.publish',
+  description: 'Zet een video die al privé op je kanaal staat openbaar. Alleen na jouw aparte goedkeuring.',
+  risk: 'high',
+  policy: 'approval',
+  external: true,
+  requires: ['youtube'],
+  input: z.object({ releaseId: z.string(), videoId: z.string().min(5).max(40) }),
+  summarize: () => 'YouTube: video OPENBAAR maken',
+  async preview(input, deps) {
+    return (await port(deps).describePublish(input.releaseId)).preview;
+  },
+  async details(input, deps) {
+    const d = await port(deps).describePublish(input.releaseId);
+    return { action: 'De video openbaar maken. Vanaf dat moment kan iedereen hem zien.', target: d.target, sends: 'Alleen de nieuwe zichtbaarheid van deze ene video, naar YouTube (Google), via je eigen aanmelding.', files: [] };
+  },
+  async run(input, deps) {
+    return { data: await port(deps).publish(input.releaseId, input.videoId), origin: 'external' };
   },
 });

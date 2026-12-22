@@ -30,8 +30,11 @@ import {
   PLAN_STAGES,
   RELEASE_PARTS,
   YT_PERIODS,
+  SF_CONFIRM,
   SF_LANGUAGES,
+  SF_MAX_PICTURES,
   SF_PARTS,
+  type SfConfirm,
 } from '@sbos/types';
 import { ContentStateError, newId, reviseDraft } from '@sbos/agent-core';
 import type { App } from '../app';
@@ -48,6 +51,8 @@ import { buildGraph } from '../services/graph';
 import { buildToolRegistry } from '../services/toolCatalog';
 import { buildSkillRegistry } from '../services/skillRegistry';
 import { withUsage } from '../services/usage';
+import { connectorIdSchema, connectorSettingsSchema } from '../services/connectors';
+import { styleBibleSchema } from '../services/shortFactory';
 import { morningReport } from '../services/nightShift';
 
 const entityBody = z.object({
@@ -706,16 +711,16 @@ export function buildRouter(app: App): Router {
   r.post('/api/youtube/stats/analyze', () => app.youtube.analyze());
 
   // ---- YouTube growth module: channel dashboard, Shorts Factory, repurposing, planning, releases ----
-  // Google sign-in (official OAuth). Read access first; "uploads toestaan" asks Google for the upload scope only.
+  // Google sign-in (official OAuth). Read access first; uploading and publishing are each asked for apart, when you choose them.
   r.get('/api/youtube/connection', () => app.youtubeChannel.connection());
   r.post('/api/youtube/oauth/start', ({ body }) => {
     const o = app.youtubeOAuth;
     if (!o || app.mode !== 'live') throw new HttpError(400, 'Inloggen bij Google kan alleen in Live Mode.');
-    const { returnTo, upload } = z
-      .object({ returnTo: z.string().regex(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, 'Inloggen kan alleen vanaf deze computer (localhost), niet via je telefoon.'), upload: z.boolean().default(false) })
+    const { returnTo, upload, publish } = z
+      .object({ returnTo: z.string().regex(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/, 'Inloggen kan alleen vanaf deze computer (localhost), niet via je telefoon.'), upload: z.boolean().default(false), publish: z.boolean().default(false) })
       .parse(body);
     try {
-      return o.start(returnTo, upload);
+      return o.start(returnTo, upload, publish);
     } catch (err) {
       throw new HttpError(400, (err as Error).message);
     }
@@ -835,7 +840,7 @@ export function buildRouter(app: App): Router {
     app.youtubePlan.evaluate(params.id, z.object({ videoId: z.string().max(40).optional(), notes: z.string().max(2000).optional() }).strict().parse(body ?? {})),
   );
 
-  // Releases: each part approved on its own in the Approval Center; upload is a separate approval and always private.
+  // Releases: each part approved on its own in the Approval Center; upload is a separate approval (private or planned), and so is making a video public.
   const releaseFields = z.object({
     title: z.string().max(100),
     description: z.string().max(5000),
@@ -866,7 +871,30 @@ export function buildRouter(app: App): Router {
     const { parts } = z.object({ parts: z.array(z.enum(RELEASE_PARTS)).min(1).max(4) }).parse(body);
     return app.youtubeReleases.request(params.id, [...new Set(parts)]);
   });
-  r.post('/api/youtube/releases/:id/upload', ({ params }) => app.youtubeReleases.requestUpload(params.id));
+  r.post('/api/youtube/releases/:id/upload', ({ params, body }) => app.youtubeReleases.requestUpload(params.id, z.object({ publishAt: z.iso.datetime({ offset: true }).optional() }).parse(body ?? {}).publishAt));
+  r.post('/api/youtube/releases/:id/publish', ({ params }) => app.youtubeReleases.requestPublish(params.id));
+
+  // Growth: measured numbers per video, a weekly report when you ask for it, and the way to monetization.
+  r.get('/api/youtube/videos/:id/insight', ({ params }) => app.youtubeGrowth.insight(z.string().regex(/^[\w-]{2,40}$/, 'Ongeldige video.').parse(params.id)));
+  r.get('/api/youtube/monetization', () => app.youtubeGrowth.monetization());
+  r.get('/api/youtube/weekly', () => app.youtubeGrowth.weekly());
+  r.post('/api/youtube/weekly', () => withUsage({ agentId: 'analytics', purpose: 'Weekrapport YouTube' }, () => app.youtubeGrowth.makeWeekly()));
+
+  // ---- connector setup center: status, test and switch. Keys stay in .env and are never sent. ----
+  r.get('/api/connectors', () => app.connectors.list());
+  r.post('/api/connectors/:id/test', ({ params }) => app.connectors.test(connectorIdSchema.parse(params.id)));
+  r.patch('/api/connectors/:id', ({ params, body }) =>
+    app.connectors.update(connectorIdSchema.parse(params.id), z.object({ enabled: z.boolean(), dailyLimitUsd: z.number().min(0).max(25) }).partial().strict().parse(body)),
+  );
+  r.get('/api/connector-settings', () => app.connectors.settings());
+  r.patch('/api/connector-settings', ({ body }) => app.connectors.updateSettings(connectorSettingsSchema.parse(body)));
+  r.get('/api/connector-voices', () => app.connectors.voices());
+  const stock = { provider: z.enum(['openverse', 'pexels']), kind: z.enum(['image', 'audio']) };
+  r.get('/api/stock', ({ query }) => {
+    const q = z.object({ ...stock, q: z.string().trim().min(2, 'Typ waar je naar zoekt.').max(80) }).parse(Object.fromEntries(query));
+    return app.connectors.searchStock(q.provider, q.q, q.kind);
+  });
+  r.post('/api/stock', ({ body }) => app.connectors.addStock(z.object({ ...stock, id: z.string().min(1).max(80), licenceChecked: z.boolean() }).strict().parse(body)));
 
   // ---- marketing & social media studios: drafts with your Brand files, never published by this app ----
   r.get('/api/marketing/brand', () => {
@@ -1200,27 +1228,50 @@ export function buildRouter(app: App): Router {
   r.post('/api/video/jobs/:id/cancel', async ({ params }) => video.cancel(params.id).catch(videoError));
   r.delete('/api/video/jobs/:id', ({ params }) => guard(() => video.deleteJob(params.id)));
 
-  // ---- short factory: one order, three previews. No route here uploads or publishes. ----
+  // ---- short factory: one order, three previews. No route here uploads or publishes; "youtube" only puts a concept ready. ----
   const sf = app.shortFactory;
   const drawBy = (query: URLSearchParams) => z.object({ version: z.coerce.number().int().min(1), client: z.string().min(4).max(60) }).parse({ version: query.get('version'), client: query.get('client') });
+  const pick = z.number().int().min(0).max(30).optional();
+  const sceneNo = z.number().int().min(0).max(20);
   r.get('/api/short-factory', () => sf.list());
   r.get('/api/short-factory/connectors', () => sf.connectors());
   r.post('/api/short-factory', ({ body }) =>
-    sf.create(z.object({ order: z.string().trim().min(3).max(1500), count: z.number().int().min(1).max(3).optional(), language: z.enum(SF_LANGUAGES).optional(), test: z.boolean().optional(), useVoice: z.boolean().optional() }).parse(body)),
+    sf.create(z.object({ order: z.string().trim().min(3).max(1500), count: z.number().int().min(1).max(3).optional(), language: z.enum(SF_LANGUAGES).optional(), test: z.boolean().optional(), useVoice: z.boolean().optional(), pilot: z.boolean().optional(), pictures: z.number().int().min(0).max(SF_MAX_PICTURES).optional() }).parse(body)),
   );
+  r.get('/api/short-factory/gate', () => sf.gate());
+  r.get('/api/short-factory/style', () => sf.style());
+  r.patch('/api/short-factory/style', ({ body }) => sf.setStyle(styleBibleSchema.parse(body)));
+  r.delete('/api/short-factory/style', () => sf.setStyle('default'));
   r.get('/api/short-factory/:id', ({ params }) => sf.get(params.id));
   r.delete('/api/short-factory/:id', ({ params }) => sf.delete(params.id));
   r.post('/api/short-factory/:id/answer', ({ params, body }) => sf.answer(params.id, z.object({ answer: z.string().max(300) }).parse(body).answer));
   r.post('/api/short-factory/:id/start', ({ params }) => sf.start(params.id));
   r.post('/api/short-factory/:id/stop', ({ params }) => sf.stop(params.id));
   r.post('/api/short-factory/:id/resume', ({ params }) => sf.resume(params.id));
-  r.post('/api/short-factory/:id/redo', ({ params, body }) => sf.redoAll(params.id, z.object({ note: z.string().max(300).optional() }).parse(body).note));
+  r.post('/api/short-factory/:id/redo', ({ params, body }) => {
+    const b = z.object({ note: z.string().max(300).optional(), costOk: z.boolean().optional() }).parse(body);
+    return sf.redoAll(params.id, b.note, b.costOk);
+  });
   r.post('/api/short-factory/:id/shorts/:sid/redo', ({ params, body }) =>
-    sf.redo(params.id, params.sid, z.object({ part: z.enum(SF_PARTS), scene: z.number().int().min(0).max(20).optional(), note: z.string().max(300).optional() }).parse(body)),
+    sf.redo(params.id, params.sid, z.object({ part: z.enum(SF_PARTS), scene: z.number().int().min(0).max(20).optional(), note: z.string().max(300).optional(), costOk: z.boolean().optional() }).parse(body)),
   );
   r.post('/api/short-factory/:id/shorts/:sid/choose', ({ params, body }) =>
-    sf.choose(params.id, params.sid, z.object({ titleIndex: z.number().int().min(0).optional(), hookIndex: z.number().int().min(0).optional() }).parse(body)),
+    sf.choose(params.id, params.sid, z.object({ titleIndex: pick, hookIndex: pick, openingIndex: pick, endingIndex: pick, thumbnailIndex: pick, costOk: z.boolean().optional() }).parse(body)),
   );
+  r.post('/api/short-factory/:id/shorts/:sid/confirm', ({ params, body }) => {
+    const b = z.object({ point: z.enum(Object.keys(SF_CONFIRM) as [SfConfirm, ...SfConfirm[]]), on: z.boolean() }).parse(body);
+    return sf.confirm(params.id, params.sid, b.point, b.on);
+  });
+  r.post('/api/short-factory/:id/shorts/:sid/variants', ({ params, body }) => {
+    const b = z.object({ scene: sceneNo, count: z.number().int().min(1).max(SF_MAX_PICTURES), costOk: z.boolean().optional() }).parse(body);
+    return sf.variants(params.id, params.sid, b.scene, b);
+  });
+  r.post('/api/short-factory/:id/shorts/:sid/picture', ({ params, body }) => {
+    const b = z.object({ scene: sceneNo, assetId: z.string().max(100).nullable() }).parse(body);
+    return sf.setPicture(params.id, params.sid, b.scene, b.assetId);
+  });
+  r.post('/api/short-factory/:id/shorts/:sid/music', ({ params, body }) => sf.setMusic(params.id, params.sid, z.object({ assetId: z.string().max(100).nullable() }).parse(body).assetId));
+  r.post('/api/short-factory/:id/shorts/:sid/youtube', ({ params }) => sf.toYouTube(params.id, params.sid));
   r.post('/api/short-factory/:id/shorts/:sid/review', ({ params, body }) => sf.review(params.id, params.sid, z.object({ decision: z.enum(['approved', 'rejected', 'pending']) }).parse(body).decision));
   r.post('/api/short-factory/:id/shorts/:sid/claim', ({ params, body }) => sf.claim(params.id, params.sid, z.object({ client: z.string().min(4).max(60) }).parse(body).client));
   /** The cartoon pictures of one scene, drawn by the dashboard (JPEGs after each other). */

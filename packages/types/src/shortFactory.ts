@@ -30,10 +30,15 @@ export const SF_SFX_LABELS: Record<SfSfx, string> = { none: 'Geen', pop: 'Plop',
 export const SF_FPS = 12;
 export const SF_WIDTH = 1080;
 export const SF_HEIGHT = 1920;
-export const SF_MIN_SEC = 35;
-export const SF_MAX_SEC = 55;
+export const SF_MIN_SEC = 30;
+export const SF_MAX_SEC = 58;
 export const SF_MIN_IDEAS = 10;
+export const SF_MIN_HOOKS = 10;
+export const SF_MIN_SOURCES = 3;
+/** A trial order uses at most this many pictures per Short. */
+export const SF_MAX_PICTURES = 3;
 export const SF_UPLOAD_NOTE = 'YouTube-upload vereist nog Google OAuth.';
+export const SF_NO_GUARANTEE = 'Scenario op basis van huidige gegevens; geen garantie.';
 
 export const SF_LANGUAGES = ['nl', 'en'] as const;
 export type SfLanguage = (typeof SF_LANGUAGES)[number];
@@ -60,19 +65,64 @@ export interface SfScene {
   /** Set once the voice-over (or its estimate) is known; a whole number of frames. */
   durationSec?: number;
   voiceSha?: string;
+  /** A background from the Asset Library; the figures are always drawn by the app, so they stay the same. */
+  picture?: SfPicture;
 }
 
-export const SF_CRITERIA = ['curiosity', 'clarity', 'humor', 'visual', 'reliability', 'shortFit', 'copyrightRisk'] as const;
+export interface SfPicture {
+  assetId: string;
+  sha256: string;
+  name: string;
+}
+
+/** How the first scene looks; the spoken line is always the chosen hook. */
+export type SfOpening = Pick<SfScene, 'text' | 'visual' | 'setting' | 'figures' | 'camera' | 'sfx'>;
+
+/** The look of the channel. Every order keeps the version it was made with. */
+export interface StyleBible {
+  palette: { dark: string; white: string; main: string; accent: string };
+  lineWidth: number;
+  characters: string;
+  expressions: string;
+  animations: string;
+  font: string;
+  captions: string;
+  camera: string;
+  intro: string;
+  outro: string;
+}
+
+export const STYLE_BIBLE_DEFAULT: StyleBible = {
+  palette: { dark: '#07070c', white: '#ffffff', main: '#ffd60a', accent: '#2f8cff' },
+  lineWidth: 9,
+  characters: 'Round heads, thick black outlines, big expressive eyes, historical clothes, always a yellow scarf.',
+  expressions: 'Exaggerated: huge shocked eyes, smug half-closed eyes, angry slanted brows, dizzy crosses.',
+  animations: 'Bouncy and fast: jump, panic, fall, dance. Every scene moves within the first half second.',
+  font: 'Sora, extra bold, capitals for the headline',
+  captions: 'White with a black outline, at most two lines, always above the lower safe margin.',
+  camera: 'Quick zooms, short pans and a shake on impact. A small punch-in on every cut.',
+  intro: 'No logo, no greeting. The hook starts in the first frame.',
+  outro: 'Payoff first, then one short question to the viewer.',
+};
+
+export const SF_CRITERIA = ['curiosity', 'clarity', 'humor', 'emotion', 'visual', 'worldwide', 'searchInterest', 'reliability', 'shortFit', 'retention', 'comments', 'shares', 'series', 'timeless', 'competition', 'copyrightRisk', 'monetizationRisk'] as const;
 export type SfCriterion = (typeof SF_CRITERIA)[number];
 export const SF_CRITERION_LABELS: Record<SfCriterion, string> = {
-  curiosity: 'Nieuwsgierigheid', clarity: 'Duidelijkheid', humor: 'Humor', visual: 'Beeld', reliability: 'Betrouwbaarheid', shortFit: 'Past in Short', copyrightRisk: 'Rechtenrisico',
+  curiosity: 'Nieuwsgierig', clarity: 'Duidelijk', humor: 'Humor', emotion: 'Emotie', visual: 'Beeld', worldwide: 'Wereldwijd', searchInterest: 'Zoekinteresse', reliability: 'Betrouwbaar', shortFit: 'Past in Short',
+  retention: 'Blijft kijken', comments: 'Reacties', shares: 'Delen', series: 'Serie', timeless: 'Tijdloos', competition: 'Concurrentie', copyrightRisk: 'Rechtenrisico', monetizationRisk: 'Monetization-risico',
 };
+/** For these a low score is good. */
+export const SF_RISKS: readonly SfCriterion[] = ['competition', 'copyrightRisk', 'monetizationRisk'];
+
+export const SF_HOOK_CRITERIA = ['clarity', 'curiosity', 'emotion', 'humor', 'speed', 'international', 'relevance'] as const;
+export type SfHookCriterion = (typeof SF_HOOK_CRITERIA)[number];
+export const SF_HOOK_LABELS: Record<SfHookCriterion, string> = { clarity: 'duidelijk', curiosity: 'nieuwsgierig', emotion: 'emotie', humor: 'humor', speed: 'snel', international: 'internationaal', relevance: 'relevant' };
 
 export interface SfIdea {
   id: string;
   title: string;
   angle: string;
-  /** 1–5 each; for copyrightRisk 1 is low (good). */
+  /** 1–5 each; for the risks (SF_RISKS) 1 is low (good). Orders from before December 2026 have fewer. */
   scores: Record<SfCriterion, number>;
   /** Worked out by the app from the scores, 0–100. */
   total: number;
@@ -82,6 +132,8 @@ export interface SfIdea {
   used?: boolean;
   /** Why it could not be chosen. */
   rejected?: string;
+  /** What the extra search for this story found. */
+  notes?: string;
 }
 
 export interface SfSource {
@@ -96,6 +148,44 @@ export interface SfHook {
   text: string;
   score: number;
   why: string;
+  scores?: Record<SfHookCriterion, number>;
+}
+
+/** One statement from the script, sorted out by the fact check. */
+export interface SfClaim {
+  text: string;
+  kind: 'fact' | 'legend' | 'disputed';
+  /** 1-based numbers in run.sources. */
+  sources: number[];
+}
+export const SF_CLAIM_LABELS: Record<SfClaim['kind'], string> = { fact: 'feit', legend: 'legende', disputed: 'omstreden' };
+
+/** One ingredient of the video and whether it may be published. */
+export interface SfRight {
+  what: string;
+  origin: string;
+  licence: string;
+  ok: boolean;
+  note?: string;
+  url?: string;
+  /** Must be named in the description (CC BY). */
+  credit?: string;
+}
+
+/** Public videos about the same subject, as YouTube reports them. Only to see what works; nothing is copied. */
+export interface SfMarketVideo {
+  id: string;
+  title: string;
+  channel: string;
+  views: number;
+  publishedAt: string;
+  seconds?: number;
+}
+export interface SfMarket {
+  query: string;
+  videos: SfMarketVideo[];
+  origin: Extract<DataOrigin, 'external' | 'demo'>;
+  at: string;
 }
 
 export interface SfCheck {
@@ -119,13 +209,20 @@ export interface SfShort {
   descriptions: string[];
   hashtags: string[];
   thumbnailText: string;
+  thumbnailTexts?: string[];
+  openings?: SfOpening[];
+  openingIndex?: number;
+  endings?: SfScene[];
+  endingIndex?: number;
   seoScore: number;
   retentionScore: number;
   scoreWhy: string;
   why: string;
   sources: number[];
-  facts: { state: 'todo' | 'ok' | 'issues'; issues: string[] };
-  voice: { state: 'todo' | 'done' | 'off' | 'failed'; provider?: string; detail: string };
+  facts: { state: 'todo' | 'ok' | 'issues'; issues: string[]; claims?: SfClaim[]; strongest?: number; summary?: string };
+  voice: { state: 'todo' | 'done' | 'off' | 'failed'; provider?: string; detail: string; testOnly?: boolean };
+  /** Own rhythm when empty. */
+  music?: SfPicture;
   captions: SubtitleCue[];
   render: { state: SfRenderState; assetId?: string; subtitlesId?: string; posterId?: string; durationSec?: number; error?: string; at?: string };
   /** Earlier renders of this Short; nothing is thrown away. */
@@ -133,6 +230,15 @@ export interface SfShort {
   checks: SfCheck[];
   review: 'pending' | 'approved' | 'rejected';
   libraryAssetId?: string;
+  /** Checks only a person can do, ticked by you (check ids). */
+  confirmed?: string[];
+  rights?: SfRight[];
+  /** Points YouTube looks at for monetization. Never a promise. */
+  policy?: SfCheck[];
+  /** AI backgrounds were made (or tried) once; more only when you ask. */
+  pictured?: boolean;
+  /** The concept in YouTube Studio → Goedkeuring. */
+  releaseId?: string;
   warnings: string[];
   version: number;
 }
@@ -150,6 +256,12 @@ export interface SfEstimate {
   limit?: number;
   lines: { label: string; usd: number }[];
   warnings: string[];
+  /** Middle estimate per Short, shared costs split. */
+  perShort?: number[];
+  dayLimit?: number;
+  /** What is left of the day limit (or the month limit when that is less). */
+  left?: number;
+  eurPerUsd?: number;
 }
 
 export interface SfRun {
@@ -160,6 +272,14 @@ export interface SfRun {
   language: SfLanguage;
   /** Test run: built-in example text, no model, no web search, no costs. Always labelled DEMO DATA. */
   test: boolean;
+  /** "Test met één Short": real research and services, one Short, at most three pictures. Unlocks orders for more. */
+  pilot?: boolean;
+  /** The voice the costs were worked out for; another paid voice is never used without a new estimate. */
+  voiceId?: string;
+  /** AI backgrounds per Short, 0 = everything drawn by the app. */
+  pictures?: number;
+  market?: SfMarket;
+  style?: StyleBible;
   useVoice: boolean;
   status: SfStatus;
   step: SfStep;
@@ -175,17 +295,25 @@ export interface SfRun {
   costUsd?: number;
   /** Which background work is going on right now. */
   busy?: string;
+  /** What making a part again would cost in dollars, for the confirmation. */
+  redoUsd?: Partial<Record<SfPart | 'line' | 'picture', number>>;
   log: { at: string; text: string }[];
   origin: DataOrigin;
   createdAt: string;
   updatedAt: string;
 }
 
+/** Whether an order for more than one Short may start: only after a successful "Test met één Short". */
+export interface SfGate {
+  open: boolean;
+  detail: string;
+}
+
 export const SF_PARTS = ['hook', 'title', 'voice', 'scene', 'short'] as const;
 export type SfPart = (typeof SF_PARTS)[number];
 
 export interface SfConnector {
-  id: 'model' | 'voice' | 'ffmpeg' | 'images' | 'stock' | 'upload';
+  id: 'model' | 'voice' | 'ffmpeg' | 'images' | 'stock' | 'music' | 'upload';
   label: string;
   state: 'ready' | 'test_only' | 'missing' | 'off';
   detail: string;
@@ -236,3 +364,42 @@ export function captionsFor(scenes: Pick<SfScene, 'line' | 'durationSec'>[], max
 }
 
 export const shortDuration = (scenes: Pick<SfScene, 'line' | 'durationSec'>[]) => scenes.reduce((n, s) => n + (s.durationSec ?? estimateLineSec(s.line)), 0);
+
+
+/** The seven lines at the end of every Short. Each rests on the checks named here. */
+/** Points only a person can judge; you tick them after watching. */
+export const SF_CONFIRM = { pronunciation: 'Ik heb geluisterd: de uitspraak klopt', watermark: 'Ik zie geen watermerk of vreemde tekst in het beeld', facts: 'Ik heb de bronnen en opmerkingen nagelezen', humor: 'De humor is van onszelf', explanation: 'Er zit eigen uitleg in' } as const;
+export type SfConfirm = keyof typeof SF_CONFIRM;
+
+export const SF_REPORT = [
+  { id: 'production', ok: 'Productie geslaagd', no: 'Productie nog niet in orde', checks: ['aspect', 'length', 'bounds', 'assets', 'watermark'] },
+  { id: 'history', ok: 'Historische controle geslaagd', no: 'Historische controle nog niet klaar', checks: ['sources', 'facts'] },
+  { id: 'audio', ok: 'Audio geslaagd', no: 'Audio nog niet in orde', checks: ['voice', 'silence', 'pronunciation'] },
+  { id: 'captions', ok: 'Ondertitels geslaagd', no: 'Ondertitels nog niet in orde', checks: ['captions', 'readable'] },
+  { id: 'rights', ok: 'Rechtencontrole geslaagd', no: 'Rechten nog niet rond', checks: ['rights'] },
+  { id: 'metadata', ok: 'YouTube-metadata geslaagd', no: 'YouTube-metadata nog niet in orde', checks: ['language', 'metadata', 'opening', 'payoff'] },
+] as const;
+
+export interface SfReportLine {
+  id: string;
+  label: string;
+  ok: boolean;
+  why: string[];
+}
+
+/** Only checks that are really done and passed count; "not checked" is never a pass. */
+export function shortReport(s: Pick<SfShort, 'checks'>): SfReportLine[] {
+  return SF_REPORT.map((l) => {
+    const open = l.checks.map((id) => s.checks.find((c) => c.id === id) ?? { id, label: id, state: 'todo' as const, detail: 'Nog niet gecontroleerd.' }).filter((c) => c.state !== 'ok');
+    return { id: l.id, label: open.length ? l.no : l.ok, ok: !open.length, why: open.map((c) => `${c.label}: ${c.detail}`) };
+  });
+}
+
+/** What to look at once the video is public. */
+export const SF_ANALYTICS_PLAN = [
+  { when: 'Na 24 uur', what: 'Weergaven en hoeveel mensen niet doorswipen: werkt de hook?' },
+  { when: 'Na 7 dagen', what: 'Kijktijd, retentie per scène, likes, reacties en shares: welke scène is het sterkst, waar haken kijkers af?' },
+  { when: 'Na 28 dagen', what: 'Nieuwe abonnees en zoekverkeer: is dit onderwerp een serie waard?' },
+] as const;
+
+export const eur = (usd: number, rate = 0.934): string => `€${(usd * rate).toFixed(2).replace('.', ',')}`;

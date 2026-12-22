@@ -1,4 +1,4 @@
-import type { ChannelStats, ProviderCheck, VideoStats } from '@sbos/types';
+import type { ChannelStats, ProviderCheck, SfMarketVideo, VideoStats } from '@sbos/types';
 
 /** Read-only channel numbers. There is deliberately no upload or publish method. */
 export interface YouTubeProvider {
@@ -6,6 +6,8 @@ export interface YouTubeProvider {
   check(): Promise<ProviderCheck>;
   /** Undefined when not configured. */
   stats(): Promise<ChannelStats | undefined>;
+  /** Popular public Shorts about a subject (last year), only to see what works. Counts as one of 100 searches a day. */
+  popularShorts?(query: string): Promise<SfMarketVideo[]>;
 }
 
 export class UnconfiguredYouTubeProvider implements YouTubeProvider {
@@ -45,6 +47,16 @@ export class DataApiYouTubeProvider implements YouTubeProvider {
     if (res.status === 400 || res.status === 403) throw new Error('YouTube weigert de aanvraag: controleer de API-sleutel en of de YouTube Data API aanstaat.');
     if (!res.ok) throw Object.assign(new Error(`YouTube antwoordde met HTTP ${res.status}.`), { status: res.status });
     return (await res.json()) as T;
+  }
+
+  async popularShorts(query: string): Promise<SfMarketVideo[]> {
+    const year = new Date((this.options.now ?? (() => new Date()))().getTime() - 365 * 86_400_000).toISOString().slice(0, 19) + 'Z';
+    const found = await this.get<{ items?: { id: { videoId?: string } }[] }>('search', { part: 'id', q: query.slice(0, 120), type: 'video', videoDuration: 'short', order: 'viewCount', relevanceLanguage: 'en', publishedAfter: year, maxResults: '15' });
+    const ids = (found.items ?? []).map((i) => i.id.videoId).filter(Boolean).join(',');
+    if (!ids) return [];
+    type Videos = { items?: { id: string; snippet: { title: string; channelTitle: string; publishedAt: string }; statistics: { viewCount?: string }; contentDetails: { duration?: string } }[] };
+    const v = await this.get<Videos>('videos', { part: 'snippet,statistics,contentDetails', id: ids });
+    return (v.items ?? []).map((x) => ({ id: x.id, title: x.snippet.title, channel: x.snippet.channelTitle, views: Number(x.statistics.viewCount ?? 0), publishedAt: x.snippet.publishedAt, seconds: seconds(x.contentDetails.duration) }));
   }
 
   async check(): Promise<ProviderCheck> {

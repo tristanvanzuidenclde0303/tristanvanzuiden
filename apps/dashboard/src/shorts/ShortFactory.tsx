@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { SF_LANGUAGES, SF_STEPS, SF_STEP_LABELS, SF_UPLOAD_NOTE, type SfConnector, type SfLanguage, type SfRun, type SfShort } from '@sbos/types';
+import { SF_CRITERIA, SF_CRITERION_LABELS, SF_LANGUAGES, SF_MAX_PICTURES, SF_RISKS, SF_STEPS, SF_STEP_LABELS, SF_UPLOAD_NOTE, eur, type SfConnector, type SfLanguage, type SfRun, type SfShort } from '@sbos/types';
 import { Button, Chip, EmptyState, ErrorState, Field, LoadingState, OriginBadge, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api, ApiError } from '../api';
 import { hashParts } from '../hashItem';
 import { useAction, useApi } from '../useApi';
 import { formatDate, SectionHeader } from '../components/common';
+import { CostQuestion, useCostly } from './costly';
 import { drawShort } from './draw';
 import { ShortDetail } from './ShortDetail';
+import { StyleBibleEditor } from './StyleBible';
 import './shorts.css';
 
-const EXAMPLE = 'Maak 3 YouTube Shorts over een vreemde gebeurtenis uit de middeleeuwen, met grappige geanimeerde poppetjes.';
-const usd = (n: number) => `$${n.toFixed(2).replace('.', ',')}`;
+const EXAMPLE = 'Create 3 funny animated history Shorts about the strangest jobs in medieval Europe.';
+/** Orders from before the euro prices use the default rate. */
+const price = (run: SfRun) => (n: number) => eur(n, run.estimate.eurPerUsd);
 const nl = (n: number) => n.toLocaleString('nl-NL');
 
 type Tone = 'neutral' | 'amber' | 'rose' | 'mint' | 'violet' | 'blue';
@@ -69,24 +72,31 @@ function ChannelStrip({ demo }: { demo: boolean }) {
 
 function OrderForm({ demo, onCreated }: { demo: boolean; onCreated: (r: SfRun) => void }) {
   const [order, setOrder] = useState('');
-  const [language, setLanguage] = useState<SfLanguage>('nl');
+  const [language, setLanguage] = useState<SfLanguage>('en');
   const [test, setTest] = useState(false);
+  const [pictures, setPictures] = useState(0);
   const [useVoice, setUseVoice] = useState(true);
   const create = useAction(api.sfCreate);
+  const gate = useApi(() => api.sfGate(), [demo]);
+  const connectors = useApi(() => api.connectors(), [demo]);
+  const canPaint = !!connectors.data?.some((c) => c.id === 'openai-images' && c.enabled);
   const isTest = demo || test;
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const run = await create.run({ order, language, test: isTest, useVoice });
+  const start = async (pilot: boolean) => {
+    const run = await create.run({ order, language, test: isTest, useVoice, pilot: pilot || undefined, pictures: canPaint && !isTest ? pictures : undefined });
     if (run) onCreated(run);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void start(false);
   };
   return (
     <Panel title="Nieuwe opdracht">
-      <form className="sf-order" onSubmit={(e) => void submit(e)}>
+      <form className="sf-order" onSubmit={submit}>
         <Field label="Wat wil je maken?">{(id) => <textarea id={id} className="ui-textarea" rows={3} maxLength={1500} value={order} placeholder={EXAMPLE} onChange={(e) => setOrder(e.target.value)} />}</Field>
         <div className="sf-order__row">
           <Field label="Taal">
             {(id) => (
-              <select id={id} className="ui-select" value={isTest ? 'nl' : language} disabled={isTest} onChange={(e) => setLanguage(e.target.value as SfLanguage)}>
+              <select id={id} className="ui-select" value={isTest ? 'en' : language} disabled={isTest} onChange={(e) => setLanguage(e.target.value as SfLanguage)}>
                 {SF_LANGUAGES.map((l) => (
                   <option key={l} value={l}>
                     {l === 'nl' ? 'Nederlands' : 'Engels'}
@@ -96,15 +106,34 @@ function OrderForm({ demo, onCreated }: { demo: boolean; onCreated: (r: SfRun) =
             )}
           </Field>
           <label className="sf-check">
-            <input type="checkbox" checked={useVoice} onChange={(e) => setUseVoice(e.target.checked)} /> Met teststem
+            <input type="checkbox" checked={useVoice} onChange={(e) => setUseVoice(e.target.checked)} /> Met stem
           </label>
+          {canPaint && !isTest && (
+            <Field label="AI-achtergronden per Short">
+              {(id) => (
+                <select id={id} className="ui-select" value={pictures} onChange={(e) => setPictures(Number(e.target.value))}>
+                  {Array.from({ length: SF_MAX_PICTURES + 1 }, (_, n) => (
+                    <option key={n} value={n}>
+                      {n || 'Geen, alles getekend'}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
           <label className="sf-check">
             <input type="checkbox" checked={isTest} disabled={demo} onChange={(e) => setTest(e.target.checked)} /> Testopdracht, gratis (DEMO DATA)
           </label>
         </div>
         {isTest && <p className="small muted">Een test gebruikt vier vaste voorbeeldverhalen, wat je hierboven ook typt. Zo zie je de hele werkwijze zonder kosten.</p>}
+        {!isTest && gate.data && <p className={`small ${gate.data.open ? 'muted' : 'sf-warn'}`}>{gate.data.detail}</p>}
         <div className="inline-actions">
-          <Button variant="primary" type="submit" disabled={create.busy || order.trim().length < 3}>
+          {!isTest && (
+            <Button variant={gate.data?.open ? 'default' : 'primary'} disabled={create.busy || order.trim().length < 3} onClick={() => void start(true)}>
+              Test met één Short
+            </Button>
+          )}
+          <Button variant={!isTest && gate.data && !gate.data.open ? 'default' : 'primary'} type="submit" disabled={create.busy || order.trim().length < 3}>
             {isTest ? 'Start test' : 'Bekijk plan en kosten'}
           </Button>
           {!order && (
@@ -125,7 +154,7 @@ export function Steps({ run }: { run: SfRun }) {
     <div className="fl-progress">
       <div className="fl-progress__top">
         <span role="status">{run.busy ?? RUN_STATUS[run.status].label}</span>
-        <span className="muted">{run.test ? 'Geen kosten' : run.costUsd === undefined ? '' : `Tot nu toe ongeveer ${usd(run.costUsd)}`}</span>
+        <span className="muted">{run.test ? 'Geen kosten' : run.costUsd === undefined ? '' : `Tot nu toe ongeveer ${price(run)(run.costUsd)}`}</span>
       </div>
       <div className="fl-progress__bar" role="progressbar" aria-label="Voortgang" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((at / SF_STEPS.length) * 100)}>
         <span style={{ width: `${(at / SF_STEPS.length) * 100}%` }} />
@@ -149,19 +178,47 @@ export function Steps({ run }: { run: SfRun }) {
 function PlanCard({ run, onDone }: { run: SfRun; onDone: () => void }) {
   const start = useAction(api.sfAct);
   const e = run.estimate;
+  const money = price(run);
   return (
     <Panel title="Plan en kosten">
       <p>
+        {run.pilot ? 'Proef: ' : ''}
         {run.count} {run.count === 1 ? 'Short' : 'Shorts'} over <strong>{run.topic}</strong>, in het {run.language === 'nl' ? 'Nederlands' : 'Engels'}.
       </p>
       <p className="sf-price">
-        {usd(e.low)} tot {usd(e.high)} <span className="muted small">geschat{e.limit === undefined ? '' : `, stopt bij ${usd(e.limit)}`}</span>
+        {money(e.low)} tot {money(e.high)} <span className="muted small">geschat{e.limit === undefined ? '' : `, stopt bij ${money(e.limit)}`}</span>
       </p>
+      {e.perShort && (
+        <>
+          <h4 className="sf-plan__title">Geschatte kosten</h4>
+          <dl className="sf-costs">
+            {e.perShort.map((n, i) => (
+              <div key={i}>
+                <dt>Short {i + 1}</dt>
+                <dd>{money(n)}</dd>
+              </div>
+            ))}
+            <div>
+              <dt>Totaal</dt>
+              <dd>{money(e.perShort.reduce((a, b) => a + b, 0))}</dd>
+            </div>
+            <div>
+              <dt>Daglimiet</dt>
+              <dd>{e.dayLimit === undefined ? 'geen' : money(e.dayLimit)}</dd>
+            </div>
+            <div>
+              <dt>Resterend budget</dt>
+              <dd>{e.left === undefined ? 'geen limiet' : money(e.left)}</dd>
+            </div>
+          </dl>
+          <h4 className="sf-plan__title">Waar het naartoe gaat</h4>
+        </>
+      )}
       <ul className="sf-lines">
         {e.lines.map((l) => (
           <li key={l.label}>
             <span>{l.label}</span>
-            <span>{l.usd ? usd(l.usd) : 'gratis'}</span>
+            <span>{l.usd ? money(l.usd) : 'gratis'}</span>
           </li>
         ))}
       </ul>
@@ -226,14 +283,12 @@ function Ideas({ run }: { run: SfRun }) {
           <thead>
             <tr>
               <th scope="col">Idee</th>
-              <th scope="col">Nieuwsgierig</th>
-              <th scope="col">Duidelijk</th>
-              <th scope="col">Humor</th>
-              <th scope="col">Beeld</th>
-              <th scope="col">Betrouwbaar</th>
-              <th scope="col">Past in Short</th>
-              <th scope="col">Rechtenrisico</th>
               <th scope="col">Totaal</th>
+              {SF_CRITERIA.map((k) => (
+                <th key={k} scope="col">
+                  {SF_CRITERION_LABELS[k]}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -245,18 +300,44 @@ function Ideas({ run }: { run: SfRun }) {
                     {i.title} {i.selected && <Chip tone="mint">gekozen</Chip>}
                     <span className="muted small">{i.rejected ? `Valt af: ${i.rejected.toLowerCase()}` : i.angle}</span>
                   </th>
-                  {(['curiosity', 'clarity', 'humor', 'visual', 'reliability', 'shortFit', 'copyrightRisk'] as const).map((k) => (
-                    <td key={k}>{i.scores[k]}</td>
-                  ))}
                   <td>
                     <strong>{i.total}</strong>
                   </td>
+                  {SF_CRITERIA.map((k) => (
+                    <td key={k}>{i.scores[k] ?? '–'}</td>
+                  ))}
                 </tr>
               ))}
           </tbody>
         </table>
       </div>
-      <p className="small muted">Schaal 1 tot 5. Bij rechtenrisico is 1 goed. Betrouwbaarheid telt dubbel.{run.test ? '' : ' De scores zijn een inschatting van het taalmodel.'}</p>
+      <p className="small muted">Schaal 1 tot 5. Bij {SF_RISKS.map((k) => SF_CRITERION_LABELS[k].toLowerCase()).join(', ')} is 1 goed. Betrouwbaarheid telt dubbel.{run.test ? '' : ' De scores zijn een inschatting van het taalmodel.'}</p>
+    </details>
+  );
+}
+
+/** What already does well on YouTube around this subject. Only patterns are used, nothing is copied. */
+function Market({ run }: { run: SfRun }) {
+  const m = run.market;
+  if (!m?.videos.length) return null;
+  return (
+    <details className="sf-ideas">
+      <summary>
+        Wat er al is op YouTube over “{m.query}” <Chip tone={m.origin === 'demo' ? 'amber' : 'mint'}>{m.origin === 'demo' ? 'DEMO DATA' : 'LIVE DATA'}</Chip>
+      </summary>
+      <ul className="plain-list">
+        {m.videos.map((v) => (
+          <li key={v.id}>
+            <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}`} target="_blank" rel="noreferrer noopener">
+              {v.title}
+            </a>{' '}
+            <span className="muted small">
+              {v.channel}, {nl(v.views)} weergaven
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="small muted">Alleen om te zien wat werkt. Titels, beelden en teksten van anderen worden nooit overgenomen.</p>
     </details>
   );
 }
@@ -387,9 +468,18 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
   const [open, setOpen] = useState<string>();
   const [note, setNote] = useState('');
   const act = useAction(api.sfAct);
-  const all = useAction(api.sfRedoAll);
+  const connectors = useApi(() => api.sfConnectors(), []);
+  const upload = connectors.data?.find((c) => c.id === 'upload');
   const remove = useAction(api.sfDelete);
   const [asking, setAsking] = useState<'all' | 'delete'>();
+  const all = useCostly(
+    (costOk, wish: string | undefined) => api.sfRedoAll(id, wish, costOk),
+    () => {
+      setOpen(undefined);
+      setAsking(undefined);
+      state.reload();
+    },
+  );
   if (!run) return state.error ? <ErrorState error={state.error} onRetry={state.reload} /> : <LoadingState label="Opdracht laden" />;
   const done = () => {
     setAsking(undefined);
@@ -440,7 +530,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
             <strong>
               {approved} van {run.shorts.length} goedgekeurd.
             </strong>{' '}
-            {SF_UPLOAD_NOTE} De video’s blijven lokaal staan. Er wordt niets geüpload.
+            {upload?.state === 'ready' ? 'Een goedgekeurde Short kun je klaarzetten voor YouTube.' : (upload?.detail ?? SF_UPLOAD_NOTE)} De video’s blijven lokaal staan. Er wordt niets vanzelf geüpload.
           </div>
           {chosen && <ShortDetail key={chosen.id} run={run} short={chosen} onDone={done} />}
           <div className="inline-actions">
@@ -450,8 +540,8 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                   <span className="small">Welke kant op? (mag leeg)</span>
                   <input className="ui-input" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
                 </label>
-                <Button variant="primary" disabled={all.busy} onClick={() => void all.run(run.id, note || undefined).then((r) => r && (setOpen(undefined), done()))}>
-                  {run.test ? 'Ja, alles opnieuw' : `Ja, opnieuw (ongeveer ${usd(run.estimate.lines.slice(2, 4).reduce((n, l) => n + l.usd, 0))})`}
+                <Button variant="primary" disabled={all.busy} onClick={() => all.run(note || undefined)}>
+                  Ja, alles opnieuw
                 </Button>
                 <Button onClick={() => setAsking(undefined)}>Annuleren</Button>
               </>
@@ -461,10 +551,12 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
               </Button>
             )}
           </div>
+          <CostQuestion action={all} />
           {all.error && <ErrorState error={all.error} />}
         </>
       )}
       <Ideas run={run} />
+      <Market run={run} />
       <details className="sf-ideas">
         <summary>Logboek</summary>
         <ul className="sf-log small">
@@ -501,6 +593,7 @@ export function ShortFactory({ mode, navigate }: SectionProps) {
   const demo = mode === 'demo';
   const runs = useApi(() => api.sfRuns(), [id, mode], id ? undefined : 10_000);
   const connectors = useApi(() => api.sfConnectors(), [mode]);
+  const [style, setStyle] = useState(false);
   return (
     <div className="stack">
       <SectionHeader title="Short Factory" intro="Eén opdracht, drie getekende geschiedenis-Shorts voor ChronoMischief TV. Jij keurt elke preview. Er wordt nooit iets automatisch geüpload of gepubliceerd." />
@@ -511,8 +604,12 @@ export function ShortFactory({ mode, navigate }: SectionProps) {
           <ChannelStrip demo={demo} />
           <div className="sf-start">
             <OrderForm demo={demo} onCreated={(r) => navigate('shorts', r.id)} />
-            <Panel title="Koppelingen">{connectors.data ? <Connectors list={connectors.data} /> : connectors.error ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : <LoadingState />}</Panel>
+            <Panel title="Koppelingen" actions={<a className="small" href="#/settings">Instellen</a>}>{connectors.data ? <Connectors list={connectors.data} /> : connectors.error ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : <LoadingState />}</Panel>
           </div>
+          <details className="sf-ideas" onToggle={(e) => e.currentTarget.open && setStyle(true)}>
+            <summary>Style Bible van ChronoMischief TV</summary>
+            {style && <StyleBibleEditor />}
+          </details>
           <Panel title="Opdrachten">
             {runs.data?.length ? (
               <ul className="sf-runs">

@@ -33,6 +33,8 @@ export interface CartoonEngine {
   render(input: CartoonInput): Promise<void>;
   poster(video: string, output: string, atSec: number): Promise<void>;
   probe(path: string): Promise<CartoonProbe>;
+  /** Any sound file → a mono WAV of at most 90 seconds. */
+  toWav?(input: string, output: string): Promise<void>;
 }
 
 const n = (v: number) => v.toFixed(3);
@@ -71,6 +73,10 @@ export class CartoonRenderer implements CartoonEngine {
 
   async poster(video: string, output: string, atSec: number): Promise<void> {
     await run(this.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-ss', n(atSec), '-i', video, '-frames:v', '1', '-q:v', '3', output]);
+  }
+
+  async toWav(input: string, output: string): Promise<void> {
+    await run(this.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-i', input, '-t', '90', '-vn', '-ac', '1', '-ar', '44100', '-c:a', 'pcm_s16le', '-map_metadata', '-1', '-bitexact', output]);
   }
 
   async probe(path: string): Promise<CartoonProbe> {

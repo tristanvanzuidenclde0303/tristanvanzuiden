@@ -101,6 +101,17 @@ import type {
   SfPart,
   SfRun,
   SfShort,
+  Connector,
+  ConnectorId,
+  ConnectorSettings,
+  Monetization,
+  SfConfirm,
+  SfGate,
+  StockItem,
+  StyleBible,
+  VideoInsight,
+  VoiceSettings,
+  WeeklyReport,
 } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
 
@@ -181,6 +192,15 @@ export interface GraphifyOAuthStatus {
 }
 
 export type TradeWithMetrics = Trade & { metrics: TradeMetrics };
+/** Which of the ready-made titles, hooks, openings, endings and thumbnail texts to use. */
+export interface SfPick {
+  titleIndex?: number;
+  hookIndex?: number;
+  openingIndex?: number;
+  endingIndex?: number;
+  thumbnailIndex?: number;
+  costOk?: boolean;
+}
 export type AssetDraft = Omit<Asset, 'id' | 'createdAt' | 'updatedAt' | 'file'>;
 
 export const api = {
@@ -245,6 +265,8 @@ export const api = {
   deleteResearchSource: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/research-sources/${encodeURIComponent(id)}`),
   summarizeResearchSource: (id: string) => request<ToolResult<ResearchReport>>('POST', `/api/research-sources/${encodeURIComponent(id)}/summarize`, {}),
   assets: () => request<Asset[]>('GET', '/api/assets'),
+  /** The bytes of an asset, for drawing it into a scene. */
+  assetBlob: async (id: string): Promise<Blob> => (await send<Response>('GET', `/api/assets/${encodeURIComponent(id)}/file?inline=1`)).blob(),
   createAsset: (body: AssetDraft) => request<Asset>('POST', '/api/assets', body),
   updateAsset: (id: string, patch: Partial<AssetDraft>) => request<Asset>('PATCH', `/api/assets/${encodeURIComponent(id)}`, patch),
   deleteAsset: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/assets/${encodeURIComponent(id)}`),
@@ -350,7 +372,7 @@ export const api = {
 
   // ---- youtube growth module (uploads only private, after your approval per part) ----
   ytConnection: () => request<YouTubeConnection>('GET', '/api/youtube/connection'),
-  ytSignIn: (body: { returnTo: string; upload?: boolean }) => request<{ authorizeUrl: string }>('POST', '/api/youtube/oauth/start', body),
+  ytSignIn: (body: { returnTo: string; upload?: boolean; publish?: boolean }) => request<{ authorizeUrl: string }>('POST', '/api/youtube/oauth/start', body),
   ytSignOut: () => request<YouTubeConnection>('POST', '/api/youtube/oauth/disconnect', {}),
   ytDashboard: (days: YtPeriod) => request<ChannelDashboard>('GET', `/api/youtube/dashboard?days=${days}`),
   ytPackages: () => request<ShortPackage[]>('GET', '/api/youtube/packages'),
@@ -383,7 +405,22 @@ export const api = {
     request<YouTubeRelease>('PATCH', `/api/youtube/releases/${encodeURIComponent(id)}`, patch),
   ytDeleteRelease: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/releases/${encodeURIComponent(id)}`),
   ytRequestParts: (id: string, parts: ReleasePart[]) => request<YouTubeRelease>('POST', `/api/youtube/releases/${encodeURIComponent(id)}/request`, { parts }),
-  ytRequestUpload: (id: string) => request<YouTubeRelease>('POST', `/api/youtube/releases/${encodeURIComponent(id)}/upload`, {}),
+  ytRequestUpload: (id: string, publishAt?: string) => request<YouTubeRelease>('POST', `/api/youtube/releases/${encodeURIComponent(id)}/upload`, { publishAt }),
+  ytRequestPublish: (id: string) => request<YouTubeRelease>('POST', `/api/youtube/releases/${encodeURIComponent(id)}/publish`, {}),
+  ytInsight: (videoId: string) => request<VideoInsight>('GET', `/api/youtube/videos/${encodeURIComponent(videoId)}/insight`),
+  ytMonetization: () => request<Monetization>('GET', '/api/youtube/monetization'),
+  ytWeekly: () => request<WeeklyReport[]>('GET', '/api/youtube/weekly'),
+  ytMakeWeekly: () => request<WeeklyReport>('POST', '/api/youtube/weekly', {}),
+
+  // ---- connector setup center ----
+  connectors: () => request<Connector[]>('GET', '/api/connectors'),
+  testConnector: (id: ConnectorId) => request<Connector>('POST', `/api/connectors/${id}/test`, {}),
+  updateConnector: (id: ConnectorId, patch: { enabled?: boolean; dailyLimitUsd?: number }) => request<Connector>('PATCH', `/api/connectors/${id}`, patch),
+  connectorSettings: () => request<ConnectorSettings>('GET', '/api/connector-settings'),
+  saveConnectorSettings: (patch: { voice?: Partial<VoiceSettings>; images?: ConnectorSettings['images']; eurPerUsd?: number }) => request<ConnectorSettings>('PATCH', '/api/connector-settings', patch),
+  connectorVoices: () => request<{ id: string; name: string; detail: string }[]>('GET', '/api/connector-voices'),
+  searchStock: (provider: StockItem['provider'], q: string, kind: StockItem['kind']) => request<StockItem[]>('GET', `/api/stock${qs({ provider, q, kind })}`),
+  addStock: (body: { provider: StockItem['provider']; id: string; kind: StockItem['kind']; licenceChecked: boolean }) => request<Asset>('POST', '/api/stock', body),
   // ---- youtube studio ----
   youtubeShorts: (input: { text?: string; fileId?: string; projectId?: string; title?: string; count: number }) =>
     request<{ drafts: ContentDraft[]; dropped: number; fixedTimes: number; timestamps: boolean; source: string }>('POST', '/api/youtube/shorts', input),
@@ -401,13 +438,22 @@ export const api = {
   sfRuns: () => request<SfRun[]>('GET', '/api/short-factory'),
   sfRun: (id: string) => request<SfRun>('GET', sf(id)),
   sfConnectors: () => request<SfConnector[]>('GET', '/api/short-factory/connectors'),
-  sfCreate: (body: { order: string; language?: SfLanguage; test?: boolean; useVoice?: boolean }) => request<SfRun>('POST', '/api/short-factory', body),
+  sfCreate: (body: { order: string; language?: SfLanguage; test?: boolean; useVoice?: boolean; pilot?: boolean; pictures?: number }) => request<SfRun>('POST', '/api/short-factory', body),
+  sfGate: () => request<SfGate>('GET', '/api/short-factory/gate'),
+  sfStyle: () => request<StyleBible>('GET', '/api/short-factory/style'),
+  sfSaveStyle: (patch: Partial<StyleBible>) => request<StyleBible>('PATCH', '/api/short-factory/style', patch),
+  sfResetStyle: () => request<StyleBible>('DELETE', '/api/short-factory/style'),
   sfAnswer: (id: string, answer: string) => request<SfRun>('POST', `${sf(id)}/answer`, { answer }),
   sfAct: (id: string, action: 'start' | 'stop' | 'resume') => request<SfRun>('POST', `${sf(id)}/${action}`, {}),
-  sfRedoAll: (id: string, note?: string) => request<SfRun>('POST', `${sf(id)}/redo`, { note }),
+  sfRedoAll: (id: string, note?: string, costOk?: boolean) => request<SfRun>('POST', `${sf(id)}/redo`, { note, costOk }),
   sfDelete: (id: string) => request<{ deleted: boolean }>('DELETE', sf(id)),
-  sfRedo: (id: string, sid: string, body: { part: SfPart; scene?: number; note?: string }) => request<SfRun>('POST', `${sf(id, sid)}/redo`, body),
-  sfChoose: (id: string, sid: string, body: { titleIndex?: number; hookIndex?: number }) => request<SfRun>('POST', `${sf(id, sid)}/choose`, body),
+  sfRedo: (id: string, sid: string, body: { part: SfPart; scene?: number; note?: string; costOk?: boolean }) => request<SfRun>('POST', `${sf(id, sid)}/redo`, body),
+  sfChoose: (id: string, sid: string, body: SfPick) => request<SfRun>('POST', `${sf(id, sid)}/choose`, body),
+  sfConfirm: (id: string, sid: string, point: SfConfirm, on: boolean) => request<SfRun>('POST', `${sf(id, sid)}/confirm`, { point, on }),
+  sfVariants: (id: string, sid: string, body: { scene: number; count: number; costOk?: boolean }) => request<Asset[]>('POST', `${sf(id, sid)}/variants`, body),
+  sfPicture: (id: string, sid: string, scene: number, assetId: string | null) => request<SfRun>('POST', `${sf(id, sid)}/picture`, { scene, assetId }),
+  sfMusic: (id: string, sid: string, assetId: string | null) => request<SfRun>('POST', `${sf(id, sid)}/music`, { assetId }),
+  sfToYouTube: (id: string, sid: string) => request<SfRun>('POST', `${sf(id, sid)}/youtube`, {}),
   sfReview: (id: string, sid: string, decision: SfShort['review']) => request<SfRun>('POST', `${sf(id, sid)}/review`, { decision }),
   sfClaim: (id: string, sid: string, client: string) => request<SfShort>('POST', `${sf(id, sid)}/claim`, { client }),
   sfFrames: (id: string, sid: string, by: { version: number; client: string; scene: number }, pictures: Blob) => send<{ frames: number }>('POST', `${sf(id, sid)}/frames${qs(by)}`, pictures, 'application/octet-stream'),

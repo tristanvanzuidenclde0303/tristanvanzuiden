@@ -10,6 +10,10 @@ export interface VoiceProvider {
   readonly label: string;
   /** Only for previews: the licence does not allow publishing it. */
   readonly testOnly: boolean;
+  /** Every line costs money: only used when you approved the costs. */
+  readonly paid?: boolean;
+  /** Breath after each line, seconds. */
+  readonly pauseSec?: number;
   /** The name of the voice, or undefined when this computer has none for the language. */
   voiceFor(language: SfLanguage): Promise<string | undefined>;
   synthesize(text: string, language: SfLanguage): Promise<Buffer>;

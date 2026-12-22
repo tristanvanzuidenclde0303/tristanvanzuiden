@@ -168,12 +168,17 @@ Tekstlagen en ingebrande ondertitels worden in je browser getekend als transpara
 
 Eén opdracht, tot drie verticale geschiedenis-Shorts met getekende poppetjes (`#/shorts`).
 
-1. Typ je opdracht en kies **Bekijk plan en kosten**. Ontbreekt het onderwerp, dan komt er één vraag.
+1. Typ je opdracht (de Shorts worden standaard Engels) en kies eerst **Test met één Short**. Lukt die, dan maakt **Bekijk plan en kosten** er tot drie tegelijk. Je ziet per Short de geschatte kosten in euro, je daglimiet en je resterende budget. Ontbreekt het onderwerp, dan komt er één vraag.
 2. **Vraag goedkeuring aan** en keur de research goed in het Approval Center. Daarna loopt het vanzelf: ideeën, scripts, feitencheck, stem en montage. De opdracht stopt bij je kostenlimiet; met **Hervatten** gaat hij verder zonder klare stappen opnieuw te betalen.
 3. Laat de pagina open tijdens **Montage**: je browser tekent de scènes, FFmpeg maakt de video.
-4. Bekijk en keur elke Short. Je kunt alleen de hook, titel, stem of een scène opnieuw maken, of alles met een andere invalshoek.
+4. Bekijk en keur elke Short. Je kunt een andere hook, opening, titel, thumbnailtekst, achtergrond of muziek kiezen, of alleen dat onderdeel opnieuw maken. Kost iets geld, dan noemt de app eerst het bedrag.
+5. Vink onder **Controle** aan wat alleen jij kunt beoordelen, keur goed en kies **Klaarzetten voor YouTube**. De Short staat dan bij YouTube Studio → Goedkeuring. Daar keur je de onderdelen, de upload (privé of gepland) en het openbaar maken elk apart goed.
 
-Een **testopdracht** is gratis en gebruikt vaste voorbeeldverhalen (DEMO DATA). De stem van je Mac is alleen voor previews: Apple staat publiceren niet toe. Uploaden zit er bewust niet in; daarvoor is eerst Google OAuth nodig.
+Een **testopdracht** is gratis en gebruikt vaste voorbeeldverhalen (DEMO DATA). De stem van je Mac is alleen voor previews: Apple staat publiceren niet toe. Voor uploaden is Google OAuth nodig en een stem met commerciële rechten.
+
+**Connector Setup Center** (Settings): elke dienst met status, kosten, limiet, test en schakelaar. Betaalde diensten staan uit tot jij ze aanzet. Zonder extra diensten tekent de app alles zelf.
+
+**Groei** (YouTube Studio): de weg naar monetization, retentie per video en een weekrapport. Scenario's zijn nooit een garantie.
 
 ## Code Lab
 

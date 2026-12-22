@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { SfConnector, SfRun, SfShort } from '@sbos/types';
-import { api } from '../src/api';
+import { api, ApiError } from '../src/api';
 import { ShortFactory } from '../src/shorts/ShortFactory';
 import { captionPx } from '../src/shorts/draw';
 
@@ -60,6 +60,9 @@ function show(path: string, r?: SfRun, mode: 'live' | 'demo' = 'live') {
   window.location.hash = path;
   vi.spyOn(api, 'sfRuns').mockResolvedValue(r ? [r] : []);
   vi.spyOn(api, 'sfConnectors').mockResolvedValue(connectors);
+  vi.spyOn(api, 'connectors').mockResolvedValue([]);
+  vi.spyOn(api, 'assets').mockResolvedValue([]);
+  vi.spyOn(api, 'sfGate').mockResolvedValue({ open: false, detail: 'Doe eerst een proef met één Short.' });
   vi.spyOn(api, 'youtubeStats').mockResolvedValue({ connected: true, stats: { title: 'Chrono Mischief TV', subscribers: 0, views: 0, videoCount: 0, origin: 'external', fetchedAt: '' } } as never);
   vi.spyOn(api, 'videoAssetUrl').mockResolvedValue('blob:x');
   if (r) vi.spyOn(api, 'sfRun').mockResolvedValue(r);
@@ -83,8 +86,9 @@ describe('Short Factory page', () => {
     expect(await screen.findByText('LIVE DATA')).toBeInTheDocument();
     expect(await screen.findByText(/TTS-dienst nodig/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Wat wil je maken?'), { target: { value: 'Maak 3 shorts over ridders' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Bekijk plan en kosten' }));
-    await waitFor(() => expect(create).toHaveBeenCalledWith({ order: 'Maak 3 shorts over ridders', language: 'nl', test: false, useVoice: true }));
+    expect(await screen.findByText(/Doe eerst een proef/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Test met één Short' }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith({ order: 'Maak 3 shorts over ridders', language: 'en', test: false, useVoice: true, pilot: true }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('shorts', 'r1'));
   });
 
@@ -96,9 +100,10 @@ describe('Short Factory page', () => {
   });
 
   it('shows the costs before anything starts', async () => {
-    show('#/shorts/r1', run({ status: 'awaiting_approval', step: 'research', shorts: [] }));
+    show('#/shorts/r1', run({ status: 'awaiting_approval', step: 'research', shorts: [], estimate: { ...run().estimate, perShort: [0.18, 0.18, 0.18], dayLimit: 3, left: 2, eurPerUsd: 0.934 } }));
     const act = vi.spyOn(api, 'sfAct').mockResolvedValue(run());
-    expect(await screen.findByText(/\$0,30 tot \$0,80/)).toBeInTheDocument();
+    expect(await screen.findByText(/€0,28 tot €0,75/)).toBeInTheDocument();
+    for (const [k, v] of [['Short 1', '€0,17'], ['Totaal', '€0,50'], ['Daglimiet', '€2,80'], ['Resterend budget', '€1,87']]) expect(screen.getByText(k).nextElementSibling).toHaveTextContent(v);
     expect(screen.getByRole('link', { name: 'Naar Kosten' })).toHaveAttribute('href', '#/costs');
     expect(act).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Vraag goedkeuring aan' }));
@@ -125,10 +130,51 @@ describe('Short Factory page', () => {
     fireEvent.change(screen.getByLabelText(/Wens voor de nieuwe versie/), { target: { value: 'droger' } });
     fireEvent.click(screen.getByRole('button', { name: 'Scène 1 opnieuw' }));
     await waitFor(() => expect(redo).toHaveBeenCalledWith('r1', 's1', { part: 'scene', scene: 0, note: 'droger' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Bronnen' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Bronnen en feiten' }));
     expect(screen.getByRole('link', { name: 'Bron A' })).toHaveAttribute('href', 'https://example.org/a');
     fireEvent.click(screen.getByRole('tab', { name: 'Titel en tekst' }));
     expect(screen.getByText(/geen gemeten cijfer/)).toBeInTheDocument();
+  });
+
+  it('names the price first and only a yes sends the order again', async () => {
+    show('#/shorts/r1', run());
+    const redo = vi.spyOn(api, 'sfRedo').mockRejectedValueOnce(new ApiError(409, 'Dit kost ongeveer €0,05. Bevestig dat eerst.')).mockResolvedValue(run());
+    fireEvent.click(within(await screen.findByRole('article', { name: 'Short 1: De emmer' })).getByRole('button', { name: 'Bekijk en pas aan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stem opnieuw' }));
+    expect(await screen.findByText('Dit kost ongeveer €0,05.')).toBeInTheDocument();
+    expect(redo).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Ja, doe dit' }));
+    await waitFor(() => expect(redo).toHaveBeenLastCalledWith('r1', 's1', { part: 'voice', costOk: true }));
+  });
+
+  it('shows the report, facts, rights and your own checks, and readies an approved Short for YouTube', async () => {
+    const s = short({
+      review: 'approved',
+      facts: { state: 'ok', issues: [], summary: 'Alles klopt met de bronnen.', strongest: 1, claims: [{ text: 'De emmer is een legende.', kind: 'legend', sources: [1] }] },
+      rights: [{ what: 'Stem', origin: 'Mac', licence: 'Persoonlijk gebruik', ok: false }],
+      policy: [{ id: 'reuse', label: 'Eigen werk', state: 'ok', detail: 'Zelf getekend' }],
+      thumbnailTexts: ['WAT', 'NEE'],
+    });
+    show('#/shorts/r1', run({ shorts: [s] }));
+    const confirm = vi.spyOn(api, 'sfConfirm').mockResolvedValue(run());
+    const ready = vi.spyOn(api, 'sfToYouTube').mockResolvedValue(run());
+    const choose = vi.spyOn(api, 'sfChoose').mockResolvedValue(run());
+    fireEvent.click(await screen.findByRole('button', { name: 'Bekijk en pas aan' }));
+    expect(within(screen.getByRole('list', { name: 'Kwaliteitscontrole' })).getAllByRole('listitem')).toHaveLength(7);
+    expect(screen.getByText('Approval vereist')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Titel en tekst' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'NEE' }));
+    await waitFor(() => expect(choose).toHaveBeenCalledWith('r1', 's1', { thumbnailIndex: 1 }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Bronnen en feiten' }));
+    expect(screen.getByText('legende')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Muziek en rechten' }));
+    expect(screen.getByText('mag niet op YouTube')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Controle' }));
+    expect(screen.getByText(/geen garantie/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /uitspraak klopt/ }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith('r1', 's1', 'pronunciation', true));
+    fireEvent.click(screen.getByRole('button', { name: 'Klaarzetten voor YouTube' }));
+    await waitFor(() => expect(ready).toHaveBeenCalledWith('r1', 's1'));
   });
 
   it('asks before deleting an order', async () => {

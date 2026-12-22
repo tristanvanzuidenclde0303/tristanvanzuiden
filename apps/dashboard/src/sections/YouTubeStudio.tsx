@@ -14,11 +14,13 @@ import { ChannelPanel } from '../youtube/Channel';
 import { FactoryPanel } from '../youtube/Factory';
 import { RepurposePanel } from '../youtube/Repurpose';
 import { ExperimentsPanel, FormatsPanel, FrequencyPanel } from '../youtube/Planning';
+import { GrowthPanel } from '../youtube/Growth';
 import { ReleasesPanel } from '../youtube/Releases';
 import '../youtube/youtube.css';
 
 const TABS = [
   { id: 'channel', label: 'Kanaal' },
+  { id: 'growth', label: 'Groei' },
   { id: 'topics', label: 'Idea Engine' },
   { id: 'factory', label: 'Shorts Factory' },
   { id: 'repurpose', label: 'Repurposing' },
@@ -40,7 +42,7 @@ const TAB_FORMATS: Record<DraftTab, readonly ContentFormat[]> = {
 };
 const isDraftTab = (t: TabId): t is DraftTab => t in TAB_FORMATS;
 
-/** The YouTube growth module. Uploads happen only after your approval per part, and always as private videos. */
+/** The YouTube growth module. Uploads and publishing happen only after your approval. */
 export function YouTubeStudio({ navigate }: SectionProps) {
   // #/youtube/<tab> opens that part directly (used by Faceless Studio)
   const [tab, setTab] = useState<TabId>(() => {
@@ -61,11 +63,12 @@ export function YouTubeStudio({ navigate }: SectionProps) {
     <div className="stack">
       <SectionHeader
         title="YouTube Studio"
-        intro="Groeien met je kanaal: echte cijfers, ideeën op potentieel, Shorts met een eigen invalshoek, lange video’s omzetten, plannen en evalueren. Niets gaat naar YouTube zonder jouw goedkeuring per onderdeel, en uploads zijn altijd privé."
+        intro="Groeien met je kanaal: echte cijfers, ideeën op potentieel, Shorts met een eigen invalshoek, lange video’s omzetten, plannen en evalueren. Niets gaat naar YouTube zonder jouw goedkeuring per onderdeel."
       />
       <Tabs id="youtube" label="Onderdelen" tabs={TABS} value={tab} onChange={setTab} />
       <div id="youtube-panel" role="tabpanel" aria-labelledby={`youtube-tab-${tab}`} className="stack">
         {tab === 'channel' && <ChannelPanel />}
+        {tab === 'growth' && <GrowthPanel />}
         {tab === 'topics' && (
           <>
             <BrandPanel navigate={navigate} />

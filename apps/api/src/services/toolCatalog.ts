@@ -36,11 +36,11 @@ const CATALOG: CatalogItem[] = [
   {
     id: 'youtube',
     name: 'YouTube',
-    description: 'Kanaalcijfers lezen (met Google-aanmelding ook kijktijd en retentie). Uploaden alleen privé, nadat je titel, beschrijving, thumbnail, video en de upload zelf apart hebt goedgekeurd. Publiceren doe je zelf.',
-    tools: ['youtube.approve_part', 'youtube.upload'],
+    description: 'Kanaalcijfers lezen (met Google-aanmelding ook kijktijd en retentie). Uploaden alleen privé of gepland, nadat je titel, beschrijving, thumbnail, video en de upload zelf apart hebt goedgekeurd. Openbaar maken vraagt nog een aparte goedkeuring.',
+    tools: ['youtube.approve_part', 'youtube.upload', 'youtube.publish'],
     provider: 'youtube',
     agents: ['youtube'],
-    sends: 'Leesverzoeken naar de YouTube Data API en YouTube Analytics API; na jouw goedkeuring de video, titel, beschrijving en thumbnail (privé).',
+    sends: 'Leesverzoeken naar de YouTube Data API en YouTube Analytics API; na jouw goedkeuring de video, titel, beschrijving en thumbnail, en daarna de zichtbaarheid.',
   },
   {
     id: 'social',

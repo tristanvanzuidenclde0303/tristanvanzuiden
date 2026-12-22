@@ -5,8 +5,10 @@ import { YouTubePlanService } from './services/youtubePlan';
 import { YouTubeService } from './services/youtube';
 import { YouTubeChannelService } from './services/youtubeChannel';
 import { YouTubeFactoryService } from './services/youtubeFactory';
-import { ShortFactoryService } from './services/shortFactory';
-import { YouTubeReleaseService } from './services/youtubeReleases';
+import { SHORT_FACTORY, ShortFactoryService } from './services/shortFactory';
+import { RELEASES, YouTubeReleaseService } from './services/youtubeReleases';
+import { YouTubeGrowthService } from './services/youtubeGrowth';
+import { ConnectorService } from './services/connectors';
 import { LibraryService } from './services/library';
 import { FolderSyncService } from './services/folders';
 import { MeteredModelProvider, UsageService } from './services/usage';
@@ -24,7 +26,7 @@ import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AppMode, ProviderCheck } from '@sbos/types';
+import type { AppMode, ProviderCheck, SfRun, YouTubeRelease } from '@sbos/types';
 import { AutomationService } from './services/automations';
 import { seedDemoData } from './services/demoSeed';
 import { StatusService, gitHead } from './services/status';
@@ -72,6 +74,10 @@ export interface AppOptions {
   voice?: VoiceProvider | null;
   /** Override the Short Factory's video maker (tests). */
   cartoon?: CartoonEngine;
+  /** Override the internet for the voice, picture and stock connectors (tests). */
+  connectorFetch?: typeof fetch;
+  /** Override the address lookup before a stock download (tests). */
+  connectorResolve?: (host: string) => Promise<string[]>;
 }
 
 export type App = ReturnType<typeof createApp>;
@@ -126,6 +132,8 @@ export function createApp(options: AppOptions) {
       approvePart: (id, part, hash) => youtubeReleases.approvePart(id, part, hash),
       describeUpload: (id) => youtubeReleases.describeUpload(id),
       upload: (id, hash) => youtubeReleases.upload(id, hash),
+      describePublish: (id) => youtubeReleases.describePublish(id),
+      publish: (id, videoId) => youtubeReleases.publish(id, videoId),
     },
     now,
   };
@@ -203,7 +211,7 @@ export function createApp(options: AppOptions) {
     publicStats: () => youtube.stats(),
     connection: () => {
       const st = youtubeOAuth?.status();
-      return { signedIn: !!st?.signedIn || !!options.youtubeApi, oauthConfigured: !!youtubeOAuth?.configured, canUpload: !!st?.canUpload || !!options.youtubeApi, scopes: st?.scopes ?? [], connectedAt: st?.connectedAt };
+      return { signedIn: !!st?.signedIn || !!options.youtubeApi, oauthConfigured: !!youtubeOAuth?.configured, canUpload: !!st?.canUpload || !!options.youtubeApi, canPublish: !!st?.canPublish || !!options.youtubeApi, scopes: st?.scopes ?? [], connectedAt: st?.connectedAt };
     },
     apiKeyConfigured: !!(options.env.YOUTUBE_API_KEY && options.env.YOUTUBE_CHANNEL_ID),
     demo: mode === 'demo',
@@ -227,6 +235,7 @@ export function createApp(options: AppOptions) {
     reject: (id, note) => registry.reject(id, note),
     api: channelApi,
     canUpload: () => !!options.youtubeApi || !!youtubeOAuth?.status().canUpload,
+    canPublish: () => !!options.youtubeApi || !!youtubeOAuth?.status().canPublish,
     asset: (id) => video.getAsset(id),
     filePath: (asset) => {
       const onDisk = videoBlobs.pathOf(asset.sha256);
@@ -239,6 +248,23 @@ export function createApp(options: AppOptions) {
     },
     factory: () => youtubeFactory,
   });
+  const engine = options.cartoon ?? new CartoonRenderer({ ffmpeg: options.env.FFMPEG_PATH || undefined, ffprobe: options.env.FFPROBE_PATH || undefined });
+  const connectors = new ConnectorService({
+    store,
+    usage,
+    env: options.env,
+    model: providers.model,
+    engine,
+    localVoice: options.voice === null ? undefined : (options.voice ?? new MacSayVoice()),
+    assets,
+    assetBlobs,
+    youtube: { check: () => providers.youtube.check(), hasKey: !!(options.env.YOUTUBE_API_KEY && options.env.YOUTUBE_CHANNEL_ID) },
+    youtubeConnection: () => youtubeChannel.connection(),
+    now,
+    demo: mode === 'demo',
+    fetchImpl: options.connectorFetch,
+    resolve: options.connectorResolve,
+  });
   const shortFactory = new ShortFactoryService({
     store,
     model: providers.model,
@@ -250,10 +276,29 @@ export function createApp(options: AppOptions) {
     videoBlobs,
     assets,
     assetBlobs,
-    voice: options.voice === null ? undefined : (options.voice ?? new MacSayVoice()),
-    engine: options.cartoon ?? new CartoonRenderer({ ffmpeg: options.env.FFMPEG_PATH || undefined, ffprobe: options.env.FFPROBE_PATH || undefined }),
+    voice: () => connectors.voice(),
+    freeVoice: () => connectors.freeVoice(),
+    images: () => connectors.images(),
+    market: () => {
+      const search = providers.youtube.popularShorts?.bind(providers.youtube);
+      return mode === 'live' && search && connectors.isOn('youtube-public') ? search : undefined;
+    },
+    settings: () => connectors.settings(),
+    release: (input) => youtubeReleases.create(input),
+    engine,
     uploadReady: () => !!options.youtubeApi || !!youtubeOAuth?.status().canUpload,
     env: options.env,
+    now,
+    demo: mode === 'demo',
+  });
+  const youtubeGrowth = new YouTubeGrowthService({
+    store,
+    model: providers.model,
+    api: channelApi,
+    publicStats: () => youtube.stats(),
+    source: () => (mode === 'demo' ? 'demo' : channelApi() ? 'oauth' : 'api_key'),
+    runs: () => store.listDocuments<SfRun>(SHORT_FACTORY, 500),
+    releases: () => store.listDocuments<YouTubeRelease>(RELEASES, 500),
     now,
     demo: mode === 'demo',
   });
@@ -320,6 +365,8 @@ export function createApp(options: AppOptions) {
     youtubeChannel,
     youtubeFactory,
     youtubeReleases,
+    youtubeGrowth,
+    connectors,
     shortFactory,
     youtubeOAuth,
     research,

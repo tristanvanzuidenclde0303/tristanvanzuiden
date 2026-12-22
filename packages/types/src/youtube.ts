@@ -52,6 +52,8 @@ export interface YouTubeConnection {
   oauthConfigured: boolean;
   /** Uploads allowed: the youtube.upload scope was granted. */
   canUpload: boolean;
+  /** Making a video public is allowed (youtube.force-ssl), asked for apart from uploading. */
+  canPublish?: boolean;
   scopes: string[];
   channelTitle?: string;
   connectedAt?: string;
@@ -284,18 +286,23 @@ export interface YouTubeRelease {
   isShort: boolean;
   parts: Record<ReleasePart, ReleasePartState>;
   /** Where it came from: a Shorts package variant, a fragment, a plan item. */
-  from?: { kind: 'package' | 'repurpose' | 'plan'; id: string; variant?: number; label: string };
+  from?: { kind: 'package' | 'repurpose' | 'plan' | 'short_factory'; id: string; variant?: number; label: string };
   sources: { label: string; detail?: string }[];
   prompts: PromptRecord[];
   upload?: {
     status: 'pending' | 'uploading' | 'done' | 'failed';
     approvalId?: string;
     videoId?: string;
-    /** Always private: you make it public yourself in YouTube Studio. */
+    /** Always private at first. With publishAt, YouTube makes it public at that time. */
     privacy: 'private';
+    publishAt?: string;
     error?: string;
     at?: string;
   };
+  /** Moment you chose for a planned upload (ISO). Empty = stays private. */
+  publishAt?: string;
+  /** Making it public: its own approval, after the upload. */
+  publish?: { status: 'pending' | 'publishing' | 'done' | 'failed'; approvalId?: string; error?: string; at?: string };
   planId?: string;
   createdAt: string;
   updatedAt: string;

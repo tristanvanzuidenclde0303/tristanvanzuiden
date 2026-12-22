@@ -34,6 +34,7 @@ export const TOOL_NAMES = [
   'market.read',
   'youtube.approve_part',
   'youtube.upload',
+  'youtube.publish',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 

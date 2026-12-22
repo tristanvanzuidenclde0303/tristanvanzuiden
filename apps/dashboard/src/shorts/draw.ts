@@ -1,4 +1,4 @@
-import { SF_FPS, SF_HEIGHT, SF_WIDTH, type SfLayer, type SfRun, type SfShort } from '@sbos/types';
+import { SF_FPS, SF_HEIGHT, SF_WIDTH, type SfLayer, type SfPicture, type SfRun, type SfShort } from '@sbos/types';
 import { api } from '../api';
 import { drawText, FONT } from '../video/layers';
 import { drawScene } from './cartoon';
@@ -37,6 +37,19 @@ const breathe = () =>
     port2.postMessage(0);
   });
 
+const pictures = new Map<string, Promise<ImageBitmap>>();
+/** The background of a scene, loaded once. */
+export function loadPicture(p: SfPicture | undefined): Promise<ImageBitmap | undefined> {
+  if (!p) return Promise.resolve(undefined);
+  let have = pictures.get(p.sha256);
+  if (!have) {
+    have = api.assetBlob(p.assetId).then((b) => createImageBitmap(b));
+    pictures.set(p.sha256, have);
+    have.catch(() => pictures.delete(p.sha256));
+  }
+  return have;
+}
+
 export const CAPTION_Y = 0.755;
 const CAPTION_PX = 74;
 const CAPTION_WIDTH = 900;
@@ -60,22 +73,25 @@ export async function drawShort(run: SfRun, short: SfShort, onProgress: (pct: nu
   const total = counts.reduce((a, b) => a + b, 0) + s.captions.length;
   let done = 0;
   for (const [i, scene] of s.scenes.entries()) {
-    const pictures: Uint8Array<ArrayBuffer>[] = [];
+    const frames: Uint8Array<ArrayBuffer>[] = [];
+    const picture = await loadPicture(scene.picture).catch(() => {
+      throw new Error(`De achtergrond van scène ${i + 1} is niet te laden. Kies een andere of haal hem weg.`);
+    });
     for (let f = 0; f < counts[i]; f++) {
       signal.throwIfAborted();
-      drawScene(c, scene, f / SF_FPS, { demo: run.test });
-      pictures.push(jpeg(canvas));
+      drawScene(c, scene, f / SF_FPS, { demo: run.test, style: run.style, picture });
+      frames.push(jpeg(canvas));
       if (++done % 6 === 0) onProgress(Math.round((done / total) * 100));
       await breathe();
     }
-    await api.sfFrames(run.id, s.id, { version: s.version, client, scene: i }, new Blob(pictures));
+    await api.sfFrames(run.id, s.id, { version: s.version, client, scene: i }, new Blob(frames));
   }
   const layers: SfLayer[] = [];
   c.font = `700 ${CAPTION_PX}px ${FONT}`;
   for (const cue of s.captions) {
     signal.throwIfAborted();
     const widest = Math.max(...cue.text.split(' ').map((w) => c.measureText(w).width));
-    const png = await drawText(cue.text, { fontPx: captionPx(widest), color: '#ffffff', style: 'outline', maxWidth: CAPTION_WIDTH });
+    const png = await drawText(cue.text, { fontPx: captionPx(widest), color: run.style?.palette.white ?? '#ffffff', style: 'outline', maxWidth: CAPTION_WIDTH });
     const { sha256 } = await api.uploadVideoLayer(png);
     layers.push({ sha256, x: 0.5, y: CAPTION_Y, start: cue.start, end: cue.end, width: 0, height: 0 });
     onProgress(Math.round((++done / total) * 100));

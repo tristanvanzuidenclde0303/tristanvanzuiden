@@ -10,6 +10,8 @@ export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 export const YT_READ_SCOPES = ['https://www.googleapis.com/auth/youtube.readonly', 'https://www.googleapis.com/auth/yt-analytics.readonly'];
 /** Asked for separately, only when you choose to allow uploads. */
 export const YT_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload';
+/** Changing a video, such as making it public. Google has no smaller permission for that, so it is asked for last. */
+export const YT_PUBLISH_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
 
 export interface YouTubeTokens {
   accessToken?: string;
@@ -103,14 +105,14 @@ export class YouTubeOAuth {
     return this.options.redirectUri;
   }
 
-  status(): { signedIn: boolean; scopes: string[]; canUpload: boolean; connectedAt?: string } {
+  status(): { signedIn: boolean; scopes: string[]; canUpload: boolean; canPublish: boolean; connectedAt?: string } {
     const t = this.options.store.load();
     const scopes = t?.scopes ?? [];
-    return { signedIn: !!(t?.accessToken || t?.refreshToken), scopes, canUpload: scopes.includes(YT_UPLOAD_SCOPE), connectedAt: t?.connectedAt };
+    return { signedIn: !!(t?.accessToken || t?.refreshToken), scopes, canUpload: scopes.includes(YT_UPLOAD_SCOPE), canPublish: scopes.includes(YT_PUBLISH_SCOPE), connectedAt: t?.connectedAt };
   }
 
-  /** The Google sign-in address. upload=true asks only for the extra upload permission. */
-  start(returnTo: string, upload = false): { authorizeUrl: string } {
+  /** The Google sign-in address. upload and publish each ask for one extra permission, never on their own. */
+  start(returnTo: string, upload = false, publish = false): { authorizeUrl: string } {
     if (!this.configured) throw new YouTubeOAuthError('Zet eerst YOUTUBE_OAUTH_CLIENT_ID en YOUTUBE_OAUTH_CLIENT_SECRET in .env en herstart de app.');
     for (const [k, p] of this.pending) if (this.now() - p.createdAt > PENDING_MS) this.pending.delete(k);
     const state = b64url(randomBytes(24));
@@ -121,7 +123,7 @@ export class YouTubeOAuth {
       response_type: 'code',
       client_id: this.options.clientId!,
       redirect_uri: this.options.redirectUri,
-      scope: (upload ? [...YT_READ_SCOPES, YT_UPLOAD_SCOPE] : YT_READ_SCOPES).join(' '),
+      scope: [...YT_READ_SCOPES, ...(upload || publish ? [YT_UPLOAD_SCOPE] : []), ...(publish ? [YT_PUBLISH_SCOPE] : [])].join(' '),
       state,
       code_challenge: b64url(createHash('sha256').update(verifier).digest()),
       code_challenge_method: 'S256',

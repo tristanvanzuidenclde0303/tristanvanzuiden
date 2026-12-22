@@ -1,4 +1,4 @@
-import { SF_HEIGHT, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfProp, type SfRole, type SfScene, type SfSetting } from '@sbos/types';
+import { SF_HEIGHT, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfProp, type SfRole, type SfScene, type SfSetting, type StyleBible } from '@sbos/types';
 
 /**
  * The ChronoMischief look, drawn from scratch with shapes: dark stage, one yellow spotlight, round-headed figures
@@ -6,8 +6,11 @@ import { SF_HEIGHT, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, t
  */
 type Ctx = CanvasRenderingContext2D;
 
-const YELLOW = '#ffd60a';
-const INK = '#0a0910';
+// The Style Bible sets these at the start of every picture.
+let YELLOW = '#ffd60a';
+let INK = '#0a0910';
+let ACCENT = '#2f8cff';
+let LINE = 9;
 const FAR = '#201d33';
 const MID = '#2d2947';
 const NEAR = '#3d385e';
@@ -15,7 +18,7 @@ const SKIN = '#f3c9a2';
 const GROUND = 1300;
 const TAU = Math.PI * 2;
 
-function shape(c: Ctx, fill: string, path: () => void, line = 9) {
+function shape(c: Ctx, fill: string, path: () => void, line = LINE) {
   c.beginPath();
   path();
   c.fillStyle = fill;
@@ -34,9 +37,11 @@ const poly = (c: Ctx, pts: number[]) => {
 };
 const oval = (c: Ctx, x: number, y: number, rx: number, ry = rx, rot = 0) => c.ellipse(x, y, rx, ry, rot, 0, TAU);
 const flat = (c: Ctx, fill: string, path: () => void) => shape(c, fill, path, 0);
+/** The main colour, partly see-through. */
+const glowOf = (alpha: number) => `${YELLOW}${Math.round(alpha * 255).toString(16).padStart(2, '0')}`;
 
 function limb(c: Ctx, color: string, width: number, pts: number[]) {
-  for (const [w, col] of [[width + 14, INK], [width, color]] as const) {
+  for (const [w, col] of [[width + LINE * 1.55, INK], [width, color]] as const) {
     c.beginPath();
     c.moveTo(pts[0], pts[1]);
     if (pts.length === 6) c.quadraticCurveTo(pts[2], pts[3], pts[4], pts[5]);
@@ -49,7 +54,7 @@ function limb(c: Ctx, color: string, width: number, pts: number[]) {
 }
 
 // ---- stage ----
-const windowGlow = (c: Ctx, x: number, y: number, w = 34, h = 56) => flat(c, 'rgb(255 214 10 / 0.75)', () => c.roundRect(x - w / 2, y - h, w, h, [w / 2, w / 2, 3, 3]));
+const windowGlow = (c: Ctx, x: number, y: number, w = 34, h = 56) => flat(c, glowOf(0.75), () => c.roundRect(x - w / 2, y - h, w, h, [w / 2, w / 2, 3, 3]));
 const tower = (c: Ctx, x: number, w: number, h: number, col: string) =>
   flat(c, col, () => {
     c.rect(x - w / 2, GROUND - h, w, h);
@@ -104,7 +109,7 @@ const SETTINGS: Record<SfSetting, (c: Ctx, t: number) => void> = {
       c.rect(530, 320, 20, 110);
       c.rect(500, 350, 80, 20);
     });
-    flat(c, 'rgb(255 214 10 / 0.6)', () => oval(c, 540, 660, 66));
+    flat(c, glowOf(0.6), () => oval(c, 540, 660, 66));
     windowGlow(c, 350, 1000, 60, 160);
     windowGlow(c, 730, 1000, 60, 160);
   },
@@ -572,7 +577,7 @@ function camera(c: Ctx, scene: SfScene, t: number, dur: number) {
   const punch = 0.05 * Math.max(0, 1 - t / 0.25);
   const zoom = { static: 1.02, zoom_in: 1.02 + 0.16 * k, zoom_out: 1.18 - 0.16 * k, pan_left: 1.1, pan_right: 1.1, shake: 1.06 }[scene.camera] + punch;
   const jolt = scene.camera === 'shake' ? 13 * Math.max(0.25, 1 - t / 1.2) : 0;
-  const dx = scene.camera === 'pan_left' ? 45 - 90 * k : scene.camera === 'pan_right' ? -45 + 90 * k : jolt * Math.sin(t * 47);
+  const dx = scene.camera === 'pan_left' ? 28 - 56 * k : scene.camera === 'pan_right' ? -28 + 56 * k : jolt * Math.sin(t * 47);
   c.translate(SF_WIDTH / 2 + dx, 960 + jolt * Math.cos(t * 39));
   c.scale(zoom, zoom);
   c.translate(-SF_WIDTH / 2, -960);
@@ -601,31 +606,54 @@ function headline(c: Ctx, text: string, t: number) {
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   const w = c.measureText(text).width + px * 0.7;
+  flat(c, ACCENT, () => c.roundRect(-w / 2 + 14, -px * 0.75 + 16, w, px * 1.5, px * 0.28));
   flat(c, YELLOW, () => c.roundRect(-w / 2, -px * 0.75, w, px * 1.5, px * 0.28));
   c.fillStyle = INK;
   c.fillText(text, 0, px * 0.05);
   c.restore();
 }
 
+/** A picture from the Asset Library behind the figures. It moves less than they do, which gives depth. */
+function backdrop(c: Ctx, p: ImageBitmap, scene: SfScene, t: number, dur: number, dark: string) {
+  const k = Math.min(1, t / Math.max(0.1, dur)) - 0.5;
+  const scale = Math.max((SF_WIDTH * 1.24) / p.width, (SF_HEIGHT * 1.08) / p.height);
+  const drift = { pan_left: 50, pan_right: -50 }[scene.camera as string] ?? 18;
+  c.drawImage(p, SF_WIDTH / 2 - (p.width * scale) / 2 + drift * k, SF_HEIGHT / 2 - (p.height * scale) / 2, p.width * scale, p.height * scale);
+  // Darker below, so the figures and subtitles stay readable on any picture.
+  const shade = c.createLinearGradient(0, 700, 0, SF_HEIGHT);
+  shade.addColorStop(0, `${dark}00`);
+  shade.addColorStop(0.45, `${dark}99`);
+  shade.addColorStop(1, `${dark}ee`);
+  c.fillStyle = shade;
+  c.fillRect(-200, 0, SF_WIDTH + 400, SF_HEIGHT + 200);
+}
+
 /** Draws one picture of a scene at time t (seconds in the scene). demo puts the DEMO DATA label in the picture itself. */
-export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: boolean } = {}) {
+export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: boolean; style?: StyleBible; picture?: ImageBitmap } = {}) {
+  const look = opts.style;
+  YELLOW = look?.palette.main ?? '#ffd60a';
+  INK = look && look.palette.dark !== '#07070c' ? look.palette.dark : '#0a0910';
+  ACCENT = look?.palette.accent ?? '#2f8cff';
+  LINE = look?.lineWidth ?? 9;
+  const dark = look?.palette.dark ?? '#07070c';
   const dur = scene.durationSec ?? 3;
   c.setTransform(1, 0, 0, 1, 0, 0);
   const sky = c.createLinearGradient(0, 0, 0, SF_HEIGHT);
-  sky.addColorStop(0, '#07070c');
+  sky.addColorStop(0, dark);
   sky.addColorStop(0.7, '#14121f');
-  sky.addColorStop(1, '#07070c');
+  sky.addColorStop(1, dark);
   c.fillStyle = sky;
   c.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
   c.save();
   camera(c, scene, t, dur);
   const glow = c.createRadialGradient(540, 840, 60, 540, 840, 620);
-  glow.addColorStop(0, 'rgb(255 214 10 / 0.3)');
-  glow.addColorStop(1, 'rgb(255 214 10 / 0)');
+  glow.addColorStop(0, glowOf(0.3));
+  glow.addColorStop(1, glowOf(0));
   c.fillStyle = glow;
   c.fillRect(-200, 0, SF_WIDTH + 400, SF_HEIGHT);
-  SETTINGS[scene.setting](c, t);
-  if (scene.setting !== 'sea') {
+  if (opts.picture) backdrop(c, opts.picture, scene, t, dur, dark);
+  else SETTINGS[scene.setting](c, t);
+  if (scene.setting !== 'sea' && !opts.picture) {
     flat(c, '#110f1a', () => c.rect(-200, GROUND - 20, SF_WIDTH + 400, SF_HEIGHT));
     flat(c, YELLOW, () => c.rect(-200, GROUND - 22, SF_WIDTH + 400, 7));
   }

@@ -87,7 +87,8 @@ export interface Mix {
   voiceLevel: number;
 }
 
-export function mixTrack(scenes: MixScene[]): Mix {
+/** music: a WAV from the Asset Library, looped quietly under the voice in place of the own rhythm. */
+export function mixTrack(scenes: MixScene[], music?: Buffer): Mix {
   const durationSec = scenes.reduce((n, s) => n + s.durationSec, 0);
   const total = Math.round(durationSec * RATE);
   const speech = new Float32Array(total);
@@ -98,7 +99,7 @@ export function mixTrack(scenes: MixScene[]): Mix {
     if (s.voice) {
       const { samples, rate } = readWav(s.voice);
       const n = Math.floor((samples.length / rate) * RATE);
-      for (let i = 0; i < n && from + i < total; i++) speech[from + i] += samples[Math.floor((i * rate) / RATE)] ?? 0;
+      for (let i = 0; i < n && from + i < total; i++) speech[from + i] += sampleAt(samples, (i * rate) / RATE);
     }
     if (s.sfx !== 'none') {
       const [len, f] = SFX[s.sfx];
@@ -106,9 +107,16 @@ export function mixTrack(scenes: MixScene[]): Mix {
     }
     at += s.durationSec;
   }
+  const track = music ? readWav(music) : undefined;
+  if (track?.samples.length) {
+    let peak = 0.05;
+    for (const s of track.samples) peak = Math.max(peak, Math.abs(s));
+    const n = Math.floor((track.samples.length / track.rate) * RATE);
+    for (let i = 0; i < total; i++) out[i] += (sampleAt(track.samples, ((i % n) * track.rate) / RATE) / peak) * 0.11 * Math.min(1, (total - i) / RATE);
+  }
   // A quiet plucked bass, two notes a second.
   const notes = [98, 147, 117, 147, 87, 131, 110, 147];
-  for (let i = 0; i < total; i++) {
+  for (let i = 0; !track && i < total; i++) {
     const beat = Math.floor((i / RATE) * 2);
     const t = i / RATE - beat / 2;
     const f = notes[beat % notes.length];
@@ -117,6 +125,13 @@ export function mixTrack(scenes: MixScene[]): Mix {
   const { longest, level } = speechStats(speech);
   for (let i = 0; i < total; i++) out[i] = Math.tanh(out[i] + speech[i]);
   return { wav: writeWav(out), durationSec, longestSilenceSec: longest, voiceLevel: level };
+}
+
+/** Between two samples, so a voice at another rate stays clean. */
+function sampleAt(samples: Float32Array, at: number): number {
+  const i = Math.floor(at);
+  const a = samples[i] ?? 0;
+  return a + ((samples[i + 1] ?? a) - a) * (at - i);
 }
 
 function speechStats(speech: Float32Array): { longest: number; level: number } {

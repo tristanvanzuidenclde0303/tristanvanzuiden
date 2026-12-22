@@ -67,6 +67,11 @@ export interface Asset {
   licence?: string;
   /** Where the original and its licence can be found. */
   downloadUrl?: string;
+  licenceUrl?: string;
+  /** Text that has to be shown with it, e.g. the maker of a CC BY picture. */
+  credit?: string;
+  /** The AI model that made it. */
+  model?: string;
   rights: AssetRights;
   /** You checked the licence yourself (required for anything from the internet). */
   licenceVerified: boolean;

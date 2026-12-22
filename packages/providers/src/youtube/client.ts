@@ -36,12 +36,15 @@ export interface UploadInput {
   title: string;
   description: string;
   tags: string[];
+  /** ISO time at which YouTube makes the private video public. Left out: it stays private. */
+  publishAt?: string;
 }
 
 /**
  * Your own channel through the official APIs, signed in with Google.
  * Reading uses youtube.readonly and yt-analytics.readonly; upload() needs youtube.upload and is only
- * called by the upload tool after you approved it. Uploads are always private.
+ * called by the upload tool after you approved it. Uploads are always private; with a publishAt that you approved,
+ * YouTube makes the video public at that time.
  */
 export interface YouTubeChannelApi {
   readonly demo: boolean;
@@ -51,6 +54,8 @@ export interface YouTubeChannelApi {
   analytics(q: AnalyticsQuery): Promise<AnalyticsRow[]>;
   upload(input: UploadInput): Promise<{ videoId: string }>;
   setThumbnail(videoId: string, image: { path: string; mime: string }): Promise<void>;
+  /** Makes one of your own videos public. Only called by the publish tool, after its own approval. */
+  publish?(videoId: string): Promise<void>;
 }
 
 export class YouTubeApiError extends Error {
@@ -130,6 +135,8 @@ export class OAuthYouTubeApi implements YouTubeChannelApi {
 
   /** Resumable upload (the documented protocol). privacyStatus is fixed to private. */
   async upload(input: UploadInput): Promise<{ videoId: string }> {
+    // YouTube publishes at once when this time has passed, so a late one is refused here too.
+    if (input.publishAt && !(Date.parse(input.publishAt) > Date.now())) throw new YouTubeApiError('Het geplande moment is al voorbij. Er is niets geüpload.');
     const size = statSync(input.path).size;
     const start = await this.fetchImpl(`${UPLOAD_API}/videos?uploadType=resumable&part=snippet,status`, {
       method: 'POST',
@@ -141,7 +148,7 @@ export class OAuthYouTubeApi implements YouTubeChannelApi {
       },
       body: JSON.stringify({
         snippet: { title: input.title, description: input.description, tags: input.tags, categoryId: '22' },
-        status: { privacyStatus: 'private', selfDeclaredMadeForKids: false },
+        status: { privacyStatus: 'private', selfDeclaredMadeForKids: false, ...(input.publishAt ? { publishAt: input.publishAt } : {}) },
       }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -168,6 +175,20 @@ export class OAuthYouTubeApi implements YouTubeChannelApi {
       body: Readable.toWeb(createReadStream(image.path)) as unknown as BodyInit,
       duplex: 'half',
     } as RequestInit);
+    if (!res.ok) throw await apiError(res);
+  }
+
+  async publish(videoId: string): Promise<void> {
+    // An update replaces the whole status part, so the other settings of the video are sent back as they were.
+    const cur = (await this.get<{ items?: { status: Record<string, unknown> }[] }>(`${DATA_API}/videos?part=status&id=${encodeURIComponent(videoId)}`)).items?.[0]?.status;
+    if (!cur) throw new YouTubeApiError('Deze video staat niet (meer) op je kanaal.', 404);
+    const keep = Object.fromEntries(['embeddable', 'license', 'publicStatsViewable', 'selfDeclaredMadeForKids', 'containsSyntheticMedia'].flatMap((k) => (cur[k] === undefined ? [] : [[k, cur[k]]])));
+    const res = await this.fetchImpl(`${DATA_API}/videos?part=status`, {
+      method: 'PUT',
+      headers: { authorization: await this.auth(), 'content-type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({ id: videoId, status: { ...keep, privacyStatus: 'public' } }),
+      signal: AbortSignal.timeout(30_000),
+    });
     if (!res.ok) throw await apiError(res);
   }
 }
@@ -248,6 +269,8 @@ export class MockYouTubeChannelApi implements YouTubeChannelApi {
     const older = Date.parse(q.endDate) < this.now().getTime() - 3 * 86_400_000;
     const f = older ? 0.8 : 1;
     const dims = q.dimensions ?? [];
+    if (dims[0] === 'elapsedVideoTimeRatio')
+      return Array.from({ length: 100 }, (_, i) => ({ elapsedVideoTimeRatio: (i + 1) / 100, audienceWatchRatio: Math.round((1.05 - i * 0.005 - (i > 40 ? 0.12 : 0)) * 100) / 100, relativeRetentionPerformance: 0.6 }));
     if (dims[0] === 'day')
       return Array.from({ length: days }, (_, i) => ({
         day: new Date(Date.parse(q.startDate) + i * 86_400_000).toISOString().slice(0, 10),
@@ -270,6 +293,7 @@ export class MockYouTubeChannelApi implements YouTubeChannelApi {
         averageViewPercentage: v.isShort ? 78 - i * 3 : 41 - i * 4,
         likes: Math.round((v.likes ?? 0) * 0.4),
         comments: Math.round((v.comments ?? 0) * 0.4),
+        shares: Math.round((v.likes ?? 0) * 0.05),
         subscribersGained: 20 - i * 2,
       }));
     return [
@@ -280,6 +304,7 @@ export class MockYouTubeChannelApi implements YouTubeChannelApi {
         averageViewPercentage: older ? 44 : 39,
         likes: Math.round(70 * days * f),
         comments: Math.round(9 * days * f),
+        shares: Math.round(4 * days * f),
         subscribersGained: Math.round(8 * days * f),
         subscribersLost: Math.round(1.5 * days),
       },

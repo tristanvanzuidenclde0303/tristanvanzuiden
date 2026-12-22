@@ -15,11 +15,12 @@ const PART_LABEL: Record<ReleasePart, string> = { title: 'Titel', description: '
 interface Deps {
   store: BrainStore;
   now: () => Date;
-  execute: (tool: 'youtube.approve_part' | 'youtube.upload', input: unknown, rationale: string) => Promise<ToolResult>;
+  execute: (tool: 'youtube.approve_part' | 'youtube.upload' | 'youtube.publish', input: unknown, rationale: string) => Promise<ToolResult>;
   approval: (id: string) => Promise<ApprovalRequest | undefined>;
   reject: (id: string, note: string) => Promise<unknown>;
   api: () => YouTubeChannelApi | undefined;
   canUpload: () => boolean;
+  canPublish: () => boolean;
   asset: (id: string) => VideoAsset | undefined;
   /** A file on disk with the asset's bytes (the stored file, or a temporary copy). */
   filePath: (asset: VideoAsset) => { path: string; cleanup?: () => void };
@@ -29,12 +30,13 @@ interface Deps {
 export type ReleaseInput = Partial<Pick<YouTubeRelease, 'title' | 'description' | 'tags' | 'videoAssetId' | 'thumbnailAssetId' | 'thumbnailConcept' | 'isShort' | 'planId'>>;
 
 const fresh = (): YouTubeRelease['parts'] => ({ title: { status: 'draft' }, description: { status: 'draft' }, thumbnail: { status: 'draft' }, video: { status: 'draft' } });
+const when = (iso: string) => new Date(iso).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
 const sha = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32);
 
 /**
  * One YouTube video, ready to go: title, description, thumbnail and video, each approved on its own in the
- * Approval Center. Changing a part after approval needs a new approval. Uploading is a separate approval
- * and always private; this app never makes a video public.
+ * Approval Center. Changing a part after approval needs a new approval. Uploading is a separate approval:
+ * private, or private until a moment you planned. Making a private video public is one more approval.
  */
 export class YouTubeReleaseService implements YouTubeReleasePort {
   constructor(private readonly deps: Deps) {}
@@ -58,7 +60,7 @@ export class YouTubeReleaseService implements YouTubeReleasePort {
   }
 
   private uploadHash(r: YouTubeRelease): string {
-    return sha(RELEASE_PARTS.map((p) => this.hashOf(r, p)).join('|'));
+    return sha([...RELEASE_PARTS.map((p) => this.hashOf(r, p)), ...(r.publishAt ? [`at:${r.publishAt}`] : [])].join('|'));
   }
 
   private save(r: YouTubeRelease): YouTubeRelease {
@@ -95,7 +97,15 @@ export class YouTubeReleaseService implements YouTubeReleasePort {
         changed = true;
       }
     }
-    return changed ? this.save({ ...r, parts, upload }) : r;
+    let publish = r.publish;
+    if (publish?.status === 'pending' && publish.approvalId) {
+      const a = await this.deps.approval(publish.approvalId);
+      if (!a || a.status === 'rejected' || a.status === 'failed') {
+        publish = a?.status === 'failed' ? { ...publish, status: 'failed', error: a.error } : undefined;
+        changed = true;
+      }
+    }
+    return changed ? this.save({ ...r, parts, upload, publish }) : r;
   }
 
   async list(): Promise<YouTubeRelease[]> {
@@ -210,6 +220,7 @@ export class YouTubeReleaseService implements YouTubeReleasePort {
     if (r.upload?.status === 'uploading') throw new YouTubeError('Deze video wordt nu geüpload.', 409);
     for (const p of RELEASE_PARTS) if (r.parts[p].status === 'pending' && r.parts[p].approvalId) await this.deps.reject(r.parts[p].approvalId!, 'Ingetrokken: release verwijderd.').catch(() => undefined);
     if (r.upload?.status === 'pending' && r.upload.approvalId) await this.deps.reject(r.upload.approvalId, 'Ingetrokken: release verwijderd.').catch(() => undefined);
+    if (r.publish?.status === 'pending' && r.publish.approvalId) await this.deps.reject(r.publish.approvalId, 'Ingetrokken: release verwijderd.').catch(() => undefined);
     if (r.planId) this.linkPlan(r.planId, { releaseId: undefined });
     return { deleted: this.deps.store.deleteDocument(RELEASES, id) };
   }
@@ -239,18 +250,40 @@ export class YouTubeReleaseService implements YouTubeReleasePort {
     return this.save(r);
   }
 
-  /** The upload request. Only possible when all four parts are approved as they are now. */
-  async requestUpload(id: string): Promise<YouTubeRelease> {
-    const r = await this.get(id);
+  /** The upload request. Only possible when all four parts are approved as they are now. publishAt = planned moment. */
+  async requestUpload(id: string, publishAt?: string): Promise<YouTubeRelease> {
+    const r: YouTubeRelease = { ...(await this.get(id)), publishAt: publishAt ? this.moment(publishAt) : undefined };
     if (r.upload?.status === 'done') throw new YouTubeError('Deze video is al geüpload.', 409);
     if (r.upload?.status === 'pending' || r.upload?.status === 'uploading') throw new YouTubeError('De upload wacht al op je goedkeuring of loopt.', 409);
     const open = RELEASE_PARTS.filter((p) => r.parts[p].status !== 'approved' || r.parts[p].approvedHash !== this.hashOf(r, p));
     if (open.length) throw new YouTubeError(`Keur eerst goed: ${open.map((p) => PART_LABEL[p].toLowerCase()).join(', ')}.`, 409);
     if (!this.deps.api()) throw new YouTubeError('YouTube is niet verbonden. Log in met Google onder Kanaal.', 409);
     if (!this.deps.canUpload()) throw new YouTubeError('Uploads zijn nog niet toegestaan. Kies onder Kanaal "Uploads toestaan" en geef Google toestemming.', 409);
-    const res = await this.deps.execute('youtube.upload', { releaseId: r.id, hash: this.uploadHash(r) }, `Je vroeg om "${r.title}" privé te uploaden naar je YouTube-kanaal.`);
+    this.save(r); // the approval reads the planned moment from here
+    const res = await this.deps.execute('youtube.upload', { releaseId: r.id, hash: this.uploadHash(r) }, r.publishAt ? `Je vroeg om "${r.title}" te uploaden en gepland openbaar te maken op ${when(r.publishAt)}.` : `Je vroeg om "${r.title}" privé te uploaden naar je YouTube-kanaal.`);
     if (res.status !== 'pending_approval') throw new YouTubeError(res.status === 'error' ? res.error : 'Onverwacht antwoord.', 400);
-    return this.save({ ...r, upload: { status: 'pending', approvalId: res.approvalId, privacy: 'private' } });
+    return this.save({ ...r, upload: { status: 'pending', approvalId: res.approvalId, privacy: 'private', publishAt: r.publishAt } });
+  }
+
+  /** YouTube publishes at once when the moment has passed, so it has to be clearly in the future. */
+  private moment(iso: string): string {
+    const t = Date.parse(iso);
+    const now = this.deps.now().getTime();
+    if (!Number.isFinite(t) || t < now + 30 * 60_000) throw new YouTubeError('Kies een moment dat minstens een half uur in de toekomst ligt.', 422);
+    if (t > now + 365 * 86_400_000) throw new YouTubeError('Kies een moment binnen een jaar.', 422);
+    return new Date(t).toISOString();
+  }
+
+  /** Asks to make the uploaded video public, after you looked at it on YouTube. */
+  async requestPublish(id: string): Promise<YouTubeRelease> {
+    const r = await this.get(id);
+    if (r.upload?.status !== 'done' || !r.upload.videoId) throw new YouTubeError('Upload de video eerst privé en bekijk hem op YouTube.', 409);
+    if (r.publish && r.publish.status !== 'failed') throw new YouTubeError(r.publish.status === 'done' ? 'Deze video is al openbaar.' : 'De publicatie wacht al op je goedkeuring.', 409);
+    if (!this.deps.api()?.publish) throw new YouTubeError('YouTube is niet verbonden. Log in met Google onder Kanaal.', 409);
+    if (!this.deps.canPublish()) throw new YouTubeError('Publiceren vanuit deze app is nog niet toegestaan. Kies onder Kanaal "Publiceren toestaan", of zet de video zelf openbaar in YouTube Studio.', 409);
+    const res = await this.deps.execute('youtube.publish', { releaseId: r.id, videoId: r.upload.videoId }, `Je vroeg om "${r.title}" openbaar te maken.`);
+    if (res.status !== 'pending_approval') throw new YouTubeError(res.status === 'error' ? res.error : 'Onverwacht antwoord.', 400);
+    return this.save({ ...r, publish: { status: 'pending', approvalId: res.approvalId } });
   }
 
   private linkPlan(planId: string, patch: Partial<Pick<PlannedVideo, 'releaseId' | 'videoId'>>) {
@@ -289,7 +322,7 @@ export class YouTubeReleaseService implements YouTubeReleasePort {
     return this.save({ ...r, parts: { ...r.parts, [part]: { status: 'approved', approvalId: r.parts[part].approvalId, approvedHash: hash, decidedAt: at } } });
   }
 
-  async describeUpload(releaseId: string): Promise<{ preview: string; target: string; files: { path: string; change: string }[] }> {
+  async describeUpload(releaseId: string): Promise<{ preview: string; target: string; files: { path: string; change: string }[]; publishAt?: string }> {
     const r = this.raw(releaseId);
     const video = r.videoAssetId ? this.deps.asset(r.videoAssetId) : undefined;
     const thumb = r.thumbnailAssetId ? this.deps.asset(r.thumbnailAssetId) : undefined;
@@ -299,11 +332,12 @@ export class YouTubeReleaseService implements YouTubeReleasePort {
       r.tags.length ? `\nTags: ${r.tags.join(', ')}` : '',
       `\nVideo: ${video?.name ?? '?'}${r.isShort ? ' (Short)' : ''}`,
       `Thumbnail: ${thumb ? thumb.name : 'geen afbeelding: YouTube kiest zelf een beeld'}`,
-      '\nZichtbaarheid: PRIVÉ. Alleen jij ziet de video. Openbaar zetten doe je zelf in YouTube Studio.',
+      r.publishAt ? `\nZichtbaarheid: PRIVÉ tot ${when(r.publishAt)}. Dan maakt YouTube de video vanzelf OPENBAAR.` : '\nZichtbaarheid: PRIVÉ. Alleen jij ziet de video. Openbaar maken vraagt daarna een aparte goedkeuring.',
     ].join('\n');
     return {
       preview,
-      target: `Je eigen YouTube-kanaal (privé): "${r.title}"`,
+      publishAt: r.publishAt ? when(r.publishAt) : undefined,
+      target: `Je eigen YouTube-kanaal (${r.publishAt ? 'gepland' : 'privé'}): "${r.title}"`,
       files: [video && { path: video.name, change: 'wordt geüpload naar YouTube' }, thumb && { path: thumb.name, change: 'wordt de thumbnail' }].filter((x): x is { path: string; change: string } => !!x),
     };
   }
@@ -318,10 +352,11 @@ export class YouTubeReleaseService implements YouTubeReleasePort {
     if (!this.deps.canUpload()) throw new Error('Uploads zijn niet toegestaan door Google. Kies "Uploads toestaan".');
     const video = r.videoAssetId ? this.deps.asset(r.videoAssetId) : undefined;
     if (!video) throw new Error('Het videobestand bestaat niet meer in Video Studio.');
+    if (r.publishAt && Date.parse(r.publishAt) <= this.deps.now().getTime() + 5 * 60_000) throw new Error('Het geplande moment is (bijna) voorbij. Kies een nieuw moment en vraag de upload opnieuw aan.');
     this.save({ ...r, upload: { ...(r.upload ?? { privacy: 'private' }), status: 'uploading', privacy: 'private' } });
     const file = this.deps.filePath(video);
     try {
-      const { videoId } = await api.upload({ path: file.path, mime: video.mime, title: r.title, description: r.description, tags: r.tags });
+      const { videoId } = await api.upload({ path: file.path, mime: video.mime, title: r.title, description: r.description, tags: r.tags, ...(r.publishAt ? { publishAt: r.publishAt } : {}) });
       let thumbError: string | undefined;
       const thumb = r.thumbnailAssetId ? this.deps.asset(r.thumbnailAssetId) : undefined;
       if (thumb) {
@@ -335,12 +370,36 @@ export class YouTubeReleaseService implements YouTubeReleasePort {
         }
       }
       if (r.planId) this.linkPlan(r.planId, { videoId });
-      return this.save({ ...this.raw(releaseId), upload: { status: 'done', approvalId: r.upload?.approvalId, videoId, privacy: 'private', error: thumbError, at: this.deps.now().toISOString() } });
+      return this.save({ ...this.raw(releaseId), upload: { status: 'done', approvalId: r.upload?.approvalId, videoId, privacy: 'private', publishAt: r.publishAt, error: thumbError, at: this.deps.now().toISOString() } });
     } catch (err) {
       this.save({ ...this.raw(releaseId), upload: { status: 'failed', approvalId: r.upload?.approvalId, privacy: 'private', error: (err as Error).message } });
       throw err;
     } finally {
       file.cleanup?.();
     }
+  }
+
+  async describePublish(releaseId: string): Promise<{ preview: string; target: string }> {
+    const r = this.raw(releaseId);
+    return {
+      preview: [`Titel: ${r.title}`, `\nBeschrijving:\n${r.description}`, `\nVideo: https://www.youtube.com/watch?v=${r.upload?.videoId ?? '?'}`, '\nZichtbaarheid wordt: OPENBAAR. Iedereen kan de video dan zien. Bekijk hem eerst zelf op YouTube.'].join('\n'),
+      target: `Je eigen YouTube-kanaal: "${r.title}"`,
+    };
+  }
+
+  async publish(releaseId: string, videoId: string): Promise<YouTubeRelease> {
+    const r = this.raw(releaseId);
+    if (r.upload?.status !== 'done' || r.upload.videoId !== videoId) throw new Error('Deze video hoort niet (meer) bij deze release.');
+    const api = this.deps.api();
+    if (!api || api.demo || !api.publish) throw new Error(api?.demo ? 'In Demo Mode wordt er nooit iets gepubliceerd.' : 'YouTube is niet verbonden. Log opnieuw in met Google.');
+    if (!this.deps.canPublish()) throw new Error('Publiceren is niet toegestaan door Google. Kies "Publiceren toestaan".');
+    this.save({ ...r, publish: { ...r.publish, status: 'publishing' } });
+    try {
+      await api.publish(videoId);
+    } catch (err) {
+      this.save({ ...this.raw(releaseId), publish: { approvalId: r.publish?.approvalId, status: 'failed', error: (err as Error).message } });
+      throw err;
+    }
+    return this.save({ ...this.raw(releaseId), publish: { approvalId: r.publish?.approvalId, status: 'done', at: this.deps.now().toISOString() } });
   }
 }

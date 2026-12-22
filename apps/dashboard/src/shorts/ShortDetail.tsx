@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { SF_CAMERA_LABELS, SF_HEIGHT, SF_SETTING_LABELS, SF_SFX_LABELS, SF_WIDTH, estimateLineSec, type SfCheck, type SfPart, type SfRun, type SfScene, type SfShort, type SfSource } from '@sbos/types';
+import { SF_ANALYTICS_PLAN, SF_CAMERA_LABELS, SF_CLAIM_LABELS, SF_CONFIRM, SF_HEIGHT, SF_HOOK_CRITERIA, SF_HOOK_LABELS, SF_NO_GUARANTEE, SF_SETTING_LABELS, SF_SFX_LABELS, SF_WIDTH, estimateLineSec, shortReport, type Asset, type SfCheck, type SfConfirm, type SfPart, type SfRun, type SfScene, type SfShort, type SfSource, type StyleBible } from '@sbos/types';
 import { Button, Chip, ErrorState, Panel } from '@sbos/ui';
-import { api } from '../api';
+import { api, type SfPick } from '../api';
 import { Tabs } from '../components/Tabs';
-import { useAction } from '../useApi';
+import { useAction, useApi } from '../useApi';
 import { drawScene } from './cartoon';
+import { CostQuestion, useCostly } from './costly';
+import { loadPicture } from './draw';
 
 const TABS = [
   { id: 'story', label: 'Script en scènes' },
   { id: 'words', label: 'Titel en tekst' },
-  { id: 'sources', label: 'Bronnen' },
+  { id: 'sources', label: 'Bronnen en feiten' },
+  { id: 'rights', label: 'Muziek en rechten' },
   { id: 'checks', label: 'Controle' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -22,7 +25,7 @@ const STRENGTH: Record<SfSource['strength'], { label: string; tone: 'mint' | 'bl
 const CHECK: Record<SfCheck['state'], { sign: string; label: string }> = { ok: { sign: '✓', label: 'in orde' }, warn: { sign: '!', label: 'let op' }, fail: { sign: '×', label: 'fout' }, todo: { sign: '–', label: 'niet gecontroleerd' } };
 
 /** The scene as it will look, drawn small. */
-function SceneThumb({ scene, demo }: { scene: SfScene; demo: boolean }) {
+function SceneThumb({ scene, demo, style }: { scene: SfScene; demo: boolean; style?: StyleBible }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const big = document.createElement('canvas');
@@ -31,26 +34,165 @@ function SceneThumb({ scene, demo }: { scene: SfScene; demo: boolean }) {
     const c = big.getContext('2d');
     const out = ref.current?.getContext('2d');
     if (!c || !out) return;
-    drawScene(c, scene, 0.9, { demo });
-    out.drawImage(big, 0, 0, 216, 384);
-  }, [scene, demo]);
+    let on = true;
+    // Without the picture the drawn background shows; making the video does report a missing one.
+    void loadPicture(scene.picture)
+      .catch(() => undefined)
+      .then((picture) => {
+        if (!on) return;
+        drawScene(c, scene, 0.9, { demo, style, picture });
+        out.drawImage(big, 0, 0, 216, 384);
+      });
+    return () => {
+      on = false;
+    };
+  }, [scene, demo, style]);
   return <canvas ref={ref} width={216} height={384} className="sf-thumb" role="img" aria-label={scene.visual} />;
+}
+
+function CheckList({ list }: { list: SfCheck[] }) {
+  return (
+    <ul className="sf-checks">
+      {list.map((c) => (
+        <li key={c.id} className={`is-${c.state}`}>
+          <span className="sf-checks__sign" aria-hidden="true">
+            {CHECK[c.state].sign}
+          </span>
+          <strong>
+            {c.label}
+            <span className="sr-only">: {CHECK[c.state].label}</span>
+          </strong>
+          <span className="muted">{c.detail}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface PartProps {
+  run: SfRun;
+  short: SfShort;
+  busy: boolean;
+  onDone: () => void;
+}
+
+/** The background of one scene: drawn, from your library, or made by AI. The figures stay the same. */
+function Background({ run, short, scene, busy, onDone }: PartProps & { scene: number }) {
+  const [open, setOpen] = useState(false);
+  const now = short.scenes[scene].picture;
+  return (
+    <div className="sf-background">
+      <Button small aria-expanded={open} aria-label={`Achtergrond van scène ${scene + 1}`} onClick={() => setOpen(!open)}>
+        {now ? 'Achtergrond: beeld' : 'Achtergrond: getekend'}
+      </Button>
+      {open && <BackgroundPicker run={run} short={short} scene={scene} busy={busy} onDone={() => (setOpen(false), onDone())} />}
+    </div>
+  );
+}
+
+function BackgroundPicker({ run, short, scene, busy, onDone }: PartProps & { scene: number }) {
+  const library = useApi(() => api.assets(), []);
+  const connectors = useApi(() => api.connectors(), []);
+  const set = useAction(api.sfPicture);
+  const [made, setMade] = useState<Asset[]>([]);
+  const make = useCostly((costOk) => api.sfVariants(run.id, short.id, { scene, count: 2, costOk }), setMade);
+  const images = [...made, ...(library.data ?? []).filter((a) => /^image\/(jpeg|png|webp)$/.test(a.file?.mime ?? '') && !made.some((m) => m.id === a.id))].slice(0, 12);
+  const canPaint = !run.test && !!connectors.data?.some((c) => c.id === 'openai-images' && c.enabled);
+  const use = (assetId: string | null) => void set.run(run.id, short.id, scene, assetId).then((r) => r && onDone());
+  return (
+    <div className="stack-s">
+      <div className="inline-actions">
+        {short.scenes[scene].picture && (
+          <Button small disabled={busy || set.busy} onClick={() => use(null)}>
+            Weer tekenen
+          </Button>
+        )}
+        {canPaint && (
+          <Button small disabled={busy || make.busy} onClick={() => make.run()}>
+            {make.busy ? 'Beelden maken…' : 'Maak 2 AI-varianten'}
+          </Button>
+        )}
+      </div>
+      <CostQuestion action={make} />
+      {images.length > 0 ? (
+        <ul className="sf-library">
+          {images.map((a) => (
+            <li key={a.id}>
+              <button type="button" disabled={busy || set.busy} onClick={() => use(a.id)}>
+                <LibraryImage id={a.id} />
+                <span className="small">{a.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small muted">
+          Nog geen beelden in je <a href="#/assets">Asset Library</a>. Gratis beelden zoek je in <a href="#/settings">Settings</a>.
+        </p>
+      )}
+      {(set.error ?? make.error ?? library.error) && <p className="sf-warn small">{set.error ?? make.error ?? library.error}</p>}
+    </div>
+  );
+}
+
+function LibraryImage({ id }: { id: string }) {
+  const url = useApi(() => api.assetFileUrl(id), [id]);
+  return url.data ? <img src={url.data} alt="" loading="lazy" /> : <span className="sf-library__empty" />;
+}
+
+function Music({ run, short, busy, onDone }: PartProps) {
+  const library = useApi(() => api.assets(), []);
+  const set = useAction(api.sfMusic);
+  const songs = (library.data ?? []).filter((a) => a.kind === 'audio' && a.file);
+  return (
+    <label className="sf-music">
+      <span>Muziek onder de stem</span>
+      <select className="ui-select" value={short.music?.assetId ?? ''} disabled={busy || set.busy} onChange={(e) => void set.run(run.id, short.id, e.target.value || null).then((r) => r && onDone())}>
+        <option value="">Eigen ritme van de app</option>
+        {short.music && !songs.some((a) => a.id === short.music!.assetId) && <option value={short.music.assetId}>{short.music.name}</option>}
+        {songs.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+      <span className="small muted">Alleen muziek met bekende rechten wordt geaccepteerd.</span>
+      {set.error && <span className="sf-warn small">{set.error}</span>}
+    </label>
+  );
 }
 
 export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort; onDone: () => void }) {
   const [tab, setTab] = useState<Tab>('story');
   const [note, setNote] = useState('');
-  const redo = useAction(api.sfRedo);
-  const choose = useAction(api.sfChoose);
+  const redo = useCostly(
+    (costOk, body: { part: SfPart; scene?: number; note?: string }) => api.sfRedo(run.id, short.id, { ...body, costOk }),
+    () => (setNote(''), onDone()),
+  );
+  const choose = useCostly((costOk, body: SfPick) => api.sfChoose(run.id, short.id, { ...body, costOk }), onDone);
+  const confirm = useAction(api.sfConfirm);
+  const youtube = useAction(api.sfToYouTube);
   const download = useAction(api.downloadVideoAsset);
   const busy = redo.busy || choose.busy || !!run.busy;
-  const again = (part: SfPart, scene?: number) => void redo.run(run.id, short.id, { part, scene, note: note || undefined }).then((r) => r && (setNote(''), onDone()));
-  const pick = (body: { titleIndex?: number; hookIndex?: number }) => void choose.run(run.id, short.id, body).then((r) => r && onDone());
+  const again = (part: SfPart, scene?: number) => redo.run({ part, scene, note: note || undefined });
+  const pick = (body: SfPick) => choose.run(body);
+  const report = short.checks.length ? shortReport(short) : [];
+  const problem = redo.error ?? choose.error ?? download.error ?? confirm.error;
   const name = `short-${short.titles[short.titleIndex].replace(/[^\w]+/g, '-').toLowerCase().slice(0, 50)}`;
   const save = (id: string | undefined, ext: string) => id && void download.run({ id, name: `${run.test ? 'DEMO-' : ''}${name}.${ext}` });
 
   return (
     <Panel title={short.titles[short.titleIndex]}>
+      {report.length > 0 && (
+        <ul className="sf-report" aria-label="Kwaliteitscontrole">
+          {report.map((l) => (
+            <li key={l.id} className={l.ok ? 'is-ok' : 'is-open'} title={l.why.join(' ')}>
+              {l.label}
+            </li>
+          ))}
+          <li className="is-open">Approval vereist</li>
+        </ul>
+      )}
       {short.warnings.length > 0 && (
         <ul className="sf-warnings" aria-label="Waarschuwingen">
           {short.warnings.map((w) => (
@@ -76,7 +218,9 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
           Hele Short opnieuw
         </Button>
       </div>
-      {(redo.error ?? choose.error ?? download.error) && <ErrorState error={(redo.error ?? choose.error ?? download.error)!} />}
+      <CostQuestion action={redo} />
+      <CostQuestion action={choose} />
+      {problem && <ErrorState error={problem} />}
       <Tabs id="sf" label="Onderdelen van deze Short" tabs={TABS} value={tab} onChange={setTab} />
       <div id="sf-panel" role="tabpanel" aria-labelledby={`sf-tab-${tab}`} className="sf-panel">
         {tab === 'story' && (
@@ -88,14 +232,39 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
                   <input type="radio" name="sf-hook" checked={i === short.hookIndex} onChange={() => pick({ hookIndex: i })} />
                   <span>
                     {h.text} <span className="muted small">{run.test ? h.why : `${h.score}/100. ${h.why}`}</span>
+                    {h.scores && !run.test && <span className="muted small sf-hookscores">{SF_HOOK_CRITERIA.map((k) => `${SF_HOOK_LABELS[k]} ${h.scores![k]}`).join(', ')}</span>}
                   </span>
                 </label>
               ))}
             </fieldset>
+            {short.openings && short.openings.length > 1 && (
+              <fieldset className="sf-pick" disabled={busy}>
+                <legend>Openingsbeeld</legend>
+                {short.openings.map((o, i) => (
+                  <label key={i}>
+                    <input type="radio" name="sf-opening" checked={i === (short.openingIndex ?? 0)} onChange={() => pick({ openingIndex: i })} />
+                    <span>
+                      {o.visual} <span className="muted small">{SF_SETTING_LABELS[o.setting]}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {short.endings && short.endings.length > 1 && (
+              <fieldset className="sf-pick" disabled={busy}>
+                <legend>Einde</legend>
+                {short.endings.map((o, i) => (
+                  <label key={i}>
+                    <input type="radio" name="sf-ending" checked={i === (short.endingIndex ?? 0)} onChange={() => pick({ endingIndex: i })} />
+                    <span>{o.line}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <ol className="sf-scenes">
               {short.scenes.map((s, i) => (
                 <li key={i} className="sf-scene">
-                  <SceneThumb scene={s} demo={run.test} />
+                  <SceneThumb scene={s} demo={run.test} style={run.style} />
                   <div className="sf-scene__text">
                     <p className="sf-scene__line">{s.line}</p>
                     <p className="small muted">{s.visual}</p>
@@ -124,6 +293,7 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
                     <Button small disabled={busy} aria-label={`Scène ${i + 1} opnieuw`} onClick={() => again('scene', i)}>
                       Scène opnieuw
                     </Button>
+                    <Background run={run} short={short} scene={i} busy={busy} onDone={onDone} />
                   </div>
                 </li>
               ))}
@@ -161,54 +331,125 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
             </ol>
             <h4>Hashtags en thumbnail</h4>
             <p>{short.hashtags.join(' ')}</p>
-            <p>
-              Op de thumbnail: <strong>{short.thumbnailText}</strong>
-            </p>
+            {short.thumbnailTexts && short.thumbnailTexts.length > 1 ? (
+              <fieldset className="sf-pick" disabled={busy}>
+                <legend>Tekst op de thumbnail</legend>
+                {short.thumbnailTexts.map((t, i) => (
+                  <label key={t}>
+                    <input type="radio" name="sf-thumbnail" checked={t === short.thumbnailText} onChange={() => pick({ thumbnailIndex: i })} />
+                    <span>{t}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : (
+              <p>
+                Op de thumbnail: <strong>{short.thumbnailText}</strong>
+              </p>
+            )}
+            <h4>Wat je na publicatie bekijkt</h4>
+            <dl className="sf-plan">
+              {SF_ANALYTICS_PLAN.map((p) => (
+                <div key={p.when}>
+                  <dt>{p.when}</dt>
+                  <dd>{p.what}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         )}
         {tab === 'sources' && (
           <div className="stack-s">
             {run.test && <p className="sf-warn small">Voorbeeldbronnen: de pagina’s bestaan, maar zijn in deze test niet geopend.</p>}
+            {short.facts.summary && <p>{short.facts.summary}</p>}
+            {!!short.facts.claims?.length && (
+              <ul className="sf-claims" aria-label="Feiten en legendes">
+                {short.facts.claims.map((c) => (
+                  <li key={c.text}>
+                    <Chip tone={c.kind === 'fact' ? 'mint' : 'amber'}>{SF_CLAIM_LABELS[c.kind]}</Chip>
+                    <span>
+                      {c.text} <span className="muted small">{c.sources.length ? `Bron ${c.sources.join(', ')}` : 'geen bron'}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {short.facts.issues.length > 0 && (
+              <ul className="sf-warnings">
+                {short.facts.issues.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            )}
+            <h4>Bronnen</h4>
             <ul className="plain-list">
               {short.sources.map((n) => {
                 const s = run.sources[n - 1];
                 return s ? (
                   <li key={n}>
+                    <span className="muted small">{n}. </span>
                     <a href={s.url} target="_blank" rel="noreferrer noopener">
                       {s.title}
                     </a>{' '}
-                    <Chip tone={STRENGTH[s.strength].tone}>{STRENGTH[s.strength].label}</Chip>
+                    <Chip tone={STRENGTH[s.strength].tone}>{STRENGTH[s.strength].label}</Chip> {short.facts.strongest === n && <Chip tone="mint">sterkste voor dit verhaal</Chip>}
                   </li>
                 ) : null;
               })}
             </ul>
             <p className="small muted">Het label komt alleen van het webadres. Lees de bron zelf na voordat je publiceert.</p>
-            <h4>Gebruikte onderdelen</h4>
-            <ul className="sf-descriptions">
-              <li>Poppetjes en decors: getekend door deze app</li>
-              <li>Geluidseffecten en ritme: gemaakt door deze app</li>
-              <li>
-                Stem: {short.voice.provider ?? 'geen'}. {short.voice.detail}
-              </li>
-            </ul>
+          </div>
+        )}
+        {tab === 'rights' && (
+          <div className="stack-s">
+            <Music run={run} short={short} busy={busy} onDone={onDone} />
+            <h4>Rechtenoverzicht</h4>
+            {short.rights?.length ? (
+              <ul className="sf-rights">
+                {short.rights.map((r) => (
+                  <li key={`${r.what}${r.origin}`} className={r.ok ? 'is-ok' : 'is-open'}>
+                    <strong>{r.what}</strong>
+                    <span>
+                      {r.origin}. {r.licence}.{r.note ? ` ${r.note}` : ''}{' '}
+                      {r.url && (
+                        <a href={r.url} target="_blank" rel="noreferrer noopener">
+                          Bekijk de bron
+                        </a>
+                      )}
+                      {r.credit && <span className="muted small"> Naamsvermelding komt in de beschrijving: {r.credit}</span>}
+                    </span>
+                    <Chip tone={r.ok ? 'mint' : 'rose'}>{r.ok ? 'mag op YouTube' : 'mag niet op YouTube'}</Chip>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>
+                Poppetjes, decors, geluidseffecten en ritme zijn gemaakt door deze app. Stem: {short.voice.provider ?? 'geen'}. {short.voice.detail}
+              </p>
+            )}
           </div>
         )}
         {tab === 'checks' &&
           (short.checks.length ? (
-            <ul className="sf-checks">
-              {short.checks.map((c) => (
-                <li key={c.id} className={`is-${c.state}`}>
-                  <span className="sf-checks__sign" aria-hidden="true">
-                    {CHECK[c.state].sign}
-                  </span>
-                  <strong>
-                    {c.label}
-                    <span className="sr-only">: {CHECK[c.state].label}</span>
-                  </strong>
-                  <span className="muted">{c.detail}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="stack-s">
+              {short.render.state === 'done' && (
+                <fieldset className="sf-pick" disabled={confirm.busy}>
+                  <legend>Dit kan alleen jij beoordelen</legend>
+                  {(Object.keys(SF_CONFIRM) as SfConfirm[]).map((p) => (
+                    <label key={p}>
+                      <input type="checkbox" checked={!!short.confirmed?.includes(p)} onChange={(e) => void confirm.run(run.id, short.id, p, e.target.checked).then((r) => r && onDone())} />
+                      <span>{SF_CONFIRM[p]}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <CheckList list={short.checks} />
+              {!!short.policy?.length && (
+                <>
+                  <h4>YouTube-regels en monetization</h4>
+                  <CheckList list={short.policy} />
+                  <p className="small muted">{SF_NO_GUARANTEE} YouTube beslist zelf.</p>
+                </>
+              )}
+            </div>
           ) : (
             <p className="muted">De controle volgt zodra de video klaar is.</p>
           ))}
@@ -222,8 +463,21 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
             Ondertitels opslaan
           </Button>
           {short.libraryAssetId && <a href="#/assets">Staat in je Asset Library</a>}
+          {short.releaseId ? (
+            <a href="#/youtube/approval">Staat klaar in YouTube Studio, bij Goedkeuring</a>
+          ) : (
+            short.review === 'approved' &&
+            !run.test &&
+            !run.pilot && (
+              <Button small variant="primary" disabled={youtube.busy || busy} onClick={() => void youtube.run(run.id, short.id).then((r) => r && onDone())}>
+                Klaarzetten voor YouTube
+              </Button>
+            )
+          )}
         </div>
       )}
+      {short.review === 'approved' && run.pilot && <p className="small muted">Een proef gaat niet naar YouTube. Start hierna een gewone opdracht.</p>}
+      {youtube.error && <ErrorState error={youtube.error} />}
     </Panel>
   );
 }

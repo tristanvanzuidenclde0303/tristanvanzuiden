@@ -40,7 +40,7 @@ export class YouTubeChannelService {
     if (api) {
       try {
         const ch = await api.channel();
-        return { ...c, source: 'oauth', channelTitle: ch.title, detail: `Aangemeld met Google: ${ch.title}.${c.canUpload ? ' Uploads (altijd privé) mogen na jouw goedkeuring.' : ' Alleen lezen.'}` };
+        return { ...c, source: 'oauth', channelTitle: ch.title, detail: `Aangemeld met Google: ${ch.title}.${c.canUpload ? ` Uploads mogen na jouw goedkeuring.${c.canPublish ? ' Openbaar maken ook, met een aparte goedkeuring.' : ''}` : ' Alleen lezen.'}` };
       } catch (err) {
         return { ...c, source: 'oauth', detail: (err as Error).message };
       }

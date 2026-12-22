@@ -132,6 +132,39 @@ export class UsageService {
     return this.deps.store.putDocument(USAGE, rec);
   }
 
+  /** Books a paid service that does not count in tokens, such as a voice or a picture. */
+  recordService(service: string, costUsd: number, purpose: string): UsageRecord {
+    const ctx = context.getStore();
+    return this.deps.store.putDocument<UsageRecord>(USAGE, { id: newId('use'), at: this.deps.now().toISOString(), model: service, inputTokens: 0, outputTokens: 0, costUsd, agentId: ctx?.agentId, jobId: ctx?.jobId, purpose });
+  }
+
+  /** What one service cost since midnight; its records start with "<id>:". */
+  serviceToday(id: string): number {
+    const day = new Date(this.deps.now());
+    day.setHours(0, 0, 0, 0);
+    return this.records(day.toISOString()).filter((r) => r.model.startsWith(`${id}:`)).reduce((n, r) => n + (r.costUsd ?? 0), 0);
+  }
+
+  /** Room left today: the smaller of the day and month budget. Undefined without a budget. */
+  leftToday(): number | undefined {
+    const o = this.overview();
+    const left = [
+      o.dailyBudgetUsd !== undefined ? o.dailyBudgetUsd - (o.today.costUsd ?? 0) : undefined,
+      o.monthlyBudgetUsd !== undefined ? o.monthlyBudgetUsd - (o.month.costUsd ?? 0) : undefined,
+    ].filter((x): x is number => x !== undefined);
+    return left.length ? Math.max(0, Math.min(...left)) : undefined;
+  }
+
+  /** Before a paid service call: pause, the day and month budget and the limit of this order, with the new costs included. */
+  assertRoomFor(usd: number): void {
+    this.assertWithinBudget();
+    const left = this.leftToday();
+    if (left !== undefined && usd > left) throw new BudgetError(`Dit past niet meer in je budget (nog $${left.toFixed(2)}). Er is niets uitgegeven.`);
+    const jobId = context.getStore()?.jobId;
+    const max = this.settings().maxCostPerJobUsd;
+    if (jobId && max !== undefined && (this.totalsForJob(jobId).costUsd ?? 0) + usd > max) throw new BudgetError(`Hiermee komt de opdracht boven de kostenlimiet van $${max.toFixed(2)}. Er is niets uitgegeven. Verhoog de limiet onder Kosten.`);
+  }
+
   /** Throws when paused or a budget is already used up, so no new call is made. */
   assertWithinBudget(): void {
     if (this.paused) throw new PausedError();
@@ -219,7 +252,7 @@ export class UsageService {
       byModel: [...byModel].map(([model, usage]) => ({ model, usage })).sort((a, b) => (b.usage.costUsd ?? 0) - (a.usage.costUsd ?? 0)),
       settings: this.settings(),
       searchesToday: this.searchesToday(),
-      priceNote: 'Geschatte kosten op basis van de lijstprijs per miljoen tokens van Anthropic, plus $0,01 per webzoekopdracht. Je echte factuur staat in de Claude Console.',
+      priceNote: 'Geschatte kosten op basis van de lijstprijs per miljoen tokens van Anthropic, plus $0,01 per webzoekopdracht. Stem en AI-beeld worden apart geteld. Je echte factuur staat in de Claude Console.',
     };
   }
 }

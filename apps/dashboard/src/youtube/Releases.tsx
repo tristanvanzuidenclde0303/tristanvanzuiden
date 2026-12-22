@@ -65,9 +65,11 @@ function ReleaseCard({ release: r, assets, connection, focus, onChanged, navigat
   useEffect(() => (setTitle(r.title), setDescription(r.description), setTags(r.tags.join(', ')), setConcept(r.thumbnailConcept ?? '')), [r]);
   const save = useAction((patch: Parameters<typeof api.ytUpdateRelease>[1]) => api.ytUpdateRelease(r.id, patch));
   const ask = useAction((parts: ReleasePart[]) => api.ytRequestParts(r.id, parts));
-  const upload = useAction(() => api.ytRequestUpload(r.id));
+  const upload = useAction((at?: string) => api.ytRequestUpload(r.id, at));
+  const publish = useAction(() => api.ytRequestPublish(r.id));
+  const [plan, setPlan] = useState('');
   const remove = useAction(() => api.ytDeleteRelease(r.id));
-  const err = save.error ?? ask.error ?? upload.error ?? remove.error;
+  const err = save.error ?? ask.error ?? upload.error ?? publish.error ?? remove.error;
   const open = RELEASE_PARTS.filter((p) => r.parts[p].status === 'draft' || r.parts[p].status === 'rejected');
   const allApproved = RELEASE_PARTS.every((p) => r.parts[p].status === 'approved');
   const up = r.upload;
@@ -90,7 +92,7 @@ function ReleaseCard({ release: r, assets, connection, focus, onChanged, navigat
       actions={
         <span className="inline-actions">
           {r.isShort ? <Chip tone="violet">Short</Chip> : <Chip>lange video</Chip>}
-          {up?.status === 'done' && <Chip tone="mint">privé geüpload</Chip>}
+          {up?.status === 'done' && <Chip tone="mint">{r.publish?.status === 'done' ? 'openbaar' : up.publishAt ? 'gepland' : 'privé geüpload'}</Chip>}
         </span>
       }
     >
@@ -205,10 +207,37 @@ function ReleaseCard({ release: r, assets, connection, focus, onChanged, navigat
         <section className="yt-upload" aria-label="Upload naar YouTube">
           <h4 className="small">Upload naar YouTube</h4>
           {up?.status === 'done' ? (
-            <p className="small">
-              Geüpload als <strong>privé</strong> video ({up.videoId}) op {formatDate(up.at)}. Bekijk hem in YouTube Studio en zet hem daar zelf openbaar als je dat wilt.
-              {up.error && <span className="yt-warn"> {up.error}</span>}
-            </p>
+            <div className="stack-s">
+              <p className="small">
+                Geüpload als <strong>privé</strong> video ({up.videoId}) op {formatDate(up.at)}.{' '}
+                {up.publishAt && r.publish?.status !== 'done' && <>YouTube maakt hem openbaar op {formatDate(up.publishAt)}, zoals je goedkeurde. </>}
+                {r.publish?.status === 'done' ? <strong>Openbaar gemaakt op {formatDate(r.publish.at)}.</strong> : 'Bekijk hem eerst zelf.'}{' '}
+                <a href={`https://studio.youtube.com/video/${encodeURIComponent(up.videoId ?? '')}/edit`} target="_blank" rel="noreferrer noopener">
+                  Openen in YouTube Studio
+                </a>
+                {up.error && <span className="yt-warn"> {up.error}</span>}
+              </p>
+              {r.publish?.status === 'failed' && <p className="small yt-warn">Openbaar maken mislukt: {r.publish.error}</p>}
+              {r.publish?.status === 'pending' ? (
+                <p className="small">
+                  Publicatie wacht op je goedkeuring.{' '}
+                  <button type="button" className="link-button" onClick={() => navigate('approvals')}>
+                    Naar Goedkeuringen
+                  </button>
+                </p>
+              ) : r.publish?.status === 'publishing' ? (
+                <p className="small">Bezig met openbaar maken…</p>
+              ) : (
+                r.publish?.status !== 'done' && (
+                  <div className="inline-actions">
+                    <Button small disabled={publish.busy || !connection?.canPublish} onClick={async () => (await publish.run()) && onChanged()}>
+                      Vraag goedkeuring voor openbaar maken
+                    </Button>
+                    {!connection?.canPublish && <span className="muted small">Sta dit eerst toe onder Kanaal, of doe het zelf in YouTube Studio.</span>}
+                  </div>
+                )
+              )}
+            </div>
           ) : up?.status === 'pending' ? (
             <p className="small">
               Uploadverzoek wacht op je goedkeuring.{' '}
@@ -221,10 +250,21 @@ function ReleaseCard({ release: r, assets, connection, focus, onChanged, navigat
           ) : (
             <>
               {up?.status === 'failed' && <p className="small yt-warn">Vorige upload mislukt: {up.error}</p>}
-              <Button variant="primary" disabled={!!uploadBlock || upload.busy} onClick={async () => (await upload.run()) && onChanged()}>
-                Vraag goedkeuring voor privé-upload
-              </Button>
-              <p className="muted small">{uploadBlock ?? 'Na je goedkeuring wordt de video privé geüpload. Openbaar zetten doe je zelf in YouTube Studio.'}</p>
+              <div className="inline-actions">
+                <Button variant="primary" disabled={!!uploadBlock || upload.busy} onClick={async () => (await upload.run()) && onChanged()}>
+                  Vraag goedkeuring voor privé-upload
+                </Button>
+                <label className="small">
+                  Of plan een moment{' '}
+                  <input className="ui-input" type="datetime-local" value={plan} disabled={!!uploadBlock} onChange={(e) => setPlan(e.target.value)} />
+                </label>
+                {plan && (
+                  <Button disabled={!!uploadBlock || upload.busy} onClick={async () => (await upload.run(new Date(plan).toISOString())) && onChanged()}>
+                    Vraag goedkeuring voor geplande upload
+                  </Button>
+                )}
+              </div>
+              <p className="muted small">{uploadBlock ?? 'Na je goedkeuring wordt de video privé geüpload. Bij een gekozen moment maakt YouTube hem dan vanzelf openbaar.'}</p>
             </>
           )}
         </section>
@@ -253,7 +293,7 @@ export function ReleasesPanel({ focusId, navigate }: { focusId?: string; navigat
     <div className="stack">
       <Panel title="Goedkeuring">
         <p className="small">
-          Niets gaat naar YouTube zonder jouw goedkeuring. Per video keur je titel, beschrijving, thumbnail en video apart goed, met een preview, de bronnen en de AI-instructies erbij. Daarna vraag je los toestemming voor de upload. Uploads zijn altijd <strong>privé</strong>.
+          Niets gaat naar YouTube zonder jouw goedkeuring. Per video keur je titel, beschrijving, thumbnail en video apart goed, met een preview, de bronnen en de AI-instructies erbij. Daarna vraag je los toestemming voor de upload. Die is <strong>privé</strong>, of privé tot een moment dat jij kiest. Openbaar maken vraagt een aparte goedkeuring.
         </p>
         <div className="inline-actions">
           <Button disabled={create.busy} onClick={async () => (await create.run()) && releases.reload()}>

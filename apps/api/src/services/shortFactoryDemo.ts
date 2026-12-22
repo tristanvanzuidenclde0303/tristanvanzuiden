@@ -1,12 +1,11 @@
-import type { SfFigure, SfIdea, SfScene, SfSource } from '@sbos/types';
+import { SF_CRITERIA, SF_HOOK_CRITERIA, type SfClaim, type SfFigure, type SfHook, type SfIdea, type SfOpening, type SfScene, type SfSource } from '@sbos/types';
 
 /**
- * The test order: ready-made example text (DEMO DATA), so the whole workflow can be tried without a model, a web
- * search or costs. The events are real; the pages below are where you can read about them. Nothing is looked up.
+ * The test order: ready-made English example text (DEMO DATA), so the whole workflow can be tried without a model, a
+ * web search or costs. The events are real; the pages below are where you can read about them. Nothing is looked up.
  */
 type Fig = [SfFigure['role'], SfFigure['expression'], SfFigure['action'], SfFigure['side'], SfFigure['prop']?];
-const scene = (line: string, text: string, visual: string, setting: SfScene['setting'], camera: SfScene['camera'], sfx: SfScene['sfx'], ...figs: Fig[]): SfScene => ({
-  line,
+const look = (text: string, visual: string, setting: SfScene['setting'], camera: SfScene['camera'], sfx: SfScene['sfx'], ...figs: Fig[]): SfOpening => ({
   text,
   visual,
   setting,
@@ -14,154 +13,251 @@ const scene = (line: string, text: string, visual: string, setting: SfScene['set
   sfx,
   figures: figs.map(([role, expression, action, side, prop]) => ({ role, expression, action, side, prop: prop ?? 'none' })),
 });
+const scene = (line: string, ...l: Parameters<typeof look>): SfScene => ({ line, ...look(...l) });
+/** Scores in the order of SF_HOOK_CRITERIA: clarity, curiosity, emotion, humor, speed, international, relevance. */
+const hook = (text: string, why: string, s: number[]): Omit<SfHook, 'score'> => ({ text, why, scores: Object.fromEntries(SF_HOOK_CRITERIA.map((c, i) => [c, s[i]])) as SfHook['scores'] });
 
 export interface DemoShort {
   titles: string[];
-  hooks: { text: string; score: number; why: string }[];
+  hooks: Omit<SfHook, 'score'>[];
+  openings: SfOpening[];
+  /** Everything between the hook and the ending. */
   scenes: SfScene[];
+  endings: SfScene[];
   descriptions: string[];
   hashtags: string[];
-  thumbnailText: string;
+  thumbnailTexts: string[];
   why: string;
-  source: number;
+  sources: number[];
+  claims: SfClaim[];
+  summary: string;
 }
 
+const wiki = (title: string, page: string): SfSource => ({ title: `${title} (Wikipedia)`, url: `https://en.wikipedia.org/wiki/${page}`, strength: 'reference' });
 export const DEMO_SOURCES: SfSource[] = [
-  { title: 'War of the Bucket (Wikipedia)', url: 'https://en.wikipedia.org/wiki/War_of_the_Bucket', strength: 'reference' },
-  { title: 'Cadaver Synod (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Cadaver_Synod', strength: 'reference' },
-  { title: 'Animal trial (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Animal_trial', strength: 'reference' },
-  { title: 'Erfurt latrine disaster (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Erfurt_latrine_disaster', strength: 'reference' },
+  wiki('War of the Bucket', 'War_of_the_Bucket'),
+  wiki('Battle of Zappolino', 'Battle_of_Zappolino'),
+  wiki('La secchia rapita', 'La_secchia_rapita'),
+  wiki('Cadaver Synod', 'Cadaver_Synod'),
+  wiki('Pope Formosus', 'Pope_Formosus'),
+  { title: 'Catholic Encyclopedia: Pope Formosus', url: 'https://www.newadvent.org/cathen/06139b.htm', strength: 'check' },
+  wiki('Animal trial', 'Animal_trial'),
+  wiki('Basilisk', 'Basilisk'),
+  { title: 'E. P. Evans, The Criminal Prosecution and Capital Punishment of Animals (Project Gutenberg)', url: 'https://www.gutenberg.org/ebooks/43286', strength: 'check' },
+  wiki('Erfurt latrine disaster', 'Erfurt_latrine_disaster'),
+  wiki('Henry VI, Holy Roman Emperor', 'Henry_VI,_Holy_Roman_Emperor'),
+  wiki('Louis III, Landgrave of Thuringia', 'Louis_III,_Landgrave_of_Thuringia'),
 ];
 
 export const DEMO_SHORTS: DemoShort[] = [
   {
-    titles: ['De oorlog om een emmer (echt gebeurd)', 'Duizenden soldaten vochten… en dan die emmer', '1325: de domste trofee ooit', 'Waarom Modena een emmer bewaart', 'Deze emmer overleefde een oorlog'],
+    titles: ['They Won a War and Took a Bucket', 'The War of the Bucket Was Real', '1325: The Silliest War Trophy Ever', 'Why Does This City Guard a Bucket?', 'This Bucket Survived a War'],
     hooks: [
-      { text: 'Deze houten emmer werd de beroemdste oorlogsbuit van Italië.', score: 88, why: 'Een gewoon ding met een absurd grote status: je wilt weten waarom.' },
-      { text: 'Stel je voor: je wint een oorlog en neemt een emmer mee.', score: 82, why: 'Zet de kijker zelf in de scène.' },
-      { text: 'Twee steden, duizenden soldaten en één emmer.', score: 79, why: 'Kort contrast, maar iets minder verrassend.' },
+      hook('They won a war, and the prize was a wooden bucket.', 'Groot en klein in één zin: meteen duidelijk wat er vreemd is.', [5, 5, 4, 5, 5, 5, 5]),
+      hook('This old bucket is a trophy from a real war.', 'Helder en waar, iets minder grappig.', [5, 4, 3, 4, 5, 5, 5]),
+      hook('Imagine winning a battle and stealing a bucket.', 'Zet de kijker zelf in de scène.', [5, 4, 3, 5, 5, 5, 4]),
+      hook('Two cities. Thousands of soldiers. One bucket.', 'Kort ritme, maar nog weinig uitleg.', [4, 5, 3, 4, 5, 5, 5]),
+      hook('Why does a city in Italy guard a bucket?', 'Een vraag met een concreet raadsel.', [5, 4, 2, 3, 5, 5, 5]),
+      hook('The worst souvenir in history came from a war.', 'Nieuwsgierig, maar het voorwerp ontbreekt.', [4, 4, 3, 4, 5, 5, 4]),
+      hook('Nobody steals a bucket. Except this army.', 'Grappig, vraagt iets meer nadenken.', [4, 4, 3, 5, 5, 5, 4]),
+      hook('This army came home with the strangest prize.', 'Spanning, maar vrij algemeen.', [4, 4, 2, 3, 5, 5, 4]),
+      hook('A bucket became more famous than the war.', 'Sterke gedachte, geeft de clou al weg.', [4, 3, 2, 4, 5, 5, 5]),
+      hook('Would you fight a war near a bucket?', 'Speels, maar minder duidelijk.', [2, 3, 2, 4, 5, 4, 4]),
+    ],
+    openings: [
+      look('ONE BUCKET', 'A knight proudly holds up a wooden bucket.', 'castle', 'zoom_in', 'sting', ['knight', 'smug', 'jump', 'center', 'bucket']),
+      look('THE PRIZE?', 'A soldier runs off with a bucket, a merchant panics.', 'battlefield', 'shake', 'drum', ['soldier', 'happy', 'run', 'left', 'bucket'], ['merchant', 'shocked', 'panic', 'right']),
+      look('WAIT, WHAT?', 'A scholar stares at a bucket in disbelief.', 'laboratory', 'zoom_in', 'pop', ['scholar', 'confused', 'think', 'center', 'bucket']),
     ],
     scenes: [
-      scene('', '1 EMMER', 'Een ridder houdt trots een emmer omhoog.', 'castle', 'zoom_in', 'sting', ['knight', 'smug', 'jump', 'center', 'bucket']),
-      scene('Italië, dertienhonderdvijfentwintig. Bologna en Modena kunnen elkaar niet uitstaan.', 'ITALIË, 1325', 'Twee stadsbewoners schreeuwen naar elkaar.', 'village', 'pan_right', 'pop', ['merchant', 'angry', 'point', 'left'], ['peasant', 'angry', 'fight', 'right']),
-      scene('De ene stad steunt de paus, de andere de keizer. Gezellig is anders.', 'PAUS OF KEIZER?', 'Een monnik en een koning kijken elkaar boos aan.', 'church', 'static', 'bell', ['monk', 'angry', 'point', 'left', 'scroll'], ['king', 'smug', 'idle', 'right']),
-      scene('Bij Zappolino botsen de legers. Bologna heeft veel meer soldaten.', 'SLAG BIJ ZAPPOLINO', 'Soldaten rennen op elkaar af.', 'battlefield', 'shake', 'drum', ['soldier', 'angry', 'run', 'left', 'sword'], ['knight', 'scared', 'fight', 'right', 'sword']),
-      scene('En toch wint Modena! Bologna rent in paniek helemaal terug naar huis.', 'OEPS', 'De verliezer rent in paniek weg, de winnaar danst.', 'battlefield', 'pan_left', 'whoosh', ['soldier', 'scared', 'panic', 'left'], ['knight', 'happy', 'dance', 'right']),
-      scene('Voor de stadspoort pakken de winnaars een emmer uit een waterput. Als aandenken.', 'SOUVENIR!', 'Een soldaat sluipt weg met de emmer.', 'castle', 'zoom_in', 'splash', ['soldier', 'smug', 'walk', 'center', 'bucket']),
-      scene('Later ging het verhaal dat de hele oorlog om die emmer begon. Dat klopt waarschijnlijk niet.', 'MYTHE!', 'Een geleerde schudt zijn hoofd bij een boek.', 'laboratory', 'static', 'boing', ['scholar', 'confused', 'think', 'left', 'book'], ['jester', 'happy', 'laugh', 'right']),
-      scene('Maar Modena bewaart nog altijd een oude houten emmer. Zou jij hem na al die jaren teruggeven?', 'TERUGGEVEN?', 'De ridder knuffelt de emmer, de burger smeekt.', 'street', 'zoom_out', 'pop', ['knight', 'smug', 'idle', 'left', 'bucket'], ['merchant', 'sad', 'wave', 'right']),
+      scene('Italy, thirteen twenty-five. Bologna and Modena really hate each other.', 'ITALY, 1325', 'Two townspeople shout at each other.', 'village', 'pan_right', 'pop', ['merchant', 'angry', 'point', 'left'], ['peasant', 'angry', 'fight', 'right']),
+      scene('One city supports the pope. The other supports the emperor. Dinner parties are awkward.', 'POPE OR EMPEROR?', 'A monk and a king glare at each other.', 'church', 'static', 'bell', ['monk', 'angry', 'point', 'left', 'scroll'], ['king', 'smug', 'idle', 'right']),
+      scene('They fight at Zappolino. Bologna brings far more soldiers.', 'BIG ARMY', 'Soldiers charge at each other.', 'battlefield', 'shake', 'drum', ['soldier', 'angry', 'run', 'left', 'sword'], ['knight', 'scared', 'fight', 'right', 'sword']),
+      scene('And still, Modena wins! Bologna runs all the way home.', 'OOPS', 'The losers run in panic, the winner dances.', 'battlefield', 'pan_left', 'whoosh', ['soldier', 'scared', 'panic', 'left'], ['knight', 'happy', 'dance', 'right']),
+      scene('The winners follow them to the city gate. There they grab a bucket from a well.', 'NICE SOUVENIR', 'A soldier sneaks away with a bucket.', 'castle', 'zoom_in', 'splash', ['soldier', 'smug', 'walk', 'center', 'bucket']),
+      scene('Later, people said the bucket started the whole war. That part is probably a legend.', 'LEGEND!', 'A scholar shakes his head, a jester laughs.', 'laboratory', 'static', 'boing', ['scholar', 'confused', 'think', 'left', 'book'], ['jester', 'happy', 'laugh', 'right']),
+    ],
+    endings: [
+      scene('But Modena still keeps an old wooden bucket today. Would you give it back?', 'GIVE IT BACK?', 'The knight hugs the bucket, the merchant begs.', 'street', 'zoom_out', 'pop', ['knight', 'smug', 'idle', 'left', 'bucket'], ['merchant', 'sad', 'wave', 'right']),
+      scene('The war is long over. The bucket is still winning. Which city are you with?', 'PICK A SIDE', 'Two townspeople pull at one bucket.', 'market', 'zoom_out', 'boing', ['peasant', 'angry', 'fight', 'left', 'bucket'], ['merchant', 'angry', 'point', 'right']),
     ],
     descriptions: [
-      'In 1325 won Modena van Bologna en nam een emmer mee. Hoe een houten emmer beroemder werd dan de oorlog zelf.',
-      'Een oorlog, een waterput en de vreemdste trofee van Italië. Zou jij de emmer teruggeven?',
-      'De slag bij Zappolino in minder dan een minuut, met emmer.',
+      'In 1325, Modena beat Bologna and went home with a wooden bucket. The story of the silliest trophy in Italy, and the legend that grew around it.',
+      'A war, a well and one very famous bucket. Would you give it back?',
+      'The Battle of Zappolino in under a minute. Bucket included.',
     ],
-    hashtags: ['#geschiedenis', '#middeleeuwen', '#shorts', '#grappig', '#italie'],
-    thumbnailText: 'OORLOG OM DIT?',
-    why: 'Titel en hook noemen allebei het gekste detail: de emmer. De mythe wordt in de video eerlijk rechtgezet.',
-    source: 1,
+    hashtags: ['#history', '#medieval', '#shorts', '#funnyhistory', '#italy'],
+    thumbnailTexts: ['WAR PRIZE?', 'THEY TOOK THIS', 'ONE BUCKET'],
+    why: 'Titel en hook noemen allebei het gekste detail: de emmer. De legende wordt in de video eerlijk rechtgezet.',
+    sources: [1, 2, 3],
+    claims: [
+      { text: 'In 1325 won Modena de slag bij Zappolino van Bologna.', kind: 'fact', sources: [1, 2] },
+      { text: 'De winnaars namen een emmer mee uit een put.', kind: 'disputed', sources: [1, 2] },
+      { text: 'De emmer was de reden van de oorlog.', kind: 'legend', sources: [1, 3] },
+    ],
+    summary: 'Voorbeeld: de slag is goed beschreven; de emmer als oorzaak is een later verhaal.',
   },
   {
-    titles: ['De dode paus die terecht moest staan', '897: een rechtszaak tegen een lijk', 'De vreemdste rechtszaak uit de middeleeuwen', 'Schuldig! (hij was al maanden dood)', 'Deze paus werd na zijn dood aangeklaagd'],
+    titles: ['The Dead Pope Who Went to Court', '897: A Trial Against a Body', 'The Strangest Trial in History', 'Guilty! (He Was Already Dead)', 'They Put a Dead Pope on Trial'],
     hooks: [
-      { text: 'Deze man moest naar de rechter. Klein probleem: hij was al maanden dood.', score: 93, why: 'De omslag in de tweede zin maakt meteen nieuwsgierig.' },
-      { text: 'Hoe verdedig je jezelf als je dood bent?', score: 85, why: 'Een vraag waar iedereen het antwoord op wil.' },
-      { text: 'De gekste rechtszaak ooit had een lijk als verdachte.', score: 81, why: 'Duidelijk, maar geeft de grap al weg.' },
+      hook('This man went on trial. Small problem: he was already dead.', 'De omslag in de tweede zin maakt meteen nieuwsgierig.', [5, 5, 5, 5, 5, 5, 5]),
+      hook('How do you defend yourself when you are dead?', 'Een vraag waar iedereen het antwoord op wil.', [5, 5, 4, 5, 5, 5, 4]),
+      hook('Rome once put a dead pope in court.', 'Heel duidelijk, met minder grap.', [5, 5, 4, 3, 5, 5, 5]),
+      hook('The suspect said nothing. He was dead.', 'Droge humor, kort.', [4, 5, 4, 5, 5, 5, 4]),
+      hook('This pope lost a trial after his own funeral.', 'Sterk contrast.', [5, 4, 4, 4, 5, 5, 5]),
+      hook('Worst day in court ever? Ask this dead pope.', 'Speels, iets vager.', [4, 4, 3, 5, 5, 5, 4]),
+      hook('They dug up a pope to ask him questions.', 'Vreemd en direct.', [5, 5, 4, 4, 5, 5, 5]),
+      hook('One man screams. The other one is a body.', 'Beeldend, maar wat zwaarder.', [3, 4, 4, 3, 5, 5, 4]),
+      hook('Can a dead man be guilty? Rome said yes.', 'Vraag en antwoord in één adem.', [5, 4, 3, 4, 5, 5, 5]),
+      hook('Meet the quietest suspect in history.', 'Grappig als je het verhaal al kent.', [3, 4, 2, 4, 5, 5, 3]),
+    ],
+    openings: [
+      look('SUSPECT: DEAD', 'A dead pope with crosses for eyes sits in front of the judge.', 'courtroom', 'zoom_in', 'sting', ['pope', 'dizzy', 'idle', 'center']),
+      look('ANY QUESTIONS?', 'A judge points at a silent dead pope.', 'courtroom', 'shake', 'thud', ['judge', 'angry', 'point', 'left', 'scroll'], ['pope', 'dizzy', 'idle', 'right']),
+      look('HE IS WHAT?!', 'A monk panics next to a throne.', 'throne_room', 'zoom_in', 'pop', ['monk', 'shocked', 'panic', 'left'], ['pope', 'dizzy', 'idle', 'right']),
     ],
     scenes: [
-      scene('', 'VERDACHTE: DOOD', 'Een dode paus met kruisjes als ogen staat voor de rechter.', 'courtroom', 'zoom_in', 'sting', ['pope', 'dizzy', 'idle', 'center']),
-      scene('Rome, het jaar achthonderdzevenennegentig. Paus Stefanus is woedend op zijn voorganger.', 'ROME, 897', 'De paus loopt rood aan van woede.', 'rome', 'pan_right', 'pop', ['pope', 'angry', 'panic', 'center', 'scroll']),
-      scene('Die voorganger heet Formosus. Stefanus laat hem gewoon weer opgraven.', 'OPGRAVEN?!', 'Een knecht met fakkel schrikt zich rot.', 'dungeon', 'shake', 'thud', ['peasant', 'shocked', 'panic', 'left', 'torch'], ['pope', 'smug', 'point', 'right']),
-      scene('Het lichaam krijgt pauselijke kleren aan en wordt op een troon gezet.', 'NETJES AANGEKLEED', 'De dode paus wiebelt voor de troon.', 'throne_room', 'zoom_in', 'boing', ['pope', 'dizzy', 'idle', 'center']),
-      scene('Stefanus schreeuwt zijn vragen. Een bange diaken moet namens de dode antwoorden.', 'EH… GEEN COMMENTAAR', 'De aanklager wijst, de diaken bibbert.', 'courtroom', 'pan_left', 'drum', ['judge', 'angry', 'point', 'left'], ['monk', 'scared', 'talk', 'right']),
-      scene('Het oordeel? Schuldig, natuurlijk. Zijn lichaam eindigt in de rivier de Tiber.', 'SCHULDIG!', 'De rechter slaat, iets plonst in het water.', 'sea', 'static', 'splash', ['judge', 'smug', 'jump', 'center', 'scroll']),
-      scene('Maar het volk vindt dit veel te ver gaan. Nog hetzelfde jaar belandt Stefanus zelf in de cel.', 'KARMA', 'Stefanus zit beteuterd in een kelder.', 'dungeon', 'zoom_out', 'thud', ['pope', 'sad', 'idle', 'left'], ['soldier', 'happy', 'laugh', 'right']),
-      scene('Later werd het hele proces ongeldig verklaard. Beter laat dan nooit, toch?', 'OEPS, FOUTJE', 'Een geleerde haalt zijn schouders op.', 'church', 'static', 'bell', ['scholar', 'confused', 'wave', 'center', 'book']),
+      scene('Rome, the year eight hundred ninety-seven. Pope Stephen is furious with an earlier pope.', 'ROME, 897', 'The pope is red with anger.', 'rome', 'pan_right', 'pop', ['pope', 'angry', 'panic', 'center', 'scroll']),
+      scene('That earlier pope is called Formosus. So Stephen has him dug up.', 'DUG UP?!', 'A servant with a torch is terrified.', 'dungeon', 'shake', 'thud', ['peasant', 'shocked', 'panic', 'left', 'torch'], ['pope', 'smug', 'point', 'right']),
+      scene('They dress the body in fancy clothes and put it on a throne.', 'LOOKING GOOD', 'The dead pope wobbles in front of the throne.', 'throne_room', 'zoom_in', 'boing', ['pope', 'dizzy', 'idle', 'center']),
+      scene('Stephen shouts his questions. A scared helper has to answer for the dead man.', 'UM… NO COMMENT', 'The accuser points, the helper shakes.', 'courtroom', 'pan_left', 'drum', ['judge', 'angry', 'point', 'left'], ['monk', 'scared', 'talk', 'right']),
+      scene('The result? Guilty, of course. His body ends up in the river.', 'GUILTY!', 'The judge jumps, something splashes.', 'sea', 'static', 'splash', ['judge', 'smug', 'jump', 'center', 'scroll']),
+      scene('But the people of Rome think this goes too far. That same year, Stephen lands in prison himself.', 'KARMA', 'Stephen sits in a cell, a guard laughs.', 'dungeon', 'zoom_out', 'thud', ['pope', 'sad', 'idle', 'left'], ['soldier', 'happy', 'laugh', 'right']),
+    ],
+    endings: [
+      scene('Later, the whole trial was cancelled. Better late than never, right?', 'OOPS, OUR BAD', 'A scholar shrugs.', 'church', 'static', 'bell', ['scholar', 'confused', 'wave', 'center', 'book']),
+      scene('Later, the trial was cancelled. The dead man won! Fair or not?', 'HE WON?!', 'The dead pope wobbles, a jester dances.', 'church', 'zoom_out', 'pop', ['pope', 'dizzy', 'dance', 'left'], ['jester', 'happy', 'dance', 'right']),
     ],
     descriptions: [
-      'In 897 stond paus Formosus terecht. Hij was toen al maanden dood. Dit is de Kadaversynode.',
-      'Een troon, een aanklager en een verdachte die niets terugzei: de vreemdste rechtszaak van de middeleeuwen.',
-      'Kun je na je dood nog schuldig zijn? In Rome dachten ze in 897 van wel.',
+      'In 897, Pope Formosus went on trial in Rome. He was already dead. This is the Cadaver Synod.',
+      'A throne, an angry pope and a suspect who said nothing: the strangest trial of the Middle Ages.',
+      'Can you be guilty after you die? In 897, Rome said yes.',
     ],
-    hashtags: ['#geschiedenis', '#middeleeuwen', '#shorts', '#rome', '#vreemdefeiten'],
-    thumbnailText: 'SCHULDIG… MAAR DOOD',
+    hashtags: ['#history', '#medieval', '#shorts', '#rome', '#weirdhistory'],
+    thumbnailTexts: ['GUILTY… BUT DEAD', 'DEAD MAN ON TRIAL', 'HE SAID NOTHING'],
     why: 'De hook draait om één onmogelijk detail. De titel belooft precies wat de video laat zien.',
-    source: 2,
+    sources: [4, 5, 6],
+    claims: [
+      { text: 'In 897 stond het lichaam van paus Formosus terecht in Rome.', kind: 'fact', sources: [4, 5] },
+      { text: 'Stefanus belandde hetzelfde jaar zelf in de gevangenis.', kind: 'fact', sources: [4] },
+      { text: 'Het proces is later ongeldig verklaard.', kind: 'fact', sources: [4, 5] },
+    ],
+    summary: 'Voorbeeld: de hoofdlijn staat in alle drie de bronnen. De woorden in de rechtszaal zijn een grap van de maker.',
   },
   {
-    titles: ['De haan die terechtstond voor een ei', '1474: een haan voor de rechter', 'Deze haan legde een ei en kreeg straf', 'Het gevaarlijkste ei uit de middeleeuwen', 'Haan. Ei. Rechtszaak.'],
+    titles: ['The Rooster Who Went on Trial', '1474: A Rooster in Court', 'This Rooster Laid an Egg and Paid for It', 'The Scariest Egg of the Middle Ages', 'Rooster. Egg. Court Case.'],
     hooks: [
-      { text: 'Een haan legt een ei. De stad roept meteen de rechter erbij.', score: 90, why: 'Twee korte zinnen, twee keer verbazing.' },
-      { text: 'Dit ei maakte een hele stad bang.', score: 84, why: 'Klein ding, groot gevolg.' },
-      { text: 'Kan een kip de wet overtreden? In 1474 wel.', score: 80, why: 'Leuke vraag, maar een haan is net iets anders.' },
+      hook('A rooster lays an egg. The city calls a judge.', 'Twee korte zinnen, twee keer verbazing.', [5, 5, 4, 5, 5, 5, 5]),
+      hook('This egg scared a whole city.', 'Klein ding, groot gevolg.', [5, 5, 4, 4, 5, 5, 5]),
+      hook('Can a chicken break the law? In 1474, yes.', 'Leuke vraag, maar een haan is net iets anders.', [4, 4, 2, 5, 5, 5, 4]),
+      hook('A rooster went to court because of an egg.', 'Heel duidelijk, iets minder spanning.', [5, 4, 3, 5, 5, 5, 5]),
+      hook('Why was everybody afraid of this egg?', 'Vraag, maar zonder de rechtszaak.', [4, 5, 4, 3, 5, 5, 4]),
+      hook('The most dangerous breakfast in history.', 'Grappig, nog vaag.', [3, 4, 3, 5, 5, 5, 3]),
+      hook('Guilty of laying an egg. Really.', 'Kort en droog.', [4, 4, 3, 5, 5, 5, 5]),
+      hook('This rooster needed a lawyer.', 'Sterk beeld, weinig context.', [4, 4, 3, 5, 5, 5, 4]),
+      hook('One egg. One rooster. Total panic.', 'Ritme, maar weinig nieuws.', [4, 4, 4, 4, 5, 5, 4]),
+      hook('Medieval people had a problem with this bird.', 'Te algemeen.', [3, 3, 2, 3, 4, 4, 4]),
+    ],
+    openings: [
+      look('A ROOSTER. AN EGG.', 'A rooster looks at itself in shock.', 'village', 'zoom_in', 'pop', ['chicken', 'shocked', 'jump', 'center']),
+      look('CALL THE JUDGE!', 'A peasant panics next to a rooster.', 'market', 'shake', 'bell', ['peasant', 'scared', 'panic', 'left'], ['chicken', 'confused', 'idle', 'right']),
+      look('THE SUSPECT', 'A rooster stands in front of a strict judge.', 'courtroom', 'zoom_in', 'thud', ['judge', 'angry', 'point', 'left', 'scroll'], ['chicken', 'scared', 'idle', 'right']),
     ],
     scenes: [
-      scene('', 'EEN HAAN. EEN EI.', 'Een haan kijkt geschrokken naar zichzelf.', 'village', 'zoom_in', 'pop', ['chicken', 'shocked', 'jump', 'center']),
-      scene('Bazel, veertienhonderdvierenzeventig. Voor ons een raar verhaal, voor hen een ramp.', 'BAZEL, 1474', 'Bewoners rennen in paniek rond.', 'market', 'pan_right', 'bell', ['peasant', 'scared', 'panic', 'left'], ['merchant', 'shocked', 'run', 'right']),
-      scene('Want uit een hanenei kon volgens het volksgeloof een basilisk komen.', 'BASILISK?!', 'Een geleerde leest bibberend voor.', 'laboratory', 'zoom_in', 'sting', ['scholar', 'scared', 'point', 'center', 'book']),
-      scene('Dat is een monster dat je met één blik kan doden. Handig is anders.', 'NIET AANKIJKEN', 'Een ridder houdt zijn hoofd vast.', 'dungeon', 'shake', 'drum', ['knight', 'scared', 'panic', 'left', 'sword'], ['chicken', 'confused', 'idle', 'right']),
-      scene('Dus komt er een echte rechtszaak. Met een haan als verdachte.', 'DE VERDACHTE', 'De haan staat voor een strenge rechter.', 'courtroom', 'pan_left', 'thud', ['judge', 'angry', 'point', 'left', 'scroll'], ['chicken', 'scared', 'idle', 'right']),
-      scene('De verdediging probeert het nog: de haan deed het toch niet expres? En van een afspraak met de duivel is niets gebleken.', 'NIET EXPRES!', 'De advocaat zwaait met zijn armen.', 'courtroom', 'static', 'boing', ['scholar', 'happy', 'talk', 'left', 'scroll'], ['judge', 'confused', 'think', 'right']),
-      scene('Het helpt niet. Haan en ei worden allebei veroordeeld tot de brandstapel.', 'SCHULDIG', 'De rechter blijft streng, de menigte juicht.', 'market', 'zoom_out', 'drum', ['judge', 'smug', 'idle', 'left'], ['peasant', 'happy', 'jump', 'right', 'torch']),
-      scene('Waarschijnlijk was het gewoon een kip die op een haan leek. Dus eigenlijk stond de verkeerde vogel terecht. Sorry, kip.', 'SORRY, KIP', 'Een kip kijkt boos in de camera.', 'village', 'zoom_in', 'pop', ['chicken', 'angry', 'idle', 'center']),
+      scene('Basel, fourteen seventy-four. For us a strange story. For them, a disaster.', 'BASEL, 1474', 'People run around in panic.', 'market', 'pan_right', 'bell', ['peasant', 'scared', 'panic', 'left'], ['merchant', 'shocked', 'run', 'right']),
+      scene('People believed that a rooster egg could hatch a basilisk.', 'A BASILISK?!', 'A scholar reads aloud and shivers.', 'laboratory', 'zoom_in', 'sting', ['scholar', 'scared', 'point', 'center', 'book']),
+      scene('That is a monster that can kill you with one look. Not a great pet.', "DON'T LOOK", 'A knight panics near a confused rooster.', 'dungeon', 'shake', 'drum', ['knight', 'scared', 'panic', 'left', 'sword'], ['chicken', 'confused', 'idle', 'right']),
+      scene('So they hold a real trial. The suspect? One rooster.', 'THE SUSPECT', 'The rooster faces a strict judge.', 'courtroom', 'pan_left', 'thud', ['judge', 'angry', 'point', 'left', 'scroll'], ['chicken', 'scared', 'idle', 'right']),
+      scene('The defence tries: he did not mean to! And nobody proved a deal with the devil.', 'NOT ON PURPOSE!', 'The lawyer waves his arms.', 'courtroom', 'static', 'boing', ['scholar', 'happy', 'talk', 'left', 'scroll'], ['judge', 'confused', 'think', 'right']),
+      scene('It does not help. The rooster and the egg are both sentenced to the fire.', 'GUILTY', 'The judge stays strict, the crowd cheers.', 'market', 'zoom_out', 'drum', ['judge', 'smug', 'idle', 'left'], ['peasant', 'happy', 'jump', 'right', 'torch']),
+    ],
+    endings: [
+      scene('It was probably just a hen that looked like a rooster. Wrong bird! Would you have been fair?', 'SORRY, HEN', 'A hen looks angrily into the camera.', 'village', 'zoom_in', 'pop', ['chicken', 'angry', 'idle', 'center']),
+      scene('Today we just call it breakfast. Which animal should go to court next?', 'WHO IS NEXT?', 'A pig and a rooster look at each other.', 'street', 'zoom_out', 'boing', ['pig', 'scared', 'idle', 'left'], ['chicken', 'smug', 'laugh', 'right']),
     ],
     descriptions: [
-      'In 1474 werd in Bazel een haan berecht omdat hij een ei had gelegd. De angst: een basilisk.',
-      'Dierenprocessen bestonden echt. Deze haan kreeg een rechter, een verdediging en een vonnis.',
-      'Een ei, een haan en een hele stad in paniek. Middeleeuwse logica in minder dan een minuut.',
+      'In 1474, the city of Basel put a rooster on trial for laying an egg. The fear behind it: a basilisk.',
+      'Animal trials really happened. This rooster got a judge, a defence and a verdict.',
+      'One egg, one rooster and a whole city in panic. Medieval logic in under a minute.',
     ],
-    hashtags: ['#geschiedenis', '#middeleeuwen', '#shorts', '#dieren', '#grappig'],
-    thumbnailText: 'HAAN = SCHULDIG?',
+    hashtags: ['#history', '#medieval', '#shorts', '#animals', '#funnyhistory'],
+    thumbnailTexts: ['GUILTY ROOSTER?', 'THIS EGG = PANIC', 'BIRD ON TRIAL'],
     why: 'De hook is in één tel te begrijpen, ook zonder geluid. De titel herhaalt het raadsel zonder de afloop te verklappen.',
-    source: 3,
+    sources: [7, 8, 9],
+    claims: [
+      { text: 'In 1474 werd in Bazel een haan berecht om een ei.', kind: 'fact', sources: [7, 9] },
+      { text: 'Uit een hanenei komt een basilisk.', kind: 'legend', sources: [8] },
+      { text: 'Het was waarschijnlijk een hen die op een haan leek.', kind: 'disputed', sources: [7] },
+    ],
+    summary: 'Voorbeeld: het proces is beschreven; de basilisk is volksgeloof en zo staat het ook in het script.',
   },
   {
-    titles: ['De vergadering die in de beerput viel', '1184: de vloer die het niet hield', 'De smerigste ramp uit de middeleeuwen', 'Koning overleeft instortende vloer', 'Waarom je altijd bij het raam moet zitten'],
+    titles: ['The Meeting That Fell Through the Floor', '1184: The Floor Could Not Hold', 'The Smelliest Disaster in History', 'A King Survived This Broken Floor', 'Why You Should Sit by the Window'],
     hooks: [
-      { text: 'Deze vergadering ging zó slecht dat de vloer het begaf.', score: 91, why: 'Iedereen kent slechte vergaderingen; dit is de overtreffende trap.' },
-      { text: 'Waarom zat deze koning liever bij het raam? Het redde zijn leven.', score: 86, why: 'Een klein besluit met een groot gevolg.' },
-      { text: 'Onder deze vloer zat iets waar je echt niet in wilt vallen.', score: 83, why: 'Spanning, met een vies vermoeden.' },
+      hook('This meeting went so badly that the floor broke.', 'Iedereen kent slechte vergaderingen; dit is de overtreffende trap.', [5, 5, 4, 5, 5, 5, 5]),
+      hook('A window seat saved this king.', 'Klein besluit, groot gevolg.', [5, 5, 4, 4, 5, 5, 4]),
+      hook('You do not want to know what was below.', 'Spanning, maar iets te vaag.', [3, 5, 4, 4, 5, 5, 4]),
+      hook('Everybody came to the meeting. Then came the crack.', 'Mooie opbouw.', [4, 5, 4, 4, 4, 5, 5]),
+      hook('Worst meeting ever? It happened in 1184.', 'Herkenbaar en kort.', [4, 4, 3, 5, 5, 5, 5]),
+      hook('This floor was hiding a very smelly secret.', 'Grappig vermoeden.', [4, 5, 3, 5, 5, 5, 5]),
+      hook('A king, a full room and one weak floor.', 'Drie beelden, je voelt het aankomen.', [5, 4, 3, 4, 5, 5, 5]),
+      hook('Do not stand in the middle of this room.', 'Waarschuwing, trekt aandacht.', [3, 5, 4, 3, 5, 5, 4]),
+      hook('They wanted peace. They got a disaster.', 'Contrast, maar zonder detail.', [4, 4, 4, 2, 5, 5, 4]),
+      hook('History can be a very dirty place.', 'Te algemeen.', [2, 3, 2, 3, 5, 5, 3]),
+    ],
+    openings: [
+      look('CRACK…', 'Nobles feel the floor shake.', 'castle', 'shake', 'thud', ['king', 'shocked', 'fall', 'left'], ['queen', 'scared', 'panic', 'right']),
+      look('WORST MEETING', 'A king talks while a knight falls.', 'throne_room', 'zoom_in', 'sting', ['king', 'angry', 'talk', 'left', 'scroll'], ['knight', 'shocked', 'fall', 'right']),
+      look('UH OH', 'A peasant points at the ceiling.', 'dungeon', 'shake', 'drum', ['peasant', 'scared', 'point', 'center']),
     ],
     scenes: [
-      scene('', 'KRAAK…', 'Edellieden voelen de vloer trillen.', 'castle', 'shake', 'thud', ['king', 'shocked', 'fall', 'left'], ['queen', 'scared', 'panic', 'right']),
-      scene('Erfurt, elfhonderdvierentachtig. Koning Hendrik wil een ruzie tussen twee machtige mannen oplossen.', 'ERFURT, 1184', 'De koning staat tussen twee ruziemakers.', 'throne_room', 'pan_right', 'bell', ['king', 'smug', 'talk', 'left', 'scroll'], ['merchant', 'angry', 'fight', 'right']),
-      scene('Zijn edelen komen allemaal kijken, tot de zaal helemaal vol staat. En ze zijn niet bepaald licht.', 'VOLLE ZAAL', 'De zaal wordt steeds voller.', 'throne_room', 'zoom_out', 'drum', ['knight', 'happy', 'walk', 'left'], ['queen', 'smug', 'wave', 'right']),
-      scene('Dan breekt de houten vloer. Bijna iedereen valt met veel kabaal naar beneden.', 'DAAR GAAN ZE', 'De edelen vallen met zwaaiende armen.', 'dungeon', 'shake', 'whoosh', ['knight', 'shocked', 'fall', 'left'], ['merchant', 'scared', 'fall', 'right']),
-      scene('En onder het gebouw? Daar zit de beerput. Ja. Die beerput.', 'O NEE', 'Een boer knijpt zijn neus dicht.', 'dungeon', 'zoom_in', 'splash', ['peasant', 'dizzy', 'point', 'center']),
-      scene('Rond de zestig mensen kwamen om, vertellen de kronieken. Een echte ramp dus.', 'ECHTE RAMP', 'Een monnik schrijft het somber op.', 'church', 'static', 'bell', ['monk', 'sad', 'think', 'center', 'book']),
-      scene('De koning overleefde het. Hij zat in een stenen nis, bij het raam.', 'BESTE PLEK', 'De koning zit veilig in zijn nis.', 'castle', 'zoom_in', 'pop', ['king', 'shocked', 'idle', 'center']),
-      scene('De les van vandaag? Kies bij een vergadering altijd de plek bij het raam.', 'BIJ HET RAAM!', 'De koning zwaait opgelucht.', 'street', 'zoom_out', 'boing', ['king', 'happy', 'wave', 'left'], ['jester', 'happy', 'laugh', 'right']),
+      scene('Erfurt, eleven eighty-four. King Henry wants to end a fight between two powerful men.', 'ERFURT, 1184', 'The king stands with an angry lord.', 'throne_room', 'pan_right', 'bell', ['king', 'smug', 'talk', 'left', 'scroll'], ['merchant', 'angry', 'fight', 'right']),
+      scene('All the nobles come to watch, until the room is completely full.', 'FULL HOUSE', 'The room gets fuller and fuller.', 'throne_room', 'zoom_out', 'drum', ['knight', 'happy', 'walk', 'left'], ['queen', 'smug', 'wave', 'right']),
+      scene('Then the wooden floor breaks. Almost everybody falls down.', 'THERE THEY GO', 'Nobles fall with waving arms.', 'dungeon', 'shake', 'whoosh', ['knight', 'shocked', 'fall', 'left'], ['merchant', 'scared', 'fall', 'right']),
+      scene('And under the building? The toilet pit. Yes. That pit.', 'OH NO', 'A peasant holds his nose.', 'dungeon', 'zoom_in', 'splash', ['peasant', 'dizzy', 'point', 'center']),
+      scene('Old records say that around sixty people died. So this was a real disaster.', 'A REAL DISASTER', 'A monk writes it down sadly.', 'church', 'static', 'bell', ['monk', 'sad', 'think', 'center', 'book']),
+      scene('The king survived. He was sitting in a stone corner, by the window.', 'BEST SEAT', 'The king sits safely in his corner.', 'castle', 'zoom_in', 'pop', ['king', 'shocked', 'idle', 'center']),
+    ],
+    endings: [
+      scene('So in your next meeting, take the window seat. Where would you sit?', 'WINDOW SEAT!', 'The king waves with relief.', 'street', 'zoom_out', 'boing', ['king', 'happy', 'wave', 'left'], ['jester', 'happy', 'laugh', 'right']),
+      scene('And that is why this meeting should have been a letter. Agree?', 'SEND A LETTER', 'The king holds a scroll, a monk nods.', 'street', 'zoom_out', 'pop', ['king', 'smug', 'talk', 'left', 'scroll'], ['monk', 'happy', 'idle', 'right']),
     ],
     descriptions: [
-      'In 1184 stortte in Erfurt de vloer in tijdens een vergadering van de koning. Eronder zat de beerput.',
-      'Koning Hendrik overleefde een van de smerigste rampen van de middeleeuwen, dankzij zijn zitplaats.',
-      'Vergadering, volle zaal, houten vloer. Wat kan er misgaan?',
+      'In 1184, a floor in Erfurt broke during a royal meeting. Below it was the toilet pit.',
+      'King Henry survived one of the smelliest disasters of the Middle Ages, thanks to his seat.',
+      'A meeting, a full room and a wooden floor. What could go wrong?',
     ],
-    hashtags: ['#geschiedenis', '#middeleeuwen', '#shorts', '#koning', '#vreemdefeiten'],
-    thumbnailText: 'DE VLOER BRAK',
+    hashtags: ['#history', '#medieval', '#shorts', '#king', '#weirdhistory'],
+    thumbnailTexts: ['THE FLOOR BROKE', 'DO NOT LOOK DOWN', 'WORST MEETING'],
     why: 'De hook is herkenbaar voor iedereen met een baan. De titel is grappig, maar de video noemt de slachtoffers met respect.',
-    source: 4,
+    sources: [10, 11, 12],
+    claims: [
+      { text: 'In 1184 brak in Erfurt de vloer tijdens een bijeenkomst van koning Hendrik.', kind: 'fact', sources: [10] },
+      { text: 'Er vielen rond de zestig doden.', kind: 'disputed', sources: [10] },
+      { text: 'De koning zat in een stenen nis en overleefde het.', kind: 'fact', sources: [10, 11] },
+    ],
+    summary: 'Voorbeeld: de ramp is goed beschreven; het aantal doden verschilt per bron, daarom zegt het script "around sixty".',
   },
 ];
 
-type S7 = [number, number, number, number, number, number, number];
-const idea = (title: string, angle: string, s: S7, sources: number[]): Omit<SfIdea, 'id' | 'total'> => ({
+/** Scores in the order of SF_CRITERIA; the last three are risks (1 = good). */
+const idea = (title: string, angle: string, s: number[], sources: number[]): Omit<SfIdea, 'id' | 'total'> => ({
   title,
   angle,
-  scores: { curiosity: s[0], clarity: s[1], humor: s[2], visual: s[3], reliability: s[4], shortFit: s[5], copyrightRisk: s[6] },
+  scores: Object.fromEntries(SF_CRITERIA.map((c, i) => [c, s[i]])) as SfIdea['scores'],
   sources,
 });
 
 /** The first four match DEMO_SHORTS by position. */
 export const DEMO_IDEAS: Omit<SfIdea, 'id' | 'total'>[] = [
-  idea('De oorlogsemmer van Modena', 'Een trofee die beroemder werd dan de oorlog', [5, 5, 5, 5, 4, 5, 1], [1]),
-  idea('De dode paus voor de rechter', 'Een rechtszaak waarin de verdachte niets terugzegt', [5, 5, 5, 5, 4, 5, 1], [2]),
-  idea('De haan met het ei', 'Een stad in paniek om een ontbijtje', [5, 5, 5, 5, 4, 5, 1], [3]),
-  idea('De vloer van Erfurt', 'De slechtste vergadering ooit', [5, 5, 4, 4, 4, 5, 1], [4]),
-  idea('Dieren met een advocaat', 'Hoe een dierenproces verliep, stap voor stap', [4, 4, 4, 4, 4, 3, 1], [3]),
-  idea('De slag bij Zappolino', 'Hoe de kleinste legermacht toch won', [3, 4, 3, 4, 4, 4, 1], [1]),
-  idea('Wie was Formosus?', 'Het leven van de paus vóór het proces', [3, 3, 2, 3, 4, 3, 1], [2]),
-  idea('Wat is een basilisk?', 'Het monster uit een hanenei', [4, 4, 4, 5, 3, 4, 1], [3]),
-  idea('Waarom beerputten onder zalen zaten', 'Middeleeuwse bouwkunst met een luchtje', [4, 4, 4, 3, 3, 4, 1], [4]),
-  idea('De diaken die voor een lijk moest praten', 'De ergste baan van het jaar 897', [4, 4, 5, 4, 3, 4, 1], [2]),
+  idea('The War of the Bucket', 'A trophy that became more famous than the war', [5, 5, 5, 4, 5, 5, 4, 4, 5, 5, 5, 5, 4, 5, 3, 1, 1], [1, 2, 3]),
+  idea('The dead pope in court', 'A trial where the suspect says nothing', [5, 5, 5, 5, 5, 5, 4, 4, 5, 5, 5, 5, 4, 5, 4, 1, 2], [4, 5, 6]),
+  idea('The rooster and the egg', 'A city in panic over breakfast', [5, 5, 5, 4, 5, 5, 4, 4, 5, 5, 5, 5, 5, 5, 3, 1, 1], [7, 8, 9]),
+  idea('The floor of Erfurt', 'The worst meeting ever', [5, 5, 4, 4, 4, 5, 4, 4, 5, 5, 4, 5, 3, 5, 4, 1, 2], [10, 11, 12]),
+  idea('Animals with a lawyer', 'How an animal trial worked, step by step', [4, 4, 4, 3, 4, 4, 3, 4, 3, 3, 4, 3, 5, 5, 2, 1, 1], [7, 8, 9]),
+  idea('The small army that won', 'How the outnumbered side beat Bologna', [3, 4, 3, 3, 4, 3, 2, 4, 4, 3, 3, 3, 3, 4, 3, 1, 2], [1, 2, 3]),
+  idea('Who was Formosus?', 'The life of the pope before the trial', [3, 3, 2, 3, 3, 3, 2, 4, 3, 2, 2, 2, 2, 4, 2, 1, 1], [4, 5, 6]),
+  idea('What is a basilisk?', 'The monster from a rooster egg', [4, 4, 4, 4, 5, 5, 4, 3, 4, 4, 4, 4, 5, 5, 4, 2, 1], [7, 8, 9]),
+  idea('Why toilets were under great halls', 'Medieval building with a smell', [4, 4, 4, 2, 3, 4, 3, 3, 4, 3, 3, 4, 4, 5, 2, 1, 1], [10]),
+  idea('The helper who spoke for a body', 'The worst job of the year 897', [4, 4, 5, 4, 4, 4, 2, 3, 4, 4, 4, 4, 4, 5, 2, 1, 1], [4, 5, 6]),
 ];
