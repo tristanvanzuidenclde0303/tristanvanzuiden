@@ -99,6 +99,8 @@ export interface ReportsPort {
   costs(): Promise<Report>;
   channel(): Promise<Report & { origin: 'external' | 'demo' }>;
   nextShort(): Promise<Report>;
+  /** Shorts that wait for you, with what still needs attention. */
+  checkShorts(): Promise<Report & { problems: number }>;
 }
 
 /** Everything a tool may touch. Built once by the API and injected. */

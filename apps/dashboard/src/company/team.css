@@ -637,6 +637,8 @@
 [data-agent='social'] { --agent: #ff8ad8; }
 [data-agent='asset-rights'] { --agent: #d4a5ff; }
 [data-agent='analytics'] { --agent: #7cc4ff; }
+[data-agent='quality'] { --agent: #5fe0c0; }
+[data-agent='finance'] { --agent: #ffd36b; }
 [data-agent='research'] { --agent: #4fdb7a; }
 [data-agent='memory'] { --agent: #6fa8ff; }
 [data-agent='code'] { --agent: #2fe6ff; }

@@ -110,8 +110,8 @@ const CATALOG: CatalogItem[] = [
   {
     id: 'reports',
     name: 'Overzichten zonder AI',
-    description: 'Je kosten en limieten, en het volgende verhaal voor een Short. Uit je eigen gegevens, dus zonder tokens.',
-    tools: ['costs.report', 'shorts.next'],
+    description: 'Je kosten en limieten, je Shorts nakijken en het volgende verhaal. Uit je eigen gegevens, dus zonder tokens.',
+    tools: ['costs.report', 'shorts.next', 'shorts.check'],
     readOnly: true,
     sends: 'Niets.',
   },

@@ -2,7 +2,7 @@ import { automationToolProblems } from '@sbos/types';
 import { currentTask, withUsage } from './usage';
 import { AUTOMATION_TOOLS } from '@sbos/types';
 import type { AgentId, AutomationDefinition, AutomationDraftRef, AutomationRun, AutomationSettings, AutomationTrigger, BrainEntity, ChannelStats, ContentDraft, PlannedVideo, ResearchReport, SchedulerState } from '@sbos/types';
-import { newId, type ToolRegistry } from '@sbos/agent-core';
+import { newId, type Report, type ReportsPort, type ToolRegistry } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
 import { COLLECTIONS } from '../store/documentAdapters';
 import { dailyBriefing, findStale } from './insights';
@@ -48,6 +48,10 @@ export const AUTOMATIONS: Definition[] = [
     draftsOnly: true,
     tools: [],
   },
+  // ---- the daily round of the channel: figures the app already has, no model ----
+  { id: 'channel-daily', agentId: 'youtube', name: 'Dagelijkse kanaalronde', description: 'Elke ochtend één concept: hoe je Shorts lopen en welk verhaal je hierna kunt maken. Maakt of plaatst zelf niets.', schedule: { time: '09:00' }, draftsOnly: true, tools: [], sends: 'Je kanaal-id naar de officiële YouTube Data API (alleen lezen). Niets naar een taalmodel.' },
+  { id: 'shorts-check', agentId: 'quality', name: 'Shorts nakijken', description: 'Kijkt elke middag of er Shorts op je wachten en wat er nog niet goed is. Je krijgt alleen een concept als er iets te doen is.', schedule: { time: '15:00' }, draftsOnly: true, tools: [] },
+  { id: 'cost-watch', agentId: 'finance', name: 'Kosten bewaken', description: 'Kijkt elke avond wat er is uitgegeven. Je krijgt alleen een concept als je 80% van een limiet hebt gebruikt.', schedule: { time: '20:30' }, draftsOnly: true, tools: [] },
 ];
 
 /** Jobs that call the language model (and so can cost money). The rest only read and write locally. */
@@ -66,7 +70,12 @@ const SOURCES: Record<string, string[]> = {
   'scheduled-research': ['jouw onderwerpen', 'open projecten'],
   'project-updates': ['projecten', 'taken'],
   'marketing-report': ['Content Studio', 'videokalender', 'research'],
+  'channel-daily': ['YouTube Data API (alleen lezen)', 'verhalenlijst'],
+  'shorts-check': ['controles van de Short Factory'],
+  'cost-watch': ['kostenlogboek', 'limieten'],
 };
+
+const reportLines = (r: Report) => r.lines.map((l) => `- ${l.title}: ${l.detail}`).join('\n') || '- (geen)';
 
 /** "YYYY-MM-DD" in local time (the schedule is in local time too). */
 export function localDay(d: Date): string {
@@ -429,9 +438,28 @@ export class AutomationService {
         return this.projectUpdates(all, now, day);
       case 'marketing-report':
         return this.marketingReport(all, now, day);
+      case 'channel-daily': {
+        const [channel, next] = [await this.reports.channel(), await this.reports.nextShort()];
+        const body = `${channel.answer}\n\n${reportLines(channel)}\n\nVolgende Short:\n${next.answer}`;
+        return { drafts: [this.draftNote(`Kanaalronde ${day}`, body, ['youtube'], channel.origin)], summary: channel.answer };
+      }
+      case 'shorts-check': {
+        const r = await this.reports.checkShorts();
+        return { drafts: r.problems ? [this.draftNote(`Shorts nakijken ${day}`, `${r.answer}\n\n${reportLines(r)}`, ['youtube'])] : [], summary: r.answer };
+      }
+      case 'cost-watch': {
+        const r = await this.reports.costs();
+        const high = (this.sources.budgetLevel?.() ?? 0) >= 80;
+        return { drafts: high ? [this.draftNote(`Kosten ${day}`, `${r.answer}\n\n${reportLines(r)}`, ['kosten'])] : [], summary: r.answer };
+      }
       default:
         throw new Error(`Automation ${id} heeft geen implementatie.`);
     }
+  }
+
+  private get reports(): ReportsPort {
+    if (!this.sources.reports) throw new Error('Dit overzicht is hier niet beschikbaar.');
+    return this.sources.reports;
   }
 
   // ---- phase 5: per-agent jobs. They read your own data or an official read-only source and write one draft. ----
@@ -542,6 +570,9 @@ export class AutomationService {
 
 /** Read-only inputs for the per-agent automations. All optional: a missing source means "not connected". */
 export interface AutomationSources {
+  reports?: ReportsPort;
+  /** Highest level reached of the day, week and month limits, in percent. */
+  budgetLevel?: () => number;
   youtubeStats?: () => Promise<{ connected: false; detail: string } | { connected: true; stats: ChannelStats }>;
   plannedVideos?: () => PlannedVideo[];
   researchReports?: () => ResearchReport[];

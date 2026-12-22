@@ -23,6 +23,8 @@ const GLYPH: Record<AgentId, string> = {
   approval: "✓",
   "asset-rights": "©",
   analytics: "◔",
+  quality: "☑",
+  finance: "€",
 };
 
 const BUBBLE: Record<AgentStatus, string | undefined> = {

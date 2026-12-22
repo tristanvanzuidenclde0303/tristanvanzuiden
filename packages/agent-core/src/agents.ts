@@ -49,7 +49,8 @@ export const INTENT_AGENT: Record<IntentKey, AgentId> = {
   code_question: 'code',
   code_impact: 'code',
   code_review: 'code',
-  costs: 'analytics',
+  costs: 'finance',
+  short_check: 'quality',
   channel: 'youtube',
   short_topic: 'youtube',
   trading_explain: 'trading',
@@ -59,8 +60,8 @@ export const INTENT_AGENT: Record<IntentKey, AgentId> = {
 export class AgentRegistryError extends Error {}
 
 /**
- * The fourteen agents, read from their files and checked: known ids, known tools,
- * no duplicates, all fourteen present. An agent can only ever use the tools on its list.
+ * The agents, read from their files and checked: known ids, known tools,
+ * no duplicates, all present. An agent can only ever use the tools on its list.
  */
 export class AgentRegistry {
   private readonly agents = new Map<AgentId, AgentDefinition>();

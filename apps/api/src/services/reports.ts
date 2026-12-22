@@ -53,6 +53,21 @@ export function channelReport(s: ChannelStats, now: Date): Costs & { origin: Cha
   };
 }
 
+/** Finished work that is not approved yet; test orders with example text do not count. */
+export function checkShortsReport(runs: SfRun[]): Costs & { problems: number } {
+  const waiting = runs.filter((r) => !r.test && r.status === 'review').flatMap((r) => r.shorts).filter((s) => s.review !== 'approved');
+  const lines = waiting.flatMap((s) =>
+    s.checks.filter((c) => c.state === 'fail' || c.state === 'warn').map((c) => ({ title: s.titles[s.titleIndex] ?? 'Short zonder titel', detail: `${c.label}: ${c.detail}` })),
+  );
+  return {
+    problems: lines.length,
+    answer: !waiting.length
+      ? 'Er wacht geen Short op jou.'
+      : `${waiting.length === 1 ? 'Er wacht 1 Short' : `Er wachten ${waiting.length} Shorts`} op jou. ${lines.length ? `Kijk nog naar ${count(lines.length, 'punt', 'punten')}, zoals: ${lines[0].detail.replace(/\.$/, '')}.` : 'Alle controles zijn goed; kijk zelf of het verhaal leuk is.'}`,
+    lines,
+  };
+}
+
 /** The first line of an order names the subject; that is how a made story is recognised. */
 export function nextShortReport(runs: SfRun[]): Costs {
   const made = runs.filter((r) => !r.test && r.status !== 'stopped' && r.status !== 'failed').map((r) => r.order);

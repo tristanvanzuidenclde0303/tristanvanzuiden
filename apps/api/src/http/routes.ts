@@ -59,6 +59,7 @@ import { approvalCheck } from '../services/approvalCheck';
 import { costGate } from './costGate';
 import { chat, dashboardFacts } from '../services/jarvis';
 import { shortSkills } from '../services/shortSkills';
+import { claudeSkills } from '../services/claudeSkills';
 import { SHORT_FACTORY } from '../services/shortFactory';
 import { connectorIdSchema, connectorSettingsSchema } from '../services/connectors';
 import { styleBibleSchema } from '../services/shortFactory';
@@ -390,6 +391,7 @@ export function buildRouter(app: App): Router {
   const skillText = z.object({ text: z.string().min(2).max(200_000) });
   r.get('/api/skills', () => ({ skills: app.skills.list(), problems: app.skills.loadProblems }));
   r.get('/api/skills/shorts', async () => shortSkills(await app.connectors.list(), store.listDocuments<SfRun>(SHORT_FACTORY, 500), app.usage.rate));
+  r.get('/api/skills/claude', () => claudeSkills());
   r.get('/api/skills/registry', () => buildSkillRegistry(app.skills.list(), app.registry.describe(), app.agents.list()));
   r.get('/api/skills/:name/next-version', ({ params, query }) => ({ version: app.skills.nextVersion(params.name, (query.get('part') as 'major' | 'minor' | 'patch') ?? 'patch') }));
   r.get('/api/skills/:name/versions/:version', ({ params }) => {

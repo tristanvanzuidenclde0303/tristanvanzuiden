@@ -37,7 +37,7 @@ export interface BrainRegion {
 
 export const BRAIN_REGIONS: readonly BrainRegion[] = [
   { id: 'trading', label: 'Trading', hint: 'Analyses en paper trading, nooit echte orders', module: { label: 'Trading Lab', href: '#/trading' }, place: 'linker voorkant', anchor: [-0.4, 0.14, 0.88], links: [{ label: 'Trading Lab', href: '#/trading', count: 'trading' }], agents: ['trading'] },
-  { id: 'video', label: 'Video', hint: 'Video\'s voorbereiden en bewerken', module: { label: 'Video Studio', href: '#/video' }, place: 'rechter voorkant', anchor: [0.4, 0.14, 0.88], links: [{ label: 'Video Studio', href: '#/video', count: 'video' }], agents: ['video'] },
+  { id: 'video', label: 'Video', hint: 'Video\'s voorbereiden en bewerken', module: { label: 'Video Studio', href: '#/video' }, place: 'rechter voorkant', anchor: [0.4, 0.14, 0.88], links: [{ label: 'Video Studio', href: '#/video', count: 'video' }], agents: ['video', 'quality'] },
   {
     id: 'work',
     label: 'Werk en Projecten',
@@ -115,7 +115,7 @@ export const BRAIN_REGIONS: readonly BrainRegion[] = [
       { label: 'Automations', href: '#/automations' },
       { label: 'Goals', href: '#/brain?kind=goal', count: 'goals' },
     ],
-    agents: ['automation', 'approval'],
+    agents: ['automation', 'approval', 'finance'],
   },
 ];
 

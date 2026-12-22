@@ -31,6 +31,7 @@ export const INTENTS = [
   'costs',
   'channel',
   'short_topic',
+  'short_check',
   'inbox',
 ] as const;
 export type IntentKey = (typeof INTENTS)[number];
@@ -150,7 +151,7 @@ export function speechIsUnclear(text: string, s: SpeechCheck): boolean {
 }
 
 /** Tools that only read. A spoken command made only of these may run without a confirmation click. */
-export const READ_ONLY_TOOLS = ['memory.search', 'brain.today', 'brain.related_ideas', 'brain.priorities', 'files.relevant', 'graphify.query', 'graphify.impact', 'graphify.lookup', 'github.read', 'github.recent_changes', 'github.branches', 'costs.report', 'youtube.report', 'shorts.next'] as const;
+export const READ_ONLY_TOOLS = ['memory.search', 'brain.today', 'brain.related_ideas', 'brain.priorities', 'files.relevant', 'graphify.query', 'graphify.impact', 'graphify.lookup', 'github.read', 'github.recent_changes', 'github.branches', 'costs.report', 'youtube.report', 'shorts.next', 'shorts.check'] as const;
 
 /** A step that sends, publishes or needs approval: never on unclear speech. Reading is not weighty. */
 export function isWeightyStep(step: Pick<RunStep, 'tool' | 'external' | 'policy' | 'sends'>): boolean {

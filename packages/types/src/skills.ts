@@ -64,3 +64,10 @@ export interface SkillSummary extends SkillManifestData {
   versions: SkillVersionInfo[];
   source: SkillSource;
 }
+
+/** A skill or plugin installed for Claude Code on this Mac. The dashboard only shows it; its agents cannot use it. */
+export interface ClaudeSkill {
+  name: string;
+  description: string;
+  kind: 'skill' | 'plugin';
+}

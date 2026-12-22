@@ -41,3 +41,13 @@ export const shortsNext = defineTool({
   summarize: () => 'Volgende verhaal kiezen',
   run: async (_input, deps) => ({ data: await reports(deps).nextShort(), origin: 'memory' }),
 });
+
+export const shortsCheck = defineTool({
+  ...base,
+  name: 'shorts.check',
+  description: 'Welke Shorts wachten op jou en wat moet je nakijken? Uit de controles van de Short Factory, zonder AI.',
+  external: false,
+  requires: [],
+  summarize: () => 'Shorts nakijken',
+  run: async (_input, deps) => ({ data: await reports(deps).checkShorts(), origin: 'memory' }),
+});

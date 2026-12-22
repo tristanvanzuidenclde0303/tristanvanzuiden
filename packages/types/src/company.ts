@@ -24,6 +24,8 @@ export const AGENT_IDS = [
   'approval',
   'asset-rights',
   'analytics',
+  'quality',
+  'finance',
 ] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 

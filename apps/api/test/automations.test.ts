@@ -21,11 +21,14 @@ describe('automations', () => {
       'scheduled-research',
       'project-updates',
       'marketing-report',
+      'channel-daily',
+      'shorts-check',
+      'cost-watch',
     ]);
     expect(list.every((a) => !!a.agentId)).toBe(true);
     expect(app.automations.problems).toEqual([]);
     expect(list.every((a) => a.draftsOnly && !a.enabled)).toBe(true);
-    expect(AUTOMATIONS).toHaveLength(11);
+    expect(AUTOMATIONS).toHaveLength(14);
   });
 
   it.each(AUTOMATIONS.map((a) => a.id))('%s runs and creates only drafts, never approvals', async (id) => {

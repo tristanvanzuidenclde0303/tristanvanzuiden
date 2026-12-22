@@ -38,6 +38,7 @@ export const TOOL_NAMES = [
   'costs.report',
   'youtube.report',
   'shorts.next',
+  'shorts.check',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 

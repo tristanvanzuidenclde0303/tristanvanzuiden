@@ -25,7 +25,7 @@ function fileFor(name: string, version: string, extra: object = {}) {
 }
 
 describe('shipped skill files', () => {
-  it('loads the 15 starter skills from skills/ without problems', () => {
+  it('loads the 16 starter skills from skills/ without problems', () => {
     const lib = shipped();
     expect(lib.loadProblems).toEqual([]);
     expect(lib.list().map((s) => s.name)).toEqual([
@@ -39,6 +39,7 @@ describe('shipped skill files', () => {
       'marketing-planner',
       'project-manager',
       'research-assistant',
+      'short-checker',
       'social-media-strategist',
       'story-scout',
       'trading-analyst',

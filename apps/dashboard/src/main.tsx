@@ -6,6 +6,7 @@ import './layout.css';
 import './shell.css';
 import './system.css';
 import { App } from './App';
+import { Intro } from './intro/Intro';
 import { registerServiceWorker } from './pwa';
 import { offerUpdate } from './updates';
 
@@ -23,5 +24,6 @@ createRoot(document.getElementById('root')!, {
 }).render(
   <StrictMode>
     <App />
+    <Intro />
   </StrictMode>,
 );

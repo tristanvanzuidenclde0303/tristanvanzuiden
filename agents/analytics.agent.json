@@ -6,16 +6,14 @@
   "description": "Leest de cijfers die al in de app staan (kanaalstatistieken, contentresultaten, kosten en paper trades), vergelijkt periodes en schrijft een kort rapport met wat werkt, wat niet en welke experimenten zinvol zijn. Alleen lezen.",
   "skills": [
     "marketing-planner",
-    "social-media-strategist",
-    "cost-saver"
+    "social-media-strategist"
   ],
   "tools": [
     "brain.today",
     "files.relevant",
     "files.summarize",
     "memory.search",
-    "assistant.write",
-    "costs.report"
+    "assistant.write"
   ],
   "region": "top",
   "workspace": "youtube",

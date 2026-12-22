@@ -30,7 +30,7 @@ export function JarvisSetup() {
         <section className="jarvis-setup" aria-label="Jarvis aanzetten">
           <b>Jarvis aanzetten?</b>
           <ul className="mini-list small">
-            <li>Hij zegt "Hallo boss" als je de app opent en geeft hardop antwoord op je vragen.</li>
+            <li>Hij zegt "Hello boss" als je de app opent en geeft hardop antwoord op je vragen.</li>
             <li>Een antwoord kost ongeveer 1 cent, nooit meer dan 4 cent, en blijft binnen je daglimiet. Daar vraagt hij niet steeds opnieuw om.</li>
             <li>De microfoon staat alleen aan zolang je de knop vasthoudt. Je browser maakt er tekst van via Google (Chrome) of Apple (Safari).</li>
             <li>Je vraag en de titels van je taken gaan naar Claude, het antwoord naar ElevenLabs.</li>

@@ -312,6 +312,7 @@ export function describe(step: RunStep, data: unknown, origin: DataOrigin): RunR
     case 'youtube.report':
       return { summary: String(d.answer), origin, links: [{ label: 'Naar YouTube Studio', section: 'youtube' }], data: { lines: d.lines } };
     case 'shorts.next':
+    case 'shorts.check':
       return { summary: String(d.answer), origin, links: [{ label: 'Naar Short Factory', section: 'shorts' }], data: { lines: d.lines } };
     default:
       return { summary: typeof d.answer === 'string' ? d.answer : 'Klaar.', origin, links, data };

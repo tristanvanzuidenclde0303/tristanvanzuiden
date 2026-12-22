@@ -13,7 +13,7 @@ import { webSearch } from './research';
 import { marketRead } from './market';
 import { youtubeApprovePart, youtubePublish, youtubeUpload } from './youtube';
 
-import { costsReport, shortsNext, youtubeReport } from './reports';
+import { costsReport, shortsCheck, shortsNext, youtubeReport } from './reports';
 
 export const ALL_TOOLS: ToolDefinition[] = [
   memorySearch,
@@ -52,6 +52,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   costsReport,
   youtubeReport,
   shortsNext,
+  shortsCheck,
 ] as ToolDefinition[];
 
 export * from './assistant';

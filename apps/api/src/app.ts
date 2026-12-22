@@ -1,5 +1,5 @@
 import { CostLog } from './services/costLog';
-import { channelReport, costsReport, nextShortReport } from './services/reports';
+import { channelReport, checkShortsReport, costsReport, nextShortReport } from './services/reports';
 import { CostPlanner } from './services/costPlan';
 import { TradingGuard } from './services/tradingGuard';
 import { ResearchService } from './services/research';
@@ -21,7 +21,7 @@ import { CompanyService } from './services/company';
 import { CalendarService, calendarFeedsFromEnv } from './services/calendar';
 import { WorkService } from './services/work';
 import { TradingService } from './services/trading';
-import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ToolDeps } from '@sbos/agent-core';
+import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ReportsPort, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
 import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, createMarketData, createProviders, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
@@ -109,6 +109,16 @@ export function createApp(options: AppOptions) {
   const signedInApi = youtubeOAuth ? new OAuthYouTubeApi(() => youtubeOAuth.accessToken()) : undefined;
   const channelApi = (): YouTubeChannelApi | undefined => options.youtubeApi ?? demoChannel ?? (youtubeOAuth?.status().signedIn ? signedInApi : undefined);
   const video = new VideoService({ store, blobs: videoBlobs, provider: providers.video, approvals: docs.approvals, now, demo: mode === 'demo' });
+  const reports: ReportsPort = {
+    costs: async () => costsReport(usage.overview(), costLog.list(500), now()),
+    channel: async () => {
+      const r = await youtube.stats();
+      if (!r.connected) throw new Error(r.detail);
+      return channelReport(r.stats, now());
+    },
+    nextShort: async () => nextShortReport(store.listDocuments<SfRun>(SHORT_FACTORY, 500)),
+    checkShorts: async () => checkShortsReport(store.listDocuments<SfRun>(SHORT_FACTORY, 500)),
+  };
   const deps: ToolDeps = {
     memory: store,
     content: docs.content,
@@ -138,15 +148,7 @@ export function createApp(options: AppOptions) {
       describePublish: (id) => youtubeReleases.describePublish(id),
       publish: (id, videoId) => youtubeReleases.publish(id, videoId),
     },
-    reports: {
-      costs: async () => costsReport(usage.overview(), costLog.list(500), now()),
-      channel: async () => {
-        const r = await youtube.stats();
-        if (!r.connected) throw new Error(r.detail);
-        return channelReport(r.stats, now());
-      },
-      nextShort: async () => nextShortReport(store.listDocuments<SfRun>(SHORT_FACTORY, 500)),
-    },
+    reports,
     now,
   };
   const registry = new ToolRegistry(deps, docs.approvals, docs.logs, () => usage.paused);
@@ -175,6 +177,11 @@ export function createApp(options: AppOptions) {
       errorLimit: () => usage.settings().automationErrorLimit,
     },
     {
+      reports,
+      budgetLevel: () => {
+        const u = usage.overview();
+        return Math.max(u.dailyLevel, u.weeklyLevel, u.monthlyLevel);
+      },
       youtubeStats: () => youtube.stats(),
       plannedVideos: () => youtubePlan.plan(),
       researchReports: () => research.list(),

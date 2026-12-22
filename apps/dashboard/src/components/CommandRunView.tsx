@@ -276,6 +276,7 @@ function ResultData({ run, navigate }: { run: CommandRun; navigate: Props['navig
     case 'costs':
     case 'channel':
     case 'short_topic':
+    case 'short_check':
       return (
         <ul className="mini-list">
           {((data.lines as { title: string; detail: string }[]) ?? []).map((l, i) => (

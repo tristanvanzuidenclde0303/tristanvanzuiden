@@ -68,6 +68,7 @@ const DEFAULTS: Record<IntentKey, { sources: PlanSource[]; uncertainties: string
   costs: { sources: [{ ...MEMORY, detail: 'je kostenlogboek en limieten' }], uncertainties: ['Dit is een schatting op basis van lijstprijzen. Je echte factuur staat bij Anthropic en ElevenLabs.'] },
   channel: { sources: [{ kind: 'video', label: 'YouTube', detail: 'openbare cijfers van je eigen kanaal, alleen lezen' }], uncertainties: ['Openbare cijfers lopen soms een paar uur achter. Kijktijd en wegklikken staan er niet in.'] },
   short_topic: { sources: [{ ...MEMORY, detail: 'de verhalenlijst en je eigen opdrachten' }], uncertainties: ['Of een verhaal aanslaat, weet je pas na het plaatsen.'] },
+  short_check: { sources: [{ ...MEMORY, detail: 'de controles van je Shorts' }], uncertainties: ['De controles zien geen smaak: of het verhaal leuk is, beoordeel je zelf.'] },
   inbox: { sources: [TEXT], uncertainties: ['Niet herkend als opdracht. Bedoelde je iets anders? Kies een voorbeeld of formuleer het als "Maak …", "Schrijf …" of "Welke …".'] },
 };
 
@@ -147,6 +148,11 @@ function understand(input: PlannerInput): PlannedCommand {
     return plain('short_topic', 'Volgende verhaal', 'Kiest uit de lijst met uitgezochte verhalen wat je nog niet hebt gemaakt. Zonder AI, dus gratis.', 'story-scout', [
       { label: 'Volgende verhaal kiezen', tool: 'shorts.next', input: {} },
     ], 'Een voorstel voor je volgende Short en de verhalen daarna. Er wordt niets gemaakt.');
+  }
+  if (/^(controleer|check) (mijn|de) shorts?\b|^(zijn|is) (mijn|de) shorts? (goed|klaar|in orde)\b|^welke shorts? (wacht|wachten|moet ik nakijken)\b/i.test(text)) {
+    return plain('short_check', 'Shorts nakijken', 'Leest de controles van je Shorts die nog wachten: wat is goed en wat vraagt aandacht. Zonder AI, dus gratis.', 'short-checker', [
+      { label: 'Shorts nakijken', tool: 'shorts.check', input: {} },
+    ], 'Per Short wat je nog moet nakijken. Er verandert niets.');
   }
   if (asks && /\bheb ik\b.*\b(uitgegeven|verbruikt)\b|\b(mijn|m'n) (ai-?)?(kosten|budget|daglimiet|tokens|tokenverbruik)\b|\bhoeveel (tokens|budget|tegoed)\b|\bkostenoverzicht\b/i.test(text)) {
     return plain('costs', 'Kosten en limieten', 'Leest je eigen kostenlogboek: vandaag, deze maand, wat er over is en wat het meest kostte. Zonder AI, dus gratis.', 'cost-saver', [

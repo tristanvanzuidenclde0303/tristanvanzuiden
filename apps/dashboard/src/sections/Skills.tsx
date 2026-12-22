@@ -17,6 +17,7 @@ import { useHashItem } from "../hashItem";
 import { Diff, SectionHeader } from "../components/common";
 import { textDiff } from "../textDiff";
 import { ShortSkills } from "../shorts/ShortSkills";
+import { ClaudeSkills } from "./ClaudeSkills";
 
 const STATUS: Record<
   SkillStatus,
@@ -189,6 +190,7 @@ export function Skills({ navigate }: SectionProps) {
           </Panel>
           <NewSkill onCreated={(s) => (data.reload(), select(s.name))} />
           <ShortSkills />
+          <ClaudeSkills />
         </div>
         {open ? (
           <div className="stack">

@@ -5,10 +5,10 @@ import { getVoiceLang } from './activity';
 /** The most one spoken answer and one thought-up answer may cost, in dollars. You agree to this when you switch Jarvis on. */
 export const SAY_OK_USD = 0.03;
 export const CHAT_OK_USD = 0.01;
-export const GREETING = 'Hallo boss.';
+export const GREETING = 'Hello boss. Want to go to work?';
 
 const ON_KEY = 'sbos.jarvis';
-const GREETING_KEY = 'sbos.jarvisGreeting';
+const GREETING_KEY = 'sbos.jarvisHello';
 const GREETED_KEY = 'sbos.jarvisGreeted';
 const listeners = new Set<() => void>();
 
@@ -58,12 +58,21 @@ async function audioFor(text: string): Promise<string> {
 }
 
 let ctx: AudioContext | undefined;
+let meter: AnalyserNode | undefined;
+/** How loud the voice is now, 0 to 1. */
+export function voiceLevel(): number {
+  if (!meter) return 0;
+  const wave = new Float32Array(meter.fftSize);
+  meter.getFloatTimeDomainData(wave);
+  return Math.min(1, Math.sqrt(wave.reduce((n, v) => n + v * v, 0) / wave.length) * 5);
+}
 const context = () => (ctx ??= new AudioContext());
 /** Browsers allow sound only after a click or key: call this while one is being handled. */
 export function unlockSound(): void {
   if (typeof AudioContext !== 'undefined') void context().resume().catch(() => undefined);
 }
 /** Resolves once sound is allowed: at once, or at your first click or key. */
+export const soundAllowed = (): Promise<void> => (typeof AudioContext === 'undefined' ? Promise.resolve() : allowed(context()));
 function allowed(c: AudioContext): Promise<void> {
   if (c.state === 'running') return Promise.resolve();
   return new Promise((resolve) => {
@@ -106,7 +115,12 @@ async function play(load: () => Promise<string>): Promise<void> {
       if (stopped) return;
       source = c.createBufferSource();
       source.buffer = sound;
-      source.connect(c.destination);
+      if (!meter) {
+        meter = c.createAnalyser();
+        meter.fftSize = 1024;
+        meter.connect(c.destination);
+      }
+      source.connect(meter);
       source.onended = () => resolve();
       source.start();
     });
@@ -115,14 +129,14 @@ async function play(load: () => Promise<string>): Promise<void> {
 
 export const speakJarvis = (text: string): Promise<void> => play(() => audioFor(text));
 
-/** "Hallo boss" when the app opens. Made once and kept in this browser, so every next time is free. */
+/** The hello when the app opens. Made once and kept in this browser, so every next time is free. */
 export async function greet(): Promise<void> {
   if (sessionStorage.getItem(GREETED_KEY)) return;
   sessionStorage.setItem(GREETED_KEY, '1');
   await play(async () => {
     const kept = localStorage.getItem(GREETING_KEY);
     if (kept) return kept;
-    const { audio } = await api.say(GREETING, 'nl', SAY_OK_USD);
+    const { audio } = await api.say(GREETING, 'en', SAY_OK_USD);
     try {
       localStorage.setItem(GREETING_KEY, audio);
     } catch {

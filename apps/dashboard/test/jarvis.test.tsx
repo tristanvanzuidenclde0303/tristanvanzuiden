@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ApiError, api } from '../src/api';
 import { act } from '@testing-library/react';
 import { JarvisButton } from '../src/voice/JarvisButton';
+import { Intro } from '../src/intro/Intro';
 import { JarvisGreeting } from '../src/voice/JarvisSetup';
 import { PushToTalk } from '../src/voice/PushToTalk';
 import { jarvisIsOn, setJarvis } from '../src/voice/jarvis';
@@ -62,6 +63,7 @@ class FakeContext extends EventTarget {
     this.dispatchEvent(new Event('statechange'));
   };
   decodeAudioData = async () => ({});
+  createAnalyser = () => ({ connect: () => undefined, getFloatTimeDomainData: () => undefined });
   createBufferSource() {
     const s = { buffer: null, connect: () => undefined, stop: () => undefined, onended: undefined as undefined | (() => void), start: () => (sounds++, setTimeout(() => s.onended?.(), 0)) };
     return s;
@@ -100,14 +102,14 @@ describe('Jarvis talks along', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Akkoord, zet Jarvis aan' }));
     expect(jarvisIsOn()).toBe(true);
     expect(getVoiceProviderId()).toBe('browser');
-    expect(say).toHaveBeenCalledWith('Hallo boss.', 'nl', 0.03);
+    expect(say).toHaveBeenCalledWith('Hello boss. Want to go to work?', 'en', 0.03);
   });
 
   it('waits for your first click when the browser blocks sound, says hello once, and pays for it once', async () => {
     const say = vi.spyOn(api, 'say').mockResolvedValue({ audio: btoa('x') });
     act(() => setJarvis(true));
     const first = render(<JarvisGreeting />);
-    await waitFor(() => expect(localStorage.getItem('sbos.jarvisGreeting')).toBeTruthy());
+    await waitFor(() => expect(localStorage.getItem('sbos.jarvisHello')).toBeTruthy());
     expect(sounds).toBe(0);
     locked = false;
     await act(async () => void fireEvent.pointerDown(window));
@@ -165,5 +167,45 @@ describe('Jarvis talks along', () => {
     await talk();
     expect(await screen.findByText(/gewone stem.*daglimiet/)).toBeInTheDocument();
     expect(free).toEqual(['Drie taken.']);
+  });
+});
+
+describe('start screen', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    vi.stubGlobal('AudioContext', FakeContext);
+  });
+  afterEach(() => act(() => setJarvis(false)));
+  const gone = () => waitFor(() => expect(document.querySelector('.intro')).toBeNull(), { timeout: 3000 });
+
+  it('asks if you want to work, opens on your click, and stays away until the app is opened again', async () => {
+    const first = render(<Intro />);
+    fireEvent.click(screen.getByRole('button', { name: "Let's go to work" }));
+    expect(document.documentElement).toHaveClass('intro-opening');
+    await gone();
+    expect(document.documentElement).not.toHaveClass('intro-opening');
+    first.unmount();
+    render(<Intro />);
+    expect(document.querySelector('.intro')).toBeNull();
+  });
+
+  it('sleeps while the browser blocks sound; the click that wakes it does not open the dashboard too', async () => {
+    locked = true;
+    act(() => setJarvis(true));
+    vi.resetModules(); // a fresh sound context, as after opening the app
+    const fresh = await import('../src/intro/Intro');
+    render(<fresh.Intro />);
+    const button = screen.getByRole('button', { name: 'Wake me up' });
+    locked = false;
+    await act(async () => void fireEvent.pointerDown(button));
+    fireEvent.click(await screen.findByRole('button', { name: "Let's go to work" }));
+    expect(document.querySelector('.intro')).toHaveAttribute('data-phase', 'awake');
+  });
+
+  it('always leaves an open screen on Escape', async () => {
+    render(<Intro />);
+    fireEvent(document.querySelector('.intro')!, new Event('cancel', { cancelable: true }));
+    await gone();
   });
 });

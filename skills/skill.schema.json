@@ -63,7 +63,8 @@
           "youtube.publish",
           "costs.report",
           "youtube.report",
-          "shorts.next"
+          "shorts.next",
+          "shorts.check"
         ]
       }
     },
@@ -120,7 +121,8 @@
               "youtube.publish",
               "costs.report",
               "youtube.report",
-              "shorts.next"
+              "shorts.next",
+              "shorts.check"
             ]
           }
         },
