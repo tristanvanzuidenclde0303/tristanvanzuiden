@@ -1392,6 +1392,7 @@ export function buildRouter(app: App): Router {
   });
   // ---- risk policy, kill switch, read-only market data, alerts and the log (still paper only) ----
   const tg = app.tradingGuard;
+  const bot = app.tradingBot;
   r.get('/api/trading/guard', async () => ({
     policy: tg.policy(),
     kill: tg.kill(),
@@ -1419,9 +1420,13 @@ export function buildRouter(app: App): Router {
   r.delete('/api/trading/watchlist/:id', ({ params }) => tg.removeWatch(params.id));
   r.post('/api/trading/watchlist/quotes', () => tg.watchQuotes());
   r.patch('/api/trading/policy', ({ body }) => tg.setPolicy(body));
-  r.post('/api/trading/kill', ({ body }) => {
+  // Its own route: the stop button must not wait for a price source.
+  r.get('/api/trading/kill', () => tg.kill());
+  r.post('/api/trading/kill', async ({ body }) => {
     const input = z.object({ on: z.boolean(), reason: z.string().max(300).optional(), confirm: z.string().max(20).optional() }).strict().parse(body);
-    return tg.setKill(input);
+    const kill = tg.setKill(input);
+    if (input.on) await bot.onKill(kill.reason);
+    return kill;
   });
   r.post('/api/trading/risk-check', ({ body }) => {
     const t = z.object({ instrument: z.string().trim().min(1).max(60), direction: z.enum(['long', 'short']), entryPrice: z.number().positive(), quantity: z.number().positive(), stopPrice: z.number().positive().optional() }).parse(body);
@@ -1433,6 +1438,28 @@ export function buildRouter(app: App): Router {
   r.post('/api/trading/alerts/check', () => tg.checkAlerts());
   r.post('/api/trading/alerts/:id/dismiss', ({ params }) => tg.dismissAlert(params.id));
   r.delete('/api/trading/alerts/:id', ({ params }) => tg.deleteAlert(params.id));
+  // ---- the trading bot: watches, finds setups and practises with virtual money ----
+  const pendingTrading = async () => (await app.docs.approvals.list()).filter((a) => a.status === 'pending' && a.toolName === 'trading.change');
+  const onOff = z.object({ on: z.boolean() }).strict();
+  r.get('/api/trading/bot', async () => bot.overview(await pendingTrading()));
+  r.post('/api/trading/bot/tick', () => bot.tick());
+  r.post('/api/trading/bot/source', ({ body }) => bot.setSource(onOff.parse(body).on));
+  r.post('/api/trading/bot/monitor', ({ body }) => bot.setMonitor(onOff.extend({ night: z.boolean().optional() }).parse(body)));
+  r.post('/api/trading/bot/stop', ({ body }) => bot.setStop(body));
+  r.get('/api/trading/bot/signals', () => bot.signals(100));
+  r.get('/api/trading/bot/trades', () => bot.trades().slice(0, 200));
+  r.post('/api/trading/bot/trades/:id/close', ({ params }) => bot.closeByHand(params.id));
+  r.get('/api/trading/bot/agents', () => bot.agents());
+  r.get('/api/trading/bot/report', ({ query }) => bot.report(z.enum(['day', 'week', 'month']).parse(query.get('period') ?? 'day')));
+  r.post('/api/trading/bot/accounts', ({ body }) => bot.createAccount(body));
+  r.patch('/api/trading/bot/accounts/:id', ({ params, body }) => bot.updateAccount(params.id, body));
+  r.delete('/api/trading/bot/accounts/:id', ({ params }) => bot.removeAccount(params.id));
+  r.get('/api/trading/bot/strategies', async () => bot.strategies(await pendingTrading()));
+  r.post('/api/trading/bot/strategies/:id/backtest', ({ params, body }) => bot.backtest(params.id, z.object({ accountId: z.string().max(60).optional(), timeframe: z.union([z.literal(60), z.literal(240), z.literal(1440)]).optional() }).strict().parse(body ?? {})));
+  r.post('/api/trading/bot/strategies/:id/active', ({ params, body }) => bot.setStrategy(params.id, onOff.extend({ accountId: z.string().max(60) }).parse(body)));
+  r.post('/api/trading/bot/events', ({ body }) => bot.addEvent(body));
+  r.delete('/api/trading/bot/events/:id', ({ params }) => bot.removeEvent(params.id));
+  r.post('/api/trading/bot/notices/read', () => bot.readNotices());
   r.get('/api/trading/log', ({ query }) => tg.logs(Math.min(Number(query.get('limit') ?? 200) || 200, 1000)));
 
   // ---- Graphify sign-in (official OAuth; read-only scope graphify:query) ----

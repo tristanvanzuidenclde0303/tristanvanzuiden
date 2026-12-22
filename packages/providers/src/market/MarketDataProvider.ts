@@ -1,4 +1,4 @@
-import type { DataOrigin, ProviderCheck } from '@sbos/types';
+import type { Candle, DataOrigin, ProviderCheck } from '@sbos/types';
 
 /** One price, always with its source and the moment it is valid for. */
 export interface MarketQuote {
@@ -15,6 +15,15 @@ export interface MarketQuote {
   fetchedAt: string;
 }
 
+/** Price with bid, ask and volume: what the bot needs to judge spread and liquidity. */
+export interface MarketSnapshot extends MarketQuote {
+  bid: number;
+  ask: number;
+  /** Traded in the last 24 hours, in the quote currency. */
+  volume24h: number;
+  changePct?: number;
+}
+
 /**
  * Read-only market data. Implementations can only read prices: there is no method to place
  * an order, move money or change an account, and none will be added here.
@@ -26,6 +35,10 @@ export interface MarketDataProvider {
   readonly configured: boolean;
   check(): Promise<ProviderCheck>;
   quote(symbol: string): Promise<MarketQuote>;
+  /** Only sources with live prices and history have these two; the bot cannot watch without them. */
+  snapshot?(symbol: string): Promise<MarketSnapshot>;
+  /** Finished candles, oldest first. */
+  candles?(symbol: string, minutes: number): Promise<Candle[]>;
 }
 
 export class MarketDataError extends Error {
@@ -109,11 +122,10 @@ export class KrakenMarketData implements MarketDataProvider {
   async check(): Promise<ProviderCheck> {
     return { state: 'connected', id: this.id, detail: 'Kraken publieke koersen (alleen lezen, geen account of sleutel). Gebruik paren zoals XBTEUR of ETHEUR.' };
   }
-  async quote(symbol: string): Promise<MarketQuote> {
-    const pair = symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    let body: { error?: string[]; result?: Record<string, { c?: [string, string] }> };
+  private async get<T>(path: string, pair: string): Promise<[string, T]> {
+    let body: { error?: string[]; result?: Record<string, T> };
     try {
-      const res = await this.fetchImpl(`https://api.kraken.com/0/public/Ticker?pair=${encodeURIComponent(pair)}`, { headers: { accept: 'application/json' } });
+      const res = await this.fetchImpl(`https://api.kraken.com/0/public/${path}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new MarketDataError(`Kraken gaf HTTP ${res.status}.`);
       body = (await res.json()) as typeof body;
     } catch (err) {
@@ -121,13 +133,55 @@ export class KrakenMarketData implements MarketDataProvider {
       throw new MarketDataError('Kraken is niet bereikbaar.');
     }
     if (body.error?.length) throw new MarketDataError(/Unknown asset pair/i.test(body.error.join(' ')) ? `Kraken kent het paar "${pair}" niet (bijvoorbeeld XBTEUR of ETHEUR).` : `Kraken: ${body.error.join(', ')}`, 404);
-    const [key, t] = Object.entries(body.result ?? {})[0] ?? [];
+    const found = Object.entries(body.result ?? {}).find(([k]) => k !== 'last');
+    if (!found) throw new MarketDataError(`Geen koers gevonden voor "${pair}" bij Kraken.`, 404);
+    return found;
+  }
+
+  async quote(symbol: string): Promise<MarketQuote> {
+    const { bid: _bid, ask: _ask, volume24h: _volume, changePct: _change, ...quote } = await this.snapshot(symbol);
+    return quote;
+  }
+
+  async snapshot(symbol: string): Promise<MarketSnapshot> {
+    const pair = pairOf(symbol);
+    const [, t] = await this.get<{ a?: string[]; b?: string[]; c?: string[]; v?: string[]; p?: string[]; o?: string }>(`Ticker?pair=${encodeURIComponent(pair)}`, pair);
     const price = Number(t?.c?.[0]);
-    if (!key || !Number.isFinite(price) || price <= 0) throw new MarketDataError(`Geen koers gevonden voor "${pair}" bij Kraken.`, 404);
+    if (!Number.isFinite(price) || price <= 0) throw new MarketDataError(`Geen koers gevonden voor "${pair}" bij Kraken.`, 404);
+    const open = Number(t.o);
     const now = this.now().toISOString();
-    return { symbol: pair, price, currency: /EUR$/.test(pair) ? 'EUR' : /USD$/.test(pair) ? 'USD' : undefined, asOf: now, source: 'Kraken (laatste transactie)', delayed: false, origin: 'external', fetchedAt: now };
+    return {
+      symbol: pair,
+      price,
+      bid: Number(t.b?.[0]) || price,
+      ask: Number(t.a?.[0]) || price,
+      volume24h: (Number(t.v?.[1]) || 0) * (Number(t.p?.[1]) || price),
+      changePct: open > 0 ? (price / open - 1) * 100 : undefined,
+      currency: /EUR$/.test(pair) ? 'EUR' : /USD$/.test(pair) ? 'USD' : undefined,
+      asOf: now,
+      source: 'Kraken (laatste transactie)',
+      delayed: false,
+      origin: 'external',
+      fetchedAt: now,
+    };
+  }
+
+  async candles(symbol: string, minutes: number): Promise<Candle[]> {
+    const pair = pairOf(symbol);
+    const [, rows] = await this.get<[number, string, string, string, string, string, string, number][]>(`OHLC?pair=${encodeURIComponent(pair)}&interval=${minutes}`, pair);
+    if (!Array.isArray(rows)) throw new MarketDataError(`Geen historie gevonden voor "${pair}" bij Kraken.`, 404);
+    return finished(
+      rows.map((r) => ({ time: new Date(r[0] * 1000).toISOString(), open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[6] })),
+      minutes,
+      this.now(),
+    );
   }
 }
+
+const pairOf = (symbol: string) => symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** The running candle still changes, so it never counts. Broken rows are left out. */
+const finished = (list: Candle[], minutes: number, now: Date) =>
+  list.filter((c) => [c.open, c.high, c.low, c.close].every((n) => Number.isFinite(n) && n > 0) && Date.parse(c.time) + minutes * 60_000 <= now.getTime());
 
 /** Demo Mode only: fixed example prices, labelled DEMO DATA. */
 export class DemoMarketData implements MarketDataProvider {
@@ -143,6 +197,55 @@ export class DemoMarketData implements MarketDataProvider {
     const price = 50 + ([...s].reduce((n, c) => n + c.charCodeAt(0), 0) % 200);
     const now = this.now().toISOString();
     return { symbol: s, price, asOf: now, source: 'DEMO DATA (voorbeeldkoers)', delayed: false, origin: 'demo', fetchedAt: now };
+  }
+
+  /** A made-up but steady price line: slow waves with a bit of noise. */
+  private line(symbol: string, at: number): number {
+    const seed = [...symbol.toUpperCase()].reduce((n, c) => n + c.charCodeAt(0), 0);
+    const day = at / 86_400_000 + seed;
+    const noise = Math.sin(day * 97.3) * Math.sin(day * 41.7);
+    return (50 + (seed % 200)) * (1 + 0.14 * Math.sin(day / 9) + 0.05 * Math.sin(day / 1.7) + 0.01 * noise);
+  }
+  async snapshot(symbol: string): Promise<MarketSnapshot> {
+    const at = this.now().getTime();
+    const price = this.line(symbol, at);
+    return { ...(await this.quote(symbol)), price, bid: price * 0.9998, ask: price * 1.0002, volume24h: 25_000_000, changePct: (price / this.line(symbol, at - 86_400_000) - 1) * 100 };
+  }
+  async candles(symbol: string, minutes: number): Promise<Candle[]> {
+    const step = minutes * 60_000;
+    const end = Math.floor(this.now().getTime() / step) * step;
+    return Array.from({ length: 720 }, (_, i) => {
+      const t = end - (720 - i) * step;
+      const [open, mid, close] = [0, 0.5, 1].map((f) => this.line(symbol, t + step * f));
+      return { time: new Date(t).toISOString(), open, close, high: Math.max(open, mid, close) * 1.002, low: Math.min(open, mid, close) * 0.998, volume: 100 * (1 + 0.6 * Math.abs(Math.sin(t / step))) };
+    });
+  }
+}
+
+/** Your source from .env, or Kraken's free public prices once you switch them on in Trading Lab. */
+export class SwitchableMarketData implements MarketDataProvider {
+  constructor(private readonly main: MarketDataProvider, private readonly free: MarketDataProvider, private readonly on: () => boolean) {}
+  private get active(): MarketDataProvider {
+    return !this.main.configured && this.on() ? this.free : this.main;
+  }
+  get id() {
+    return this.active.id;
+  }
+  get label() {
+    return this.active.label;
+  }
+  get configured() {
+    return this.active.configured;
+  }
+  check() {
+    return this.active.check();
+  }
+  quote(symbol: string) {
+    return this.active.quote(symbol);
+  }
+  /** The source for the bot: it needs live prices and history, which not every source has. */
+  get live(): MarketDataProvider | undefined {
+    return this.main.candles ? this.main : this.on() ? this.free : undefined;
   }
 }
 

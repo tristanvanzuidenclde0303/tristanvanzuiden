@@ -7,18 +7,23 @@ import { useAction, useApi } from '../useApi';
 import { SectionHeader, formatDate } from '../components/common';
 import { KILL_CHANGED, KillSwitchPanel, MarketPanel, RiskAlerts, RiskPolicyPanel, TradingLogPanel } from '../trading/safety';
 import { BacktestPanel, DailyReportPanel, LiveTradingPanel, WatchlistPanel } from '../trading/riskcenter';
+import { AccountsPanel, AgentsView, BrokersPanel, CommandCenter, Disclaimer, EventsPanel, ModeBanner, SignalsView, StrategiesView } from '../trading/bot';
 import { Tabs } from '../components/Tabs';
 import { AccountPanel, AnalysisForm, AnalysisView, EvaluationPanel, MetricsView, NewTrade, TradingRules, money } from '../trading/panels';
 
 type Filter = 'open' | 'closed' | 'all';
-type View = 'practice' | 'risk' | 'market' | 'analysis';
+type View = 'overview' | 'signals' | 'agents' | 'strategies' | 'practice' | 'risk' | 'market' | 'analysis';
 const VIEWS: readonly { id: View; label: string }[] = [
-  { id: 'practice', label: 'Oefenen' },
+  { id: 'overview', label: 'Overzicht' },
+  { id: 'signals', label: 'Signalen' },
+  { id: 'agents', label: 'Agents' },
+  { id: 'strategies', label: 'Strategieën' },
   { id: 'risk', label: 'Risk Center' },
   { id: 'market', label: 'Markt' },
+  { id: 'practice', label: 'Zelf oefenen' },
   { id: 'analysis', label: 'Analyse' },
 ];
-const VIEW_KEY = 'sbos:trading-view';
+const VIEW_KEY = 'sbos:trading-tab';
 
 export function TradingLab({ mode }: SectionProps) {
   const account = useApi(() => api.tradingAccount(), []);
@@ -28,7 +33,7 @@ export function TradingLab({ mode }: SectionProps) {
   const [filter, setFilter] = useState<Filter>('open');
   const [view, setView] = useState<View>(() => {
     const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(VIEW_KEY) : null;
-    return VIEWS.some((v) => v.id === saved) ? (saved as View) : 'practice';
+    return VIEWS.some((v) => v.id === saved) ? (saved as View) : 'overview';
   });
   const choose = (v: View) => {
     setView(v);
@@ -44,8 +49,12 @@ export function TradingLab({ mode }: SectionProps) {
   const open = trades.data?.find((t) => t.id === openId) ?? list[0];
   const removeAnalysis = useAction(async (id: string) => (await api.deleteTradingAnalysis(id), analyses.reload()));
   const guard = useApi(() => api.tradingGuard(), [trades.data, analyses.data]);
+  // Apart from the rest: the stop button and the bot must not wait for a slow price source.
+  const kill = useApi(() => api.killSwitch(), []);
+  const bot = useApi(() => api.tradingBot(), [], 30_000);
+  const o = bot.data?.accounts && bot.data.system ? bot.data : undefined;
   useEffect(() => {
-    const on = () => guard.reload();
+    const on = () => (guard.reload(), kill.reload(), bot.reload());
     window.addEventListener(KILL_CHANGED, on);
     return () => window.removeEventListener(KILL_CHANGED, on);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,13 +66,19 @@ export function TradingLab({ mode }: SectionProps) {
 
   return (
     <div className="stack">
-      <SectionHeader title="Trading Lab" intro="Oefenen met paper trading, met je risico’s, aannames en ontbrekende gegevens altijd in beeld. Geen echte orders, geen geld, geen broker." />
-      <TradingRules />
+      <SectionHeader title="Trading Lab" intro="De bot volgt de markt, zoekt setups en oefent met virtueel geld. Geen echte orders, geen geld, geen broker." />
+      <ModeBanner o={o} />
+      <KillSwitchPanel kill={kill.data ?? g?.kill ?? { on: false }} onChanged={kill.reload} />
       {guard.error && <ErrorState error={guard.error} onRetry={guard.reload} />}
-      {g && <KillSwitchPanel kill={g.kill} onChanged={guard.reload} />}
+      {bot.error && <ErrorState error={bot.error} onRetry={bot.reload} />}
       {g && <RiskAlerts alerts={g.riskAlerts ?? []} />}
       <Tabs id="trading-view" label="Onderdeel" tabs={VIEWS} value={view} onChange={choose} />
       <div id="trading-view-panel" role="tabpanel" aria-labelledby={`trading-view-tab-${view}`}>
+        {!o && ['overview', 'strategies'].includes(view) && !bot.error && <LoadingState />}
+        {view === 'overview' && o && <CommandCenter o={o} reload={bot.reload} go={(t) => choose(t === 'accounts' ? 'risk' : t)} />}
+        {view === 'signals' && <SignalsView version={o?.monitor.lastRunAt ?? ''} currency={currency} />}
+        {view === 'agents' && <AgentsView version={o?.monitor.lastRunAt ?? ''} />}
+        {view === 'strategies' && o && <StrategiesView o={o} reload={bot.reload} />}
         {view === 'practice' && (
           <div className="two-col">
             <div className="stack">
@@ -106,6 +121,7 @@ export function TradingLab({ mode }: SectionProps) {
         {view === 'risk' && (
           <div className="two-col">
             <div className="stack">
+              {o && <AccountsPanel o={o} reload={bot.reload} />}
               {g && <RiskPolicyPanel policy={g.policy} lossToday={g.lossToday ?? 0} lossThisWeek={g.lossThisWeek} tradesToday={g.tradesToday} currency={currency} onSaved={guard.reload} />}
               <LiveTradingPanel conditions={g ? liveTradingChecklist({ marketState: g.market.check.state, trades: trades.data ?? [], policy: g.policy, kill: g.kill }) : undefined} />
             </div>
@@ -117,8 +133,14 @@ export function TradingLab({ mode }: SectionProps) {
         )}
         {view === 'market' && (
           <div className="two-col">
-            <div className="stack">{g && <WatchlistPanel marketConfigured={g.market.configured} />}</div>
-            <div className="stack">{g && <MarketPanel market={g.market} />}</div>
+            <div className="stack">
+              {g && <WatchlistPanel marketConfigured={g.market.configured} />}
+              <BrokersPanel />
+            </div>
+            <div className="stack">
+              {o && <EventsPanel o={o} reload={bot.reload} />}
+              {g && <MarketPanel market={g.market} />}
+            </div>
           </div>
         )}
         {view === 'analysis' && (
@@ -144,6 +166,8 @@ export function TradingLab({ mode }: SectionProps) {
           </div>
         )}
       </div>
+      <TradingRules />
+      <Disclaimer />
     </div>
   );
 }

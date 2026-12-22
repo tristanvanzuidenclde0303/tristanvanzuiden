@@ -72,7 +72,7 @@ export function DailyReportPanel({ currency, version }: { currency: string; vers
   const r = useApi(() => api.tradingReport(), [version]);
   const d = r.data;
   return (
-    <Panel label="paper · nepgeld" title="Dagrapport">
+    <Panel label="paper · nepgeld" title="Dagrapport zelf oefenen">
       {r.loading && !d && <LoadingState />}
       {r.error && <ErrorState error={r.error} onRetry={r.reload} />}
       {d && (

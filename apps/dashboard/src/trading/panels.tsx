@@ -25,7 +25,7 @@ export function TradingRules() {
         <strong>Alleen analyse, educatie en paper trading.</strong> Paper trading is oefenen met nepgeld. Er is geen koppeling met een broker of exchange. Koersen typ je zelf, of je leest ze uit een officiële bron die alleen kan lezen; elke koers toont dan de bron en het tijdstip.
       </p>
       <ul>
-        <li>Plaatst nooit een echte order en handelt nooit automatisch.</li>
+        <li>Plaatst nooit een echte order. De bot oefent alleen met virtueel geld, en pas na jouw goedkeuring.</li>
         <li>Verplaatst nooit geld en wijzigt nooit een brokeraccount.</li>
         <li>Geeft geen financieel advies. Een analyse of scenario is een mogelijkheid, nooit een zekerheid.</li>
       </ul>

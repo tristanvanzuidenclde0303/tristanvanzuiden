@@ -18,6 +18,7 @@ export * from './work';
 export * from './library';
 export * from './youtube';
 export * from './trading';
+export * from './tradingBot';
 export * from './connected';
 export * from './company';
 export * from './research';

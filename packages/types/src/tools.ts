@@ -32,6 +32,7 @@ export const TOOL_NAMES = [
   'github.branches',
   'web.search',
   'market.read',
+  'trading.change',
   'youtube.approve_part',
   'youtube.upload',
   'youtube.publish',

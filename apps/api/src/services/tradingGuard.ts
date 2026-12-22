@@ -77,7 +77,10 @@ export class TradingGuard {
 
   policy(): RiskPolicy {
     const saved = this.deps.store.getDocument<RiskPolicy & { id: string }>(GUARD_COLLECTIONS.policy, 'policy');
-    if (!saved) return { ...RISK_DEFAULTS };
+    if (!saved) {
+      const capital = this.deps.account().startingCapital;
+      return { ...RISK_DEFAULTS, dailyLossLimit: capital * 0.01, weeklyLossLimit: capital * 0.03 };
+    }
     const { id: _id, ...rest } = saved;
     return {
       ...RISK_DEFAULTS,

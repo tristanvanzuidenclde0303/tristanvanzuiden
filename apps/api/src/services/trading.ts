@@ -27,7 +27,7 @@ export class TradingError extends Error {
   }
 }
 
-const DEFAULT_ACCOUNT: Omit<PaperAccount, 'updatedAt'> = { startingCapital: 10_000, currency: 'EUR', maxRiskPct: 1 };
+const DEFAULT_ACCOUNT: Omit<PaperAccount, 'updatedAt'> = { startingCapital: 10_000, currency: 'EUR', maxRiskPct: 0.25 };
 
 const price = z.number().positive().max(1e12);
 const text = (max: number) => z.string().trim().max(max);

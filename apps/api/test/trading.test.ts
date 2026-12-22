@@ -24,6 +24,8 @@ describe('Trading Lab', () => {
   it('opens and closes a paper trade, with risk, reward and result from your own numbers', async () => {
     const s = await startServer();
     try {
+      // This test is about something else than the strict default of 0.25% risk.
+      await s.call('PATCH', '/api/trading/policy', { maxPositionPct: 20, maxRiskPct: 1, maxOpenPositions: 5, allowedInstruments: [], requireStop: true });
       const created = await s.call('POST', '/api/trading/trades', paper);
       expect(created.status).toBe(200);
       expect(created.json).toMatchObject({ instrument: 'AAPL', status: 'open', origin: 'demo', metrics: { risk: 50, reward: 150, rewardRisk: 3, riskPct: 0.5 } });

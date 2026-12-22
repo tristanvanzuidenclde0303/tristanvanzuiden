@@ -2,6 +2,7 @@ import { CostLog } from './services/costLog';
 import { channelReport, checkShortsReport, costsReport, nextShortReport } from './services/reports';
 import { CostPlanner } from './services/costPlan';
 import { TradingGuard } from './services/tradingGuard';
+import { TradingBot } from './trading/bot';
 import { ResearchService } from './services/research';
 import { AssetService } from './services/assets';
 import { YouTubePlanService } from './services/youtubePlan';
@@ -17,6 +18,7 @@ import { FolderSyncService } from './services/folders';
 import { MeteredModelProvider, UsageService } from './services/usage';
 import { JobService } from './services/jobs';
 import { AgentPause } from './services/agentPause';
+import { notifyMac } from './services/notifyMac';
 import { CompanyService } from './services/company';
 import { CalendarService, calendarFeedsFromEnv } from './services/calendar';
 import { WorkService } from './services/work';
@@ -24,7 +26,7 @@ import { TradingService } from './services/trading';
 import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ReportsPort, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
-import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, createMarketData, createProviders, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
+import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, KrakenMarketData, SwitchableMarketData, createMarketData, createProviders, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -140,6 +142,7 @@ export function createApp(options: AppOptions) {
     brand: async () => library.brandContext(),
     research: { save: async (r) => research.save(r) },
     market: { quote: (symbol) => tradingGuard.quote(symbol) },
+    trading: { describe: (c) => tradingBot.describe(c), apply: (c) => tradingBot.apply(c) },
     youtubeReleases: {
       describePart: (id, part) => youtubeReleases.describePart(id, part),
       approvePart: (id, part, hash) => youtubeReleases.approvePart(id, part, hash),
@@ -331,13 +334,33 @@ export function createApp(options: AppOptions) {
   const calendar = new CalendarService({ feeds: mode === 'demo' ? [] : calendarFeedsFromEnv(options.env), now, fetchImpl: options.calendarFetch });
   const work = new WorkService({ store, model: providers.model, now, demo: mode === 'demo' });
   const trading = new TradingService({ store, model: providers.model, now, demo: mode === 'demo', guard: () => tradingGuard });
+  // Free public prices only after you switch them on in Trading Lab.
+  const market = new SwitchableMarketData(options.market ?? createMarketData(options.env, mode, now), new KrakenMarketData({ now }), () => tradingBot.publicPrices);
   const tradingGuard = new TradingGuard({
     store,
-    market: options.market ?? createMarketData(options.env, mode, now),
+    market,
     now,
     account: () => trading.account(),
     trades: () => trading.trades(),
   });
+  const tradingBot: TradingBot = new TradingBot({
+    store,
+    market,
+    guard: () => tradingGuard,
+    now,
+    demo: mode === 'demo',
+    paused: () => usage.paused,
+    propose: async (change, why) => {
+      const same = (await docs.approvals.list()).find((a) => a.status === 'pending' && a.toolName === 'trading.change' && JSON.stringify(a.input) === JSON.stringify(change));
+      if (same) return same.id;
+      const r = await registry.execute('trading.change', change, { rationale: why });
+      if (r.status !== 'pending_approval') throw new Error(r.status === 'error' ? r.error : 'Het verzoek kon niet worden klaargezet.');
+      return r.approvalId;
+    },
+    withdraw: (id, note) => registry.reject(id, note),
+    notify: options.jobRunner && mode === 'live' && process.platform === 'darwin' ? notifyMac : undefined,
+  });
+  if (options.jobRunner) tradingBot.start();
   const commands = new CommandService({ store, registry, skills, status, approvals: docs.approvals, now, demoMode: mode === 'demo', agentFor: (intent) => agents.forIntent(intent) });
   const costs: CostPlanner = new CostPlanner(() => app);
   const jobs = new JobService({ store, registry, agents, commands, approvals: docs.approvals, usage, now, demoMode: mode === 'demo', agentPause, stepUsd: (tool, input, m) => costs.stepUsd(tool, input, m) });
@@ -400,6 +423,7 @@ export function createApp(options: AppOptions) {
     youtubeOAuth,
     research,
     tradingGuard,
+    tradingBot,
     registry,
     skills,
     automations,
@@ -408,6 +432,7 @@ export function createApp(options: AppOptions) {
       automations.stop();
       folders.stop();
       jobs.stop();
+      tradingBot.stop();
       video.stop();
       shortFactory.close();
       store.close();

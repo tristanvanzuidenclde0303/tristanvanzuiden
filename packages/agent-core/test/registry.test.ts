@@ -2,10 +2,10 @@ import { ALL_TOOLS, ToolRegistry } from '../src';
 import { setup } from './helpers';
 
 describe('ToolRegistry', () => {
-  it('registers all 37 tools with schema, policy and required connections', () => {
+  it('registers all 38 tools with schema, policy and required connections', () => {
     const { registry } = setup();
     const tools = registry.describe();
-    expect(tools).toHaveLength(37);
+    expect(tools).toHaveLength(38);
     expect(tools.find((t) => t.name === 'content.draft')?.requires).toEqual(['model']);
     expect(tools.find((t) => t.name === 'brain.today')?.requires).toEqual([]);
     for (const t of tools) {
@@ -17,7 +17,7 @@ describe('ToolRegistry', () => {
   it('requires approval for external write tools', () => {
     const { registry } = setup();
     const approvalTools = registry.describe().filter((t) => t.policy === 'approval').map((t) => t.name);
-    expect(approvalTools.sort()).toEqual(['content.approve', 'content.schedule', 'github.create_pull_request', 'video.render', 'web.search', 'youtube.approve_part', 'youtube.publish', 'youtube.upload']);
+    expect(approvalTools.sort()).toEqual(['content.approve', 'content.schedule', 'github.create_pull_request', 'trading.change', 'video.render', 'web.search', 'youtube.approve_part', 'youtube.publish', 'youtube.upload']);
   });
 
   it('rejects invalid input and logs the error', async () => {

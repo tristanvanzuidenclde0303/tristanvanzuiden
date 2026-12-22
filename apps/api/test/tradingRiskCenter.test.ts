@@ -89,6 +89,8 @@ describe('watchlist and daily report', () => {
   it('reports today on paper: opened, closed, result and blocks', async () => {
     const s = await startServer();
     try {
+      // This test is about something else than the strict default of 0.25% risk.
+      await s.call('PATCH', '/api/trading/policy', { maxPositionPct: 20, maxRiskPct: 1, maxOpenPositions: 5, allowedInstruments: [], requireStop: true });
       const t = (await s.call('POST', '/api/trading/trades', paper)).json;
       await s.call('POST', `/api/trading/trades/${t.id}/close`, { exitPrice: 103 });
       await s.call('POST', '/api/trading/trades', { ...paper, stopPrice: undefined });

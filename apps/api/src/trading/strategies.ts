@@ -1,0 +1,114 @@
+import type { SetupCondition } from '@sbos/types';
+import { isWild, range, type Indicators } from './analysis';
+
+export type Params = Record<string, number>;
+
+/** Plain rules you can read. No hidden model, and each change gets a new version. */
+export interface Strategy {
+  id: string;
+  name: string;
+  goal: string;
+  /** Candle length in minutes. */
+  timeframe: number;
+  version: string;
+  changedAt: string;
+  params: Params;
+  /** Other settings to try in a backtest, to see how sensitive the result is. */
+  grid: Record<string, number[]>;
+  maxBars: number;
+  entry: string;
+  exit: string;
+  stop: string;
+  target: string;
+  exclusions: string[];
+  conditions(x: Indicators, i: number, p: Params): SetupCondition[];
+  levels(x: Indicators, i: number, p: Params): { stop: number; target: number };
+  leave(x: Indicators, i: number): boolean;
+}
+
+const c = (label: string, met: boolean): SetupCondition => ({ label, met });
+const byAtr = (x: Indicators, i: number, p: Params) => ({ stop: x.close[i] - p.stopAtr * x.atr[i], target: x.close[i] + p.targetAtr * x.atr[i] });
+const COMMON = ['Geen trade bij extreem grote bewegingen', 'Alleen kopen (long): zonder hefboom kun je niet op een daling inzetten'];
+
+export const STRATEGIES: Strategy[] = [
+  {
+    id: 'trend-volgen',
+    name: 'Trend volgen',
+    goal: 'Meegaan met een stijging die al bezig is, na een kleine dip.',
+    timeframe: 240,
+    version: '1.0.0',
+    changedAt: '2026-12-22',
+    params: { stopAtr: 2, targetAtr: 5 },
+    grid: { stopAtr: [1.5, 2, 3], targetAtr: [4, 5, 6] },
+    maxBars: 60,
+    entry: 'Instappen op de volgende candle als alle zes voorwaarden kloppen.',
+    exit: 'Uitstappen op stop, doel, als de koers onder het gemiddelde van 50 candles sluit, of na 60 candles.',
+    stop: '2× de gemiddelde beweging onder de instap',
+    target: '5× de gemiddelde beweging boven de instap',
+    exclusions: COMMON,
+    conditions: (x, i) => [
+      c('De korte trend stijgt', x.ema20[i] > x.ema50[i]),
+      c('De lange trend stijgt', x.close[i] > x.ema200[i] && x.ema50[i] > x.ema200[i]),
+      c('De koers komt net terug boven zijn gemiddelde', i > 0 && x.close[i - 1] <= x.ema20[i - 1] && x.close[i] > x.ema20[i]),
+      c('Er is momentum, maar niet te veel', x.rsi[i] >= 45 && x.rsi[i] <= 70),
+      c('Het volume is minstens bijna normaal', x.c[i].volume >= 0.8 * x.volume20[i]),
+      c('De markt beweegt niet extreem', !isWild(x, i)),
+    ],
+    levels: byAtr,
+    leave: (x, i) => x.close[i] < x.ema50[i],
+  },
+  {
+    id: 'uitbraak',
+    name: 'Uitbraak met volume',
+    goal: 'Meegaan als de koers door een belangrijk prijsniveau breekt en veel mensen handelen.',
+    timeframe: 240,
+    version: '1.0.0',
+    changedAt: '2026-12-22',
+    params: { stopAtr: 2, targetAtr: 5, lookback: 48 },
+    grid: { stopAtr: [1.5, 2, 3], lookback: [30, 48, 72] },
+    maxBars: 40,
+    entry: 'Instappen op de volgende candle als alle zes voorwaarden kloppen.',
+    exit: 'Uitstappen op stop, doel, als de koers onder het gemiddelde van 20 candles sluit, of na 40 candles.',
+    stop: '2× de gemiddelde beweging onder de instap',
+    target: '5× de gemiddelde beweging boven de instap',
+    exclusions: COMMON,
+    conditions: (x, i, p) => [
+      c('De koers sluit boven de hoogste prijs van de afgelopen periode', x.close[i] > range(x, i, p.lookback).high),
+      c('Het volume is duidelijk hoger dan normaal', x.c[i].volume >= 1.5 * x.volume20[i]),
+      c('De korte trend stijgt', x.ema20[i] > x.ema50[i]),
+      c('De koers is nog niet oververhit', x.rsi[i] < 75),
+      c('De candle sluit in de bovenste helft', x.close[i] >= (x.c[i].high + x.c[i].low) / 2),
+      c('De markt beweegt niet extreem', !isWild(x, i)),
+    ],
+    levels: byAtr,
+    leave: (x, i) => x.close[i] < x.ema20[i],
+  },
+  {
+    id: 'terugveren',
+    name: 'Terugveren na een dip',
+    goal: 'Meegaan als een koers te hard is gezakt en weer omhoog draait.',
+    timeframe: 1440,
+    version: '1.0.0',
+    changedAt: '2026-12-22',
+    params: { stopAtr: 1.5, targetAtr: 3 },
+    grid: { stopAtr: [1, 1.5, 2], targetAtr: [2, 3, 4] },
+    maxBars: 15,
+    entry: 'Instappen op de volgende candle als alle zes voorwaarden kloppen.',
+    exit: 'Uitstappen op stop, doel of na 15 dagen.',
+    stop: '1,5× de gemiddelde beweging onder de instap',
+    target: '3× de gemiddelde beweging boven de instap',
+    exclusions: [...COMMON, 'Niet in een vrije val: de lange trend mag niet hard dalen'],
+    conditions: (x, i) => [
+      c('De koers was net te hard gezakt', i > 2 && Math.min(x.rsi[i - 1], x.rsi[i - 2], x.rsi[i - 3]) < 35),
+      c('De koers staat onder zijn gemiddelde', x.close[i] < x.ema20[i]),
+      c('Vandaag sloot hoger dan gisteren', i > 0 && x.close[i] > x.close[i - 1]),
+      c('De candle sluit in de bovenste helft', x.close[i] >= (x.c[i].high + x.c[i].low) / 2),
+      c('De lange trend daalt niet hard', x.ema200[i] > 0.9 * x.ema200[Math.max(0, i - 30)]),
+      c('De markt beweegt niet extreem', !isWild(x, i)),
+    ],
+    levels: byAtr,
+    leave: () => false,
+  },
+];
+
+export const strategyById = (id: string) => STRATEGIES.find((s) => s.id === id);

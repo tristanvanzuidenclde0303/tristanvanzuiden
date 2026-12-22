@@ -16,7 +16,7 @@ describe('Trading Lab safety (phase 4)', () => {
     const s = await startServer();
     try {
       const g = (await s.call('GET', '/api/trading/guard')).json;
-      expect(g.policy).toMatchObject({ maxPositionPct: 20, maxRiskPct: 1, maxOpenPositions: 5, requireStop: true });
+      expect(g.policy).toMatchObject({ maxPositionPct: 20, maxRiskPct: 0.25, maxOpenPositions: 5, requireStop: true });
       expect(g.kill.on).toBe(false);
 
       // 10 000 capital: a position of 3 000 is 30%, above 20%.
@@ -62,6 +62,8 @@ describe('Trading Lab safety (phase 4)', () => {
   it('the kill switch stops every trading action until you confirm', async () => {
     const s = await startServer();
     try {
+      // This test is about something else than the strict default of 0.25% risk.
+      await s.call('PATCH', '/api/trading/policy', { maxPositionPct: 20, maxRiskPct: 1, maxOpenPositions: 5, allowedInstruments: [], requireStop: true });
       const open = (await s.call('POST', '/api/trading/trades', paper)).json;
       expect((await s.call('POST', '/api/trading/kill', { on: true, reason: 'test' })).json).toMatchObject({ on: true, reason: 'test' });
       expect((await s.call('POST', '/api/trading/trades', paper)).status).toBe(423);

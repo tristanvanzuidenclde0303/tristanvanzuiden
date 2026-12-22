@@ -29,7 +29,7 @@ export function KillSwitchPanel({ kill, onChanged }: { kill: KillSwitch; onChang
         </h2>
         <p className="small">
           {kill.on
-            ? `Sinds ${formatDate(kill.at)}${kill.reason ? ` · ${kill.reason}` : ''}. Geen nieuwe of gesloten paper trades en geen analyses tot jij hem uitzet. Logboek en notities werken wel.`
+            ? `Sinds ${formatDate(kill.at)}${kill.reason ? ` · ${kill.reason}` : ''}. Geen nieuwe trades en geen analyses tot jij hem uitzet. De bot blijft kijken, schrijft alles op en bewaakt de stops van lopende paper trades.`
             : 'Stopt meteen alle trading-acties, ook paper trading en analyses. Uitzetten kan alleen met bevestiging.'}
         </p>
       </div>
@@ -62,7 +62,7 @@ export function KillSwitchPanel({ kill, onChanged }: { kill: KillSwitch; onChang
           </label>
           <input id="kill-reason" className="ui-input ui-input--inline" placeholder="Reden (optioneel)" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
           <Button type="submit" variant="danger" disabled={set.busy}>
-            Alles stoppen
+            STOP ALLE TRADING
           </Button>
         </form>
       )}
@@ -125,7 +125,7 @@ export function RiskPolicyPanel({ policy, lossToday, lossThisWeek = 0, tradesTod
     if (await save.run(values)) (setSaved(true), onSaved());
   };
   return (
-    <Panel label="hard afgedwongen" title="Risicobeleid">
+    <Panel label="hard afgedwongen" title="Risicobeleid voor zelf oefenen">
       <form className="limits" onSubmit={(e) => void submit(e)}>
         <label className="small">
           Maximale positie (% van je nepkapitaal)
@@ -328,7 +328,7 @@ function Alerts({ configured }: { configured: boolean }) {
               Nu controleren
             </Button>
           </form>
-          <p className="small muted">Alerts worden alleen gecontroleerd als je op "Nu controleren" klikt, of elke minuut zolang deze pagina open is.</p>
+          <p className="small muted">Alerts worden alleen gecontroleerd als je op "Nu controleren" klikt, of elke minuut zolang deze pagina open is. Staat monitoring aan, dan kijkt de bot ook.</p>
         </>
       )}
       {result && (
@@ -384,6 +384,10 @@ const LOG_LABEL: Record<TradingLogEntry['kind'], string> = {
   policy: 'beleid',
   alert: 'alert',
   quote: 'koers',
+  signal: 'signaal',
+  paper_trade: 'paper trade',
+  backtest: 'backtest',
+  monitor: 'monitoring',
 };
 const LOG_TONE: Record<TradingLogEntry['kind'], 'rose' | 'amber' | 'violet' | 'cyan' | 'neutral' | 'mint'> = {
   analysis: 'violet',
@@ -393,6 +397,10 @@ const LOG_TONE: Record<TradingLogEntry['kind'], 'rose' | 'amber' | 'violet' | 'c
   policy: 'neutral',
   alert: 'amber',
   quote: 'cyan',
+  signal: 'violet',
+  paper_trade: 'mint',
+  backtest: 'violet',
+  monitor: 'cyan',
 };
 
 /** Everything that happened in Trading Lab, newest first, with sources. */

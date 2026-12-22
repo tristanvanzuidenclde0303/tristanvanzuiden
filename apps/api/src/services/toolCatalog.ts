@@ -97,7 +97,7 @@ const CATALOG: CatalogItem[] = [
     id: 'trading',
     name: 'Tradingdata',
     description: 'Koersen uit een officiële bron, alleen lezen, voor analyses, alerts en paper trading. Nooit echte orders.',
-    tools: ['market.read'],
+    tools: ['market.read', 'trading.change'],
     sends: 'Alleen het symbool (bijvoorbeeld AAPL of XBTEUR) naar de gekozen databron.',
   },
   {

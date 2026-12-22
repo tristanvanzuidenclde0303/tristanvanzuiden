@@ -119,6 +119,11 @@ export interface ToolDeps {
   research?: { save(report: import('@sbos/types').ResearchReport): Promise<import('@sbos/types').ResearchReport> };
   /** Read-only market data (quote only; there is no order method). */
   market?: { quote(symbol: string): Promise<import('@sbos/providers').MarketQuote> };
+  /** Virtual accounts and strategies; paper only. */
+  trading?: {
+    describe(change: import('./tools/trading').TradingChange): { action: string; target: string; preview: string };
+    apply(change: import('./tools/trading').TradingChange): Promise<{ text: string }>;
+  };
   /** Your Brand files for audience, tone of voice and house style; undefined when there are none. */
   brand?: () => Promise<BrandContext | undefined>;
   /** YouTube releases; absent in setups without the growth module. */

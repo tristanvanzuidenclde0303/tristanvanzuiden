@@ -11,6 +11,7 @@ import { projectsCreate, tasksCreate } from './planning';
 import { videoPrepare, videoRender } from './video';
 import { webSearch } from './research';
 import { marketRead } from './market';
+import { tradingChange } from './trading';
 import { youtubeApprovePart, youtubePublish, youtubeUpload } from './youtube';
 
 import { costsReport, shortsCheck, shortsNext, youtubeReport } from './reports';
@@ -46,6 +47,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   codeAnalyzeChange,
   webSearch,
   marketRead,
+  tradingChange,
   youtubeApprovePart,
   youtubeUpload,
   youtubePublish,
@@ -56,6 +58,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
 ] as ToolDefinition[];
 
 export * from './assistant';
+export * from './trading';
 export * from './brain';
 
 export * from './content';

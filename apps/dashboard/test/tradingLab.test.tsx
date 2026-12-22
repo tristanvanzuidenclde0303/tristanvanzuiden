@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { tradeMetrics, evaluateTrades, type Trade } from '@sbos/types';
+import { BOT_LIMIT_DEFAULTS, tradeMetrics, evaluateTrades, type Trade } from '@sbos/types';
 import { TradingLab } from '../src/sections/TradingLab';
 
 const at = '2026-12-17T09:00:00Z';
@@ -32,7 +32,27 @@ const guardData = (killOn: boolean) => ({
   lossToday: 0,
 });
 
-function setup(trades: Trade[], analyses: unknown[] = [], killOn = false) {
+const account0 = { id: 'oefenrekening', name: 'Oefenrekening', broker: 'kraken', kind: 'paper', mode: 'paper', startingCapital: 10_000, currency: 'EUR', feePct: 0.4, slippagePct: 0.05, limits: BOT_LIMIT_DEFAULTS, instruments: ['XBTEUR'], strategies: [], approvalRequired: false, origin: 'user', createdAt: at, updatedAt: at, state: { equity: 10_000, cash: 10_000, exposure: 0, exposurePct: 0, open: 0, tradesToday: 0, day: 0, week: 0, month: 0, dayLossPct: 0, weekLossPct: 0, monthLossPct: 0, drawdownPct: 0, lossStreak: 0, limitsHit: [] } };
+const overview = {
+  mode: 'paper',
+  realOrders: false,
+  system: { level: 'safe', label: 'SAFE', text: 'Er gebeurt niets met echt geld.' },
+  source: { state: 'off', label: 'Geen koersen', canSwitch: true },
+  monitor: { on: false, night: true, intervalMin: 5, asleep: false },
+  prices: [],
+  now: [],
+  signals: [],
+  todo: [{ text: 'Gratis koersen aanzetten', why: 'Openbare koersen van Kraken.', do: 'source' }],
+  accounts: [account0],
+  positions: [],
+  stops: [],
+  notices: [],
+  events: [],
+  approvals: 0,
+};
+
+function setup(trades: Trade[], analyses: unknown[] = [], killOn = false, view = 'practice') {
+  if (view) localStorage.setItem('sbos:trading-tab', view);
   const calls: { method: string; url: string; body?: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -43,7 +63,9 @@ function setup(trades: Trade[], analyses: unknown[] = [], killOn = false) {
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
       if (url === '/api/trading/account') return json(account);
       if (url === '/api/trading/guard') return json(guardData(killOn));
-      if (url === '/api/trading/kill') return json({ on: !!body?.on, at });
+      if (url === '/api/trading/kill') return json(method === 'GET' ? guardData(killOn).kill : { on: !!body?.on, at });
+      if (url === '/api/trading/bot') return json(overview);
+      if (url === '/api/trading/bot/agents') return json([]);
       if (url.startsWith('/api/trading/log') || url === '/api/trading/alerts' || url === '/api/trading/watchlist') return json([]);
       if (url === '/api/trading/report')
         return json({ date: '2026-12-17', mode: 'paper', liveTrading: false, opened: 0, closed: 0, realisedPnl: 0, openPositions: 0, blocked: 0, alertsTriggered: 0, riskAlerts: [], killSwitch: killOn, market: { configured: false, label: 'Geen marktdata' }, assumptions: ['nepgeld'], uncertainties: [], missing: ['Geen marktdata verbonden: open posities zijn niet gewaardeerd.'] });
@@ -127,12 +149,12 @@ describe('Trading Lab', () => {
     const calls = setup([]);
     expect(await screen.findByRole('heading', { name: 'Kill switch staat uit' })).toBeTruthy();
     tab('Risk Center');
-    expect(screen.getByText('Risicobeleid')).toBeTruthy();
+    expect(screen.getByText('Risicobeleid voor zelf oefenen')).toBeTruthy();
     tab('Markt');
     expect(screen.getAllByText(/geen marktdata verbonden/i).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Alert toevoegen' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Alles stoppen' }));
-    await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/kill' && (c.body as { on: boolean }).on === true)).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'STOP ALLE TRADING' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/kill' && c.method === 'POST' && (c.body as { on: boolean }).on === true)).toBe(true));
   });
 
   it('switching the kill switch off needs the word HERVAT', async () => {
@@ -143,13 +165,13 @@ describe('Trading Lab', () => {
     fireEvent.change(screen.getByLabelText(/Typ HERVAT/), { target: { value: 'HERVAT' } });
     expect(off.disabled).toBe(false);
     fireEvent.click(off);
-    await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/kill' && (c.body as { confirm?: string }).confirm === 'HERVAT')).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/kill' && c.method === 'POST' && (c.body as { confirm?: string }).confirm === 'HERVAT')).toBe(true));
   });
 
   it('splits into tabs; the Risk Center has the new limits, a daily report and live trading off', async () => {
     const calls = setup([]);
     await screen.findByRole('heading', { name: 'Kill switch staat uit' });
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Oefenen', 'Risk Center', 'Markt', 'Analyse']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overzicht', 'Signalen', 'Agents', 'Strategieën', 'Risk Center', 'Markt', 'Zelf oefenen', 'Analyse']);
     tab('Risk Center');
     expect(screen.getByLabelText(/Weekverlieslimiet/)).toBeTruthy();
     expect(screen.getByLabelText(/Maximaal aantal nieuwe trades per dag/)).toBeTruthy();
@@ -157,10 +179,10 @@ describe('Trading Lab', () => {
     fireEvent.change(screen.getByLabelText('Van'), { target: { value: '09:00' } });
     fireEvent.change(screen.getByLabelText('Tot'), { target: { value: '17:30' } });
     fireEvent.change(screen.getByLabelText(/Weekverlieslimiet/), { target: { value: '200' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Opslaan' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Risicobeleid voor zelf oefenen' })).getByRole('button', { name: 'Opslaan' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/trading/policy')).toBe(true));
     expect(calls.find((c) => c.url === '/api/trading/policy')!.body).toMatchObject({ weeklyLossLimit: 200, maxTradesPerDay: null, tradingHours: { start: '09:00', end: '17:30', weekdaysOnly: true } });
-    expect(await screen.findByRole('heading', { name: 'Dagrapport' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Dagrapport zelf oefenen' })).toBeTruthy();
     expect(screen.getByText(/Geen marktdata verbonden: open posities/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Live trading' })).toBeTruthy();
     expect(screen.getByText(/die wordt niet automatisch gemaakt/)).toBeTruthy();
@@ -174,5 +196,33 @@ describe('Trading Lab', () => {
     const btn = (await screen.findByRole('button', { name: 'Koersen ophalen' })) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
     expect(screen.getByText(/je ziet hier geen koersen tot je een officiële bron instelt/)).toBeTruthy();
+  });
+
+  it('opens on a calm overview: mode on top, at most five blocks, and no way to a real order', async () => {
+    const calls = setup([], [], false, '');
+    const mode = screen.getByRole('region', { name: 'Handelsmodus' });
+    expect(within(mode).getByText('DISABLED')).toBeTruthy();
+    expect(await within(mode).findByText('SAFE')).toBeTruthy();
+    const blocks = within(screen.getByRole('tabpanel')).getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(blocks).toEqual(['Wat moet ik doen?', 'Systeemstatus', 'Wat gebeurt er nu?', 'Mogelijke setups', 'Risico-overzicht']);
+    fireEvent.click(screen.getByRole('button', { name: 'Gratis koersen aanzetten' }));
+    await waitFor(() => expect(calls.find((c) => c.url === '/api/trading/bot/source')?.body).toEqual({ on: true }));
+    expect(screen.queryByRole('button', { name: /koop|verkoop|live|order/i })).toBeNull();
+  });
+
+  it('explains every agent simply when asked', async () => {
+    setup([], [], false, 'agents');
+    fireEvent.click(screen.getByRole('button', { name: 'Leg simpel uit' }));
+    expect(screen.getByText(/De strenge bewaker/)).toBeTruthy();
+    expect(screen.getByText('op slot')).toBeTruthy();
+  });
+
+  it('sends only the limits you changed', async () => {
+    const calls = setup([], [], false, 'risk');
+    const form = await screen.findByRole('form', { name: 'Instellingen Oefenrekening', hidden: true });
+    fireEvent.change(within(form).getByLabelText('Maximaal dagverlies (%)'), { target: { value: '0.5' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/api/trading/bot/accounts/oefenrekening', body: { limits: { dailyLossPct: 0.5 }, mode: 'paper', hours: null } });
   });
 });

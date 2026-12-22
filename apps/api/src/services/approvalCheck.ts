@@ -20,6 +20,7 @@ function risks(a: ApprovalRequest, rightsOk: boolean, r?: YouTubeRelease): strin
     if (r && RELEASE_PARTS.some((p) => r.parts[p].status !== 'approved')) out.push('Niet alle onderdelen zijn (nog) goedgekeurd. De upload wordt dan geweigerd.');
   }
   if (a.toolName === 'github.create_pull_request') out.push('De code en beschrijving staan daarna op GitHub. Er wordt niets samengevoegd met main.');
+  if (a.toolName === 'trading.change') out.push('Alleen virtueel geld. Een paper trade kan verlies geven; echte orders bestaan in deze app niet.');
   if (a.toolName === 'web.search') out.push('Webpagina’s kunnen fouten bevatten. Lees belangrijke bronnen zelf na.');
   if (!rightsOk) out.push('De rechten zijn niet volledig gecontroleerd. YouTube kan een video met onbekende rechten blokkeren.');
   if (!out.length) out.push(a.risk === 'low' ? 'Laag risico: je kunt het resultaat gewoon weggooien.' : 'Lees goed wat er gebeurt voordat je akkoord geeft.');

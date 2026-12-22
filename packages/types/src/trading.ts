@@ -286,7 +286,8 @@ export interface RiskPolicy {
   updatedAt?: string;
 }
 
-export const RISK_DEFAULTS: RiskPolicy = { maxPositionPct: 20, maxRiskPct: 1, maxOpenPositions: 5, allowedInstruments: [], requireStop: true };
+/** Loss limits not set here follow your capital: 1% a day and 3% a week, until you save your own. */
+export const RISK_DEFAULTS: RiskPolicy = { maxPositionPct: 20, maxRiskPct: 0.25, maxOpenPositions: 5, maxTradesPerDay: 3, allowedInstruments: [], requireStop: true };
 
 export interface KillSwitch {
   on: boolean;
@@ -332,7 +333,7 @@ export interface RiskAlert {
   text: string;
 }
 
-export const TRADING_LOG_KINDS = ['analysis', 'order_intent', 'blocked', 'kill_switch', 'policy', 'alert', 'quote'] as const;
+export const TRADING_LOG_KINDS = ['analysis', 'order_intent', 'blocked', 'kill_switch', 'policy', 'alert', 'quote', 'signal', 'paper_trade', 'backtest', 'monitor'] as const;
 export type TradingLogKind = (typeof TRADING_LOG_KINDS)[number];
 
 /** Everything that happens in Trading Lab, with its sources. Read-only for you; never deleted by the app. */
