@@ -1,0 +1,84 @@
+import { SF_FPS, SF_HEIGHT, SF_WIDTH, type SfLayer, type SfRun, type SfShort } from '@sbos/types';
+import { api } from '../api';
+import { drawText, FONT } from '../video/layers';
+import { drawScene } from './cartoon';
+
+const CLIENT_KEY = 'sbos.shortsClient';
+/** This tab, also after a reload, so it can pick up its own work. */
+function clientId(): string {
+  try {
+    const have = sessionStorage.getItem(CLIENT_KEY);
+    if (have) return have;
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(CLIENT_KEY, id);
+    return id;
+  } catch {
+    return 'dit-venster';
+  }
+}
+
+/**
+ * toDataURL and not toBlob: browsers encode a toBlob picture only when the page is idle, which made a Short take
+ * a minute instead of ten seconds.
+ */
+function jpeg(canvas: HTMLCanvasElement): Uint8Array<ArrayBuffer> {
+  const url = canvas.toDataURL('image/jpeg', 0.88);
+  return Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (ch) => ch.charCodeAt(0));
+}
+
+/** Lets the page breathe between pictures; unlike a timer this is not slowed down in a tab you are not looking at. */
+const breathe = () =>
+  new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(0);
+  });
+
+export const CAPTION_Y = 0.755;
+const CAPTION_PX = 74;
+const CAPTION_WIDTH = 900;
+
+/** Dutch has words such as "achthonderdzevenennegentig": one word that is too wide gets smaller letters, never cut off. */
+export function captionPx(widestWord: number): number {
+  return widestWord <= CAPTION_WIDTH ? CAPTION_PX : Math.floor((CAPTION_PX * CAPTION_WIDTH) / widestWord);
+}
+
+/** Draws every picture and subtitle of one Short here in the browser and hands them to FFmpeg on this computer. */
+export async function drawShort(run: SfRun, short: SfShort, onProgress: (pct: number) => void, signal: AbortSignal): Promise<void> {
+  const client = clientId();
+  const s = await api.sfClaim(run.id, short.id, client);
+  await document.fonts?.load('800 100px "Sora Variable"').catch(() => undefined);
+  const canvas = document.createElement('canvas');
+  canvas.width = SF_WIDTH;
+  canvas.height = SF_HEIGHT;
+  const c = canvas.getContext('2d');
+  if (!c) throw new Error('Deze browser kan niet tekenen (canvas ontbreekt).');
+  const counts = s.scenes.map((x) => Math.round((x.durationSec ?? 0) * SF_FPS));
+  const total = counts.reduce((a, b) => a + b, 0) + s.captions.length;
+  let done = 0;
+  for (const [i, scene] of s.scenes.entries()) {
+    const pictures: Uint8Array<ArrayBuffer>[] = [];
+    for (let f = 0; f < counts[i]; f++) {
+      signal.throwIfAborted();
+      drawScene(c, scene, f / SF_FPS, { demo: run.test });
+      pictures.push(jpeg(canvas));
+      if (++done % 6 === 0) onProgress(Math.round((done / total) * 100));
+      await breathe();
+    }
+    await api.sfFrames(run.id, s.id, { version: s.version, client, scene: i }, new Blob(pictures));
+  }
+  const layers: SfLayer[] = [];
+  c.font = `700 ${CAPTION_PX}px ${FONT}`;
+  for (const cue of s.captions) {
+    signal.throwIfAborted();
+    const widest = Math.max(...cue.text.split(' ').map((w) => c.measureText(w).width));
+    const png = await drawText(cue.text, { fontPx: captionPx(widest), color: '#ffffff', style: 'outline', maxWidth: CAPTION_WIDTH });
+    const { sha256 } = await api.uploadVideoLayer(png);
+    layers.push({ sha256, x: 0.5, y: CAPTION_Y, start: cue.start, end: cue.end, width: 0, height: 0 });
+    onProgress(Math.round((++done / total) * 100));
+  }
+  await api.sfRender(run.id, s.id, { version: s.version, client }, layers);
+}

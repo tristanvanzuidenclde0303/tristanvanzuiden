@@ -164,6 +164,17 @@ Tekstlagen en ingebrande ondertitels worden in je browser getekend als transpara
 
 **Andere videoproviders** zijn losse adapters (zie `docs/video-adapters.md`). Een AI-videodienst toevoegen verandert niets aan goedkeuring, voortgang of opslag.
 
+## Short Factory
+
+Eén opdracht, tot drie verticale geschiedenis-Shorts met getekende poppetjes (`#/shorts`).
+
+1. Typ je opdracht en kies **Bekijk plan en kosten**. Ontbreekt het onderwerp, dan komt er één vraag.
+2. **Vraag goedkeuring aan** en keur de research goed in het Approval Center. Daarna loopt het vanzelf: ideeën, scripts, feitencheck, stem en montage. De opdracht stopt bij je kostenlimiet; met **Hervatten** gaat hij verder zonder klare stappen opnieuw te betalen.
+3. Laat de pagina open tijdens **Montage**: je browser tekent de scènes, FFmpeg maakt de video.
+4. Bekijk en keur elke Short. Je kunt alleen de hook, titel, stem of een scène opnieuw maken, of alles met een andere invalshoek.
+
+Een **testopdracht** is gratis en gebruikt vaste voorbeeldverhalen (DEMO DATA). De stem van je Mac is alleen voor previews: Apple staat publiceren niet toe. Uploaden zit er bewust niet in; daarvoor is eerst Google OAuth nodig.
+
 ## Code Lab
 
 Code Lab werkt met GitHub (lezen, en na goedkeuring een pull request) en Graphify (de codegraaf). Alles wat je ziet, komt uit een van die twee, of het staat erbij dat het ontbreekt.

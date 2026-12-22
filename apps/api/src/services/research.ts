@@ -66,12 +66,12 @@ export class ResearchService {
   }
 
   /** Queues a web search for your approval. Returns the approval id; nothing leaves the computer yet. */
-  async request(input: { question: string; purpose?: ResearchPurpose; maxSearches?: number }): Promise<ToolResult> {
+  async request(input: { question: string; purpose?: ResearchPurpose; maxSearches?: number; rationale?: string }): Promise<ToolResult> {
     const purpose = input.purpose ?? 'general';
     return withUsage({ agentId: purpose.startsWith('youtube_') ? 'youtube' : purpose === 'marketing' ? 'marketing' : 'research', purpose: `Research: ${input.question.slice(0, 80)}` }, () =>
       this.deps.registry.execute('web.search', { question: input.question, purpose, maxSearches: input.maxSearches }, {
         requestedBy: 'user',
-        rationale: purpose.startsWith('youtube_') ? 'Je vroeg om actuele onderwerpen en trends voor je kanaal.' : 'Je stelde deze vraag op de Research-pagina.',
+        rationale: input.rationale ?? (purpose.startsWith('youtube_') ? 'Je vroeg om actuele onderwerpen en trends voor je kanaal.' : 'Je stelde deze vraag op de Research-pagina.'),
       }),
     );
   }

@@ -30,6 +30,8 @@ import {
   PLAN_STAGES,
   RELEASE_PARTS,
   YT_PERIODS,
+  SF_LANGUAGES,
+  SF_PARTS,
 } from '@sbos/types';
 import { ContentStateError, newId, reviseDraft } from '@sbos/agent-core';
 import type { App } from '../app';
@@ -326,7 +328,7 @@ export function buildRouter(app: App): Router {
     const pending = await app.docs.approvals.get(params.id);
     const prefer = String((pending?.input as { purpose?: string } | undefined)?.purpose ?? '').startsWith('youtube_') ? 'youtube' : undefined;
     const agentId = pending && registry.has(pending.toolName) ? app.agents.ownerOf(pending.toolName, prefer) : undefined;
-    return withUsage({ agentId, purpose: `Goedgekeurd: ${pending?.summary ?? params.id}`.slice(0, 120) }, () => registry.approveAndRun(params.id, note));
+    return withUsage({ agentId, jobId: app.shortFactory.jobFor(params.id), purpose: `Goedgekeurd: ${pending?.summary ?? params.id}`.slice(0, 120) }, () => registry.approveAndRun(params.id, note));
   });
   r.post('/api/approvals/:id/reject', async ({ params, body }) => {
     const { note } = z.object({ note: z.string().max(1000).optional() }).parse(body ?? {});
@@ -1197,6 +1199,54 @@ export function buildRouter(app: App): Router {
   });
   r.post('/api/video/jobs/:id/cancel', async ({ params }) => video.cancel(params.id).catch(videoError));
   r.delete('/api/video/jobs/:id', ({ params }) => guard(() => video.deleteJob(params.id)));
+
+  // ---- short factory: one order, three previews. No route here uploads or publishes. ----
+  const sf = app.shortFactory;
+  const drawBy = (query: URLSearchParams) => z.object({ version: z.coerce.number().int().min(1), client: z.string().min(4).max(60) }).parse({ version: query.get('version'), client: query.get('client') });
+  r.get('/api/short-factory', () => sf.list());
+  r.get('/api/short-factory/connectors', () => sf.connectors());
+  r.post('/api/short-factory', ({ body }) =>
+    sf.create(z.object({ order: z.string().trim().min(3).max(1500), count: z.number().int().min(1).max(3).optional(), language: z.enum(SF_LANGUAGES).optional(), test: z.boolean().optional(), useVoice: z.boolean().optional() }).parse(body)),
+  );
+  r.get('/api/short-factory/:id', ({ params }) => sf.get(params.id));
+  r.delete('/api/short-factory/:id', ({ params }) => sf.delete(params.id));
+  r.post('/api/short-factory/:id/answer', ({ params, body }) => sf.answer(params.id, z.object({ answer: z.string().max(300) }).parse(body).answer));
+  r.post('/api/short-factory/:id/start', ({ params }) => sf.start(params.id));
+  r.post('/api/short-factory/:id/stop', ({ params }) => sf.stop(params.id));
+  r.post('/api/short-factory/:id/resume', ({ params }) => sf.resume(params.id));
+  r.post('/api/short-factory/:id/redo', ({ params, body }) => sf.redoAll(params.id, z.object({ note: z.string().max(300).optional() }).parse(body).note));
+  r.post('/api/short-factory/:id/shorts/:sid/redo', ({ params, body }) =>
+    sf.redo(params.id, params.sid, z.object({ part: z.enum(SF_PARTS), scene: z.number().int().min(0).max(20).optional(), note: z.string().max(300).optional() }).parse(body)),
+  );
+  r.post('/api/short-factory/:id/shorts/:sid/choose', ({ params, body }) =>
+    sf.choose(params.id, params.sid, z.object({ titleIndex: z.number().int().min(0).optional(), hookIndex: z.number().int().min(0).optional() }).parse(body)),
+  );
+  r.post('/api/short-factory/:id/shorts/:sid/review', ({ params, body }) => sf.review(params.id, params.sid, z.object({ decision: z.enum(['approved', 'rejected', 'pending']) }).parse(body).decision));
+  r.post('/api/short-factory/:id/shorts/:sid/claim', ({ params, body }) => sf.claim(params.id, params.sid, z.object({ client: z.string().min(4).max(60) }).parse(body).client));
+  /** The cartoon pictures of one scene, drawn by the dashboard (JPEGs after each other). */
+  r.post(
+    '/api/short-factory/:id/shorts/:sid/frames',
+    async ({ params, query, req }) => {
+      const by = drawBy(query);
+      const scene = z.coerce.number().int().min(0).max(20).parse(query.get('scene'));
+      const tmp = await streamToTemp(req, app.uploadTmpDir ?? join(tmpdir(), 'sbos-uploads'), 200 * 1024 * 1024);
+      try {
+        return await sf.addFrames(params.id, params.sid, { ...by, scene, path: tmp.path });
+      } finally {
+        rmSync(tmp.path, { force: true });
+      }
+    },
+    { streamBody: true },
+  );
+  r.post('/api/short-factory/:id/shorts/:sid/render', ({ params, query, body }) =>
+    sf.render(params.id, params.sid, {
+      ...drawBy(query),
+      layers: z
+        .array(z.object({ sha256: z.string().regex(/^[a-f0-9]{64}$/), x: z.number().min(0).max(1), y: z.number().min(0).max(1), start: z.number().min(0), end: z.number().positive(), width: z.number(), height: z.number() }))
+        .max(150)
+        .parse((body as { layers?: unknown }).layers),
+    }),
+  );
 
   // ---- code lab ----
   /** Follows the Approval Center: rejected → rejected; failed → failed with the reason. "Executed" is written by the tool itself. */

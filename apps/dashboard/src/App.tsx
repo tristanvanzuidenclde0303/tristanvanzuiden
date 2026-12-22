@@ -22,6 +22,7 @@ import { Skills } from './sections/Skills';
 import { Automations } from './sections/Automations';
 import { NightShift } from './sections/NightShift';
 import { FacelessStudio } from './sections/FacelessStudio';
+import { ShortFactory } from './shorts/ShortFactory';
 import { Memory } from './sections/Memory';
 import { Settings } from './sections/Settings';
 import { ApprovalCenter } from './sections/ApprovalCenter';
@@ -54,6 +55,7 @@ const SECTIONS = [
   { id: 'video', label: 'Video', glyph: '▷', Component: VideoStudio },
   { id: 'youtube', label: 'YouTube', glyph: '▶', Component: YouTubeStudio },
   { id: 'faceless', label: 'Faceless Studio', glyph: '◐', Component: FacelessStudio },
+  { id: 'shorts', label: 'Short Factory', glyph: '▮', Component: ShortFactory },
   { id: 'social', label: 'Social Media', glyph: '❖', Component: SocialStudio },
   { id: 'trading', label: 'Trading', glyph: '◬', Component: TradingLab },
   { id: 'code', label: 'Code', glyph: '⌥', Component: CodeLab },
@@ -91,6 +93,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { label: 'Video', glyph: '▷', href: '#/video', section: 'video' },
       { label: 'YouTube', glyph: '▶', href: '#/youtube', section: 'youtube' },
       { label: 'Faceless Studio', glyph: '◐', href: '#/faceless', section: 'faceless' },
+      { label: 'Short Factory', glyph: '▮', href: '#/shorts', section: 'shorts' },
       { label: 'Social Media', glyph: '❖', href: '#/social', section: 'social' },
     ],
   },

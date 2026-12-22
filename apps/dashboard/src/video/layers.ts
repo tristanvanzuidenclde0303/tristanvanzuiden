@@ -6,7 +6,7 @@ import type { RenderLayer, SubtitleCue, TextOverlay, TextPosition, VideoAspect, 
  * libass. Images are drawn at designWidth pixels wide and scaled by FFmpeg to the real output width.
  */
 
-const FONT = '"Helvetica Neue", Helvetica, Arial, system-ui, sans-serif';
+export const FONT = '"Helvetica Neue", Helvetica, Arial, system-ui, sans-serif';
 const SIZE_FACTOR = { s: 0.045, m: 0.065, l: 0.09 } as const;
 const COLORS = { white: '#ffffff', yellow: '#ffd60a' } as const;
 

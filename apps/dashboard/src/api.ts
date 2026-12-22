@@ -95,6 +95,12 @@ import type {
   MorningReport,
   TradingDailyReport,
   WatchItem,
+  SfConnector,
+  SfLanguage,
+  SfLayer,
+  SfPart,
+  SfRun,
+  SfShort,
 } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
 
@@ -152,6 +158,8 @@ function qs(params: Record<string, string | number | undefined>): string {
   const str = s.toString();
   return str ? `?${str}` : '';
 }
+
+const sf = (id: string, short?: string) => `/api/short-factory/${encodeURIComponent(id)}${short ? `/shorts/${encodeURIComponent(short)}` : ''}`;
 
 export interface Health {
   ok: boolean;
@@ -390,6 +398,21 @@ export const api = {
     request<ContentDraft[]>('POST', '/api/marketing/generate', input),
   marketingRepurpose: (input: { draftId?: string; fileId?: string; targets: { format: ContentFormat; platform?: Platform }[] }) => request<ContentDraft[]>('POST', '/api/marketing/repurpose', input),
 
+  sfRuns: () => request<SfRun[]>('GET', '/api/short-factory'),
+  sfRun: (id: string) => request<SfRun>('GET', sf(id)),
+  sfConnectors: () => request<SfConnector[]>('GET', '/api/short-factory/connectors'),
+  sfCreate: (body: { order: string; language?: SfLanguage; test?: boolean; useVoice?: boolean }) => request<SfRun>('POST', '/api/short-factory', body),
+  sfAnswer: (id: string, answer: string) => request<SfRun>('POST', `${sf(id)}/answer`, { answer }),
+  sfAct: (id: string, action: 'start' | 'stop' | 'resume') => request<SfRun>('POST', `${sf(id)}/${action}`, {}),
+  sfRedoAll: (id: string, note?: string) => request<SfRun>('POST', `${sf(id)}/redo`, { note }),
+  sfDelete: (id: string) => request<{ deleted: boolean }>('DELETE', sf(id)),
+  sfRedo: (id: string, sid: string, body: { part: SfPart; scene?: number; note?: string }) => request<SfRun>('POST', `${sf(id, sid)}/redo`, body),
+  sfChoose: (id: string, sid: string, body: { titleIndex?: number; hookIndex?: number }) => request<SfRun>('POST', `${sf(id, sid)}/choose`, body),
+  sfReview: (id: string, sid: string, decision: SfShort['review']) => request<SfRun>('POST', `${sf(id, sid)}/review`, { decision }),
+  sfClaim: (id: string, sid: string, client: string) => request<SfShort>('POST', `${sf(id, sid)}/claim`, { client }),
+  sfFrames: (id: string, sid: string, by: { version: number; client: string; scene: number }, pictures: Blob) => send<{ frames: number }>('POST', `${sf(id, sid)}/frames${qs(by)}`, pictures, 'application/octet-stream'),
+  sfRender: (id: string, sid: string, by: { version: number; client: string }, layers: SfLayer[]) => request<SfRun>('POST', `${sf(id, sid)}/render${qs(by)}`, { layers }),
+
   videoProvider: () => request<{ id: string; demo: boolean; external: boolean; supports: VideoOperation[]; check: ProviderCheck }>('GET', '/api/video/provider'),
   videoAssets: () => request<VideoAsset[]>('GET', '/api/video/assets'),
   uploadVideo: (file: File, meta: { duration?: number; width?: number; height?: number }) =>
@@ -417,7 +440,7 @@ export const api = {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   },
-  downloadVideoAsset: async (asset: VideoAsset) => {
+  downloadVideoAsset: async (asset: Pick<VideoAsset, 'id' | 'name'>) => {
     const res = await send<Response>('GET', `/api/video/assets/${asset.id}`);
     const url = URL.createObjectURL(await res.blob());
     const a = Object.assign(document.createElement('a'), { href: url, download: asset.name });

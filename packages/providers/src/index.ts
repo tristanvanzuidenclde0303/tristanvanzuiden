@@ -23,3 +23,6 @@ export * from './youtube/YouTubeProvider';
 export * from './youtube/oauth';
 export * from './youtube/client';
 export * from './market/MarketDataProvider';
+export * from './short/voice';
+export * from './short/audio';
+export * from './short/CartoonRenderer';

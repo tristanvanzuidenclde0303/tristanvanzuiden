@@ -5,6 +5,7 @@ import { YouTubePlanService } from './services/youtubePlan';
 import { YouTubeService } from './services/youtube';
 import { YouTubeChannelService } from './services/youtubeChannel';
 import { YouTubeFactoryService } from './services/youtubeFactory';
+import { ShortFactoryService } from './services/shortFactory';
 import { YouTubeReleaseService } from './services/youtubeReleases';
 import { LibraryService } from './services/library';
 import { FolderSyncService } from './services/folders';
@@ -18,7 +19,7 @@ import { TradingService } from './services/trading';
 import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
-import { MockYouTubeChannelApi, OAuthYouTubeApi, createMarketData, createProviders, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
+import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, createMarketData, createProviders, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -67,6 +68,10 @@ export interface AppOptions {
   agentsDir?: string;
   /** Override where the calendar feeds come from (tests). */
   calendarFetch?: typeof fetch;
+  /** Override the preview voice of the Short Factory; null = no voice (tests). */
+  voice?: VoiceProvider | null;
+  /** Override the Short Factory's video maker (tests). */
+  cartoon?: CartoonEngine;
 }
 
 export type App = ReturnType<typeof createApp>;
@@ -234,6 +239,24 @@ export function createApp(options: AppOptions) {
     },
     factory: () => youtubeFactory,
   });
+  const shortFactory = new ShortFactoryService({
+    store,
+    model: providers.model,
+    usage,
+    requestResearch: (question, rationale) => research.request({ question, purpose: 'general', maxSearches: 5, rationale }),
+    reports: () => research.list(),
+    approval: (id) => docs.approvals.get(id),
+    video,
+    videoBlobs,
+    assets,
+    assetBlobs,
+    voice: options.voice === null ? undefined : (options.voice ?? new MacSayVoice()),
+    engine: options.cartoon ?? new CartoonRenderer({ ffmpeg: options.env.FFMPEG_PATH || undefined, ffprobe: options.env.FFPROBE_PATH || undefined }),
+    uploadReady: () => !!options.youtubeApi || !!youtubeOAuth?.status().canUpload,
+    env: options.env,
+    now,
+    demo: mode === 'demo',
+  });
   const folders = new FolderSyncService({ store, blobs, library, now, maxBytes: maxUploadBytes, exclude: options.folderSync?.exclude ?? [] });
   if (options.folderSync) folders.start();
   const calendar = new CalendarService({ feeds: mode === 'demo' ? [] : calendarFeedsFromEnv(options.env), now, fetchImpl: options.calendarFetch });
@@ -297,6 +320,7 @@ export function createApp(options: AppOptions) {
     youtubeChannel,
     youtubeFactory,
     youtubeReleases,
+    shortFactory,
     youtubeOAuth,
     research,
     tradingGuard,
@@ -309,6 +333,7 @@ export function createApp(options: AppOptions) {
       folders.stop();
       jobs.stop();
       video.stop();
+      shortFactory.close();
       store.close();
     },
   };
