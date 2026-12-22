@@ -29,6 +29,8 @@ export interface FacelessConn {
   states: Partial<Record<ProviderKind, ConnectionState>>;
   /** Which video provider is set up: ffmpeg (local editing), http (an external video service) or mock. */
   videoId?: string;
+  /** Only a Google sign-in with the upload permission can upload; an API key reads numbers only. */
+  canUpload?: boolean;
 }
 
 /** A real connection works; a demo one only shows example data. */
@@ -54,6 +56,7 @@ export function facelessSteps(conn: FacelessConn): FacelessStep[] {
   const model = state(conn.states.model);
   const video = state(conn.states.video);
   const yt = state(conn.states.youtube);
+  const upload: StepState = yt === "works" && !conn.canUpload ? "needs" : yt;
   // FFmpeg edits video on this computer; only an external video service can generate AI clips
   const aiVideo: StepState =
     video === "demo"
@@ -203,8 +206,12 @@ export function facelessSteps(conn: FacelessConn): FacelessStep[] {
         { label: "Titels, beschrijvingen en hashtags", state: model },
         {
           label: "Publiceren",
-          state: yt,
+          state: upload,
           note: "nooit automatisch: alleen na jouw goedkeuring, als privévideo",
+          provider:
+            upload === "needs"
+              ? "aanmelden met Google met uploadtoestemming (gratis): YOUTUBE_OAUTH_CLIENT_ID en YOUTUBE_OAUTH_CLIENT_SECRET"
+              : undefined,
         },
       ],
     },
@@ -243,6 +250,8 @@ export function FacelessStudio({ status }: SectionProps) {
   const steps = facelessSteps({
     states: Object.fromEntries(providers.map((p) => [p.provider, p.state])),
     videoId: providers.find((p) => p.provider === "video")?.id,
+    canUpload:
+      providers.find((p) => p.provider === "youtube")?.meta?.canUpload === true,
   });
   const [at, setAt] = useState(() =>
     Math.min(

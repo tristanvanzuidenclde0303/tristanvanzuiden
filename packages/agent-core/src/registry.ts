@@ -32,6 +32,8 @@ export class ToolRegistry {
     private readonly deps: ToolDeps,
     private readonly approvals: ApprovalStorePort,
     private readonly logs: LogSinkPort,
+    /** The global pause ("Alles pauzeren"): while on, no approved external action starts. */
+    private readonly paused: () => boolean = () => false,
   ) {}
 
   register(tool: ToolDefinition): this {
@@ -139,6 +141,10 @@ export class ToolRegistry {
     const approval = await this.approvals.get(approvalId);
     if (!approval) throw new ApprovalStateError('Goedkeuring niet gevonden.', 404);
     if (approval.status !== 'pending') throw new ApprovalStateError(`Goedkeuring heeft al status "${approval.status}".`, 409);
+    // The kill switch wins over an approval: the request stays pending, so nothing is lost and nothing leaves.
+    if (this.paused() && this.tools.get(approval.toolName as ToolName)?.external) {
+      throw new ApprovalStateError('Alles staat op pauze: deze actie is niet uitgevoerd en blijft wachten. Klik eerst op Hervatten en keur hem daarna goed.', 423);
+    }
     await this.approvals.update(approvalId, {
       status: 'approved',
       decidedAt: this.deps.now().toISOString(),
@@ -241,11 +247,11 @@ export class ToolRegistry {
   }
 }
 
-/** Thrown when an approval is missing or no longer pending; maps to HTTP 404/409. */
+/** Thrown when an approval is missing or no longer pending, or while everything is paused; maps to HTTP 404/409/423. */
 export class ApprovalStateError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 404 | 409 | 423,
   ) {
     super(message);
     this.name = 'ApprovalStateError';

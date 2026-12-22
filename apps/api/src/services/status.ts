@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import type { AppMode, ConnectionStatus, ProviderCheck, ProviderKind } from '@sbos/types';
-import type { Providers } from '@sbos/providers';
 
 const CACHE_MS = 60_000;
 const CHECK_TIMEOUT_MS = 8_000;
@@ -15,7 +14,7 @@ export class StatusService {
   private readonly lastOk = new Map<ProviderKind, string>();
 
   constructor(
-    private readonly providers: Providers,
+    private readonly providers: Record<ProviderKind, { check(): Promise<ProviderCheck> }>,
     readonly mode: AppMode,
     private readonly now: () => Date,
     private readonly localHead: () => Promise<string | undefined> = async () => undefined,

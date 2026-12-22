@@ -121,6 +121,18 @@ describe("Faceless Studio", () => {
     ).toBe("works");
   });
 
+  it("does not call publishing working with only a read-only YouTube key", () => {
+    const publish = (canUpload?: boolean) =>
+      facelessSteps({ states: { youtube: "connected" }, canUpload })
+        .find((s) => s.id === "ready")!
+        .parts.find((p) => p.label === "Publiceren")!;
+    expect(publish()).toMatchObject({
+      state: "needs",
+      provider: expect.stringMatching(/YOUTUBE_OAUTH_CLIENT_ID/),
+    });
+    expect(publish(true).state).toBe("works");
+  });
+
   it("marks real connections as working and demo ones as demo", () => {
     const live = facelessSteps({
       states: { model: "connected", video: "connected", youtube: "connected" },

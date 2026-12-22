@@ -80,6 +80,39 @@ describe('YouTube: connection and channel dashboard', () => {
     app.close();
   });
 
+  it('works read-only with only YOUTUBE_API_KEY and YOUTUBE_CHANNEL_ID: numbers yes, uploads no', async () => {
+    const asked: string[] = [];
+    const replies: Record<string, unknown> = {
+      channels: { items: [{ id: 'UC1', snippet: { title: 'Mijn kanaal' }, statistics: { viewCount: '1000', subscriberCount: '50', videoCount: '1' }, contentDetails: { relatedPlaylists: { uploads: 'UU1' } } }] },
+      playlistItems: { items: [{ contentDetails: { videoId: 'v1' } }] },
+      videos: { items: [{ id: 'v1', snippet: { title: 'Eerste', publishedAt: day(3) }, statistics: { viewCount: '900' }, contentDetails: { duration: 'PT40S' } }] },
+    };
+    vi.stubGlobal('fetch', async (url: URL, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+      return new Response(JSON.stringify(replies[url.pathname.split('/').at(-1)!]));
+    });
+    try {
+      const app = createApp({ env: { YOUTUBE_API_KEY: 'test-key', YOUTUBE_CHANNEL_ID: 'UC1' }, mode: 'live', dbPath: ':memory:', now: () => NOW });
+      expect(await app.youtubeChannel.connection()).toMatchObject({ source: 'api_key', signedIn: false, canUpload: false });
+      const d = await app.youtubeChannel.dashboard(28);
+      expect(d).toMatchObject({ source: 'api_key', topVideos: [{ id: 'v1', views: 900 }] });
+      const yt = (await app.status.get()).find((p) => p.provider === 'youtube');
+      expect(yt).toMatchObject({ state: 'connected', id: 'data-api' });
+      expect(JSON.stringify([d, yt])).not.toContain('test-key');
+      expect(asked.length).toBeGreaterThan(0);
+      expect(asked.every((a) => a.startsWith('GET /youtube/v3/'))).toBe(true);
+      app.close();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a Google sign-in counts as connected in the system status, also without an API key', async () => {
+    const app = liveApp(fakeApi().api);
+    expect((await app.status.get()).find((p) => p.provider === 'youtube')).toMatchObject({ state: 'connected', id: 'oauth', detail: expect.stringMatching(/Mijn kanaal/) });
+    app.close();
+  });
+
   it('signed in: real analytics, Shorts views, retention, growth against the period before, trends and weak points', async () => {
     const { api, queries } = fakeApi();
     const app = liveApp(api);

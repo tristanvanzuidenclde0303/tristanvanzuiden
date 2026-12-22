@@ -1,3 +1,4 @@
+import { ALL_TOOLS, ToolRegistry } from '../src';
 import { setup } from './helpers';
 
 describe('ToolRegistry', () => {
@@ -63,6 +64,21 @@ describe('ToolRegistry', () => {
     expect((await registry.execute('video.render', { jobId: 'vjb_other' }, { approvalId })).status).toBe('error');
     // unknown id
     expect((await registry.execute('video.render', { jobId: 'vjb_2' }, { approvalId: 'apr_fake' })).status).toBe('error');
+  });
+
+  it('the global pause wins over an approval: external actions stay pending, local ones still run', async () => {
+    const { deps, approvals, logs, videoJobs } = setup();
+    let paused = true;
+    const registry = new ToolRegistry(deps, approvals, logs, () => paused);
+    for (const tool of ALL_TOOLS) registry.register(tool);
+    const pending = await registry.execute('video.render', { jobId: 'vjb_3' });
+    const id = pending.status === 'pending_approval' ? pending.approvalId : '';
+    await expect(registry.approveAndRun(id)).rejects.toMatchObject({ status: 423, message: expect.stringMatching(/op pauze/) });
+    expect(videoJobs.started).toEqual([]);
+    expect((await approvals.get(id))?.status).toBe('pending');
+    paused = false;
+    expect((await registry.approveAndRun(id)).status).toBe('ok');
+    expect(videoJobs.started).toEqual(['vjb_3']);
   });
 
   it('rejected approvals cannot be run', async () => {

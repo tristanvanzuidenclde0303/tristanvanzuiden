@@ -96,7 +96,10 @@ describe('web research', () => {
     const { app, research } = live();
     app.usage.setPaused(true);
     const asked = (await app.research.request({ question: 'Vraag over sparen' })) as { approvalId: string };
-    expect(await app.registry.approveAndRun(asked.approvalId)).toMatchObject({ status: 'error', error: expect.stringMatching(/pauze/) });
+    await expect(app.registry.approveAndRun(asked.approvalId)).rejects.toMatchObject({ status: 423, message: expect.stringMatching(/pauze/) });
+    // The request is kept: it still waits for you after resuming.
+    expect((await app.docs.approvals.get(asked.approvalId))?.status).toBe('pending');
+    expect(research).toHaveLength(0);
     app.usage.setPaused(false);
     const auto = await app.registry.execute('web.search', { question: 'Vraag over sparen' }, { requestedBy: 'automation' });
     expect(auto).toMatchObject({ status: 'error', error: expect.stringMatching(/Automations maken alleen concepten/) });

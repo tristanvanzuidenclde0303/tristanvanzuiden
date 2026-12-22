@@ -23,7 +23,7 @@ import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AppMode } from '@sbos/types';
+import type { AppMode, ProviderCheck } from '@sbos/types';
 import { AutomationService } from './services/automations';
 import { seedDemoData } from './services/demoSeed';
 import { StatusService, gitHead } from './services/status';
@@ -124,7 +124,7 @@ export function createApp(options: AppOptions) {
     },
     now,
   };
-  const registry = new ToolRegistry(deps, docs.approvals, docs.logs);
+  const registry = new ToolRegistry(deps, docs.approvals, docs.logs, () => usage.paused);
   for (const tool of ALL_TOOLS) registry.register(tool);
   const skills = new SkillLibrary({
     repoDir: options.repoSkillsDir,
@@ -158,7 +158,15 @@ export function createApp(options: AppOptions) {
   );
   if (mode === 'demo' && (options.seedDemo ?? true)) seedDemoData(store, now());
   const localHead = options.repoDir ? gitHead(options.repoDir) : undefined;
-  const status = new StatusService(providers, mode, now, localHead);
+  // Signed in with Google counts as connected too, also without an API key; only that sign-in can allow uploads.
+  const youtubeCheck = async (): Promise<ProviderCheck> => {
+    const api = mode === 'live' ? channelApi() : undefined;
+    if (!api) return providers.youtube.check();
+    const ch = await api.channel();
+    const canUpload = !!options.youtubeApi || !!youtubeOAuth?.status().canUpload;
+    return { state: 'connected', id: 'oauth', detail: `Aangemeld met Google — ${ch.title}${canUpload ? '' : ' (alleen lezen)'}`, meta: { channel: ch.title, canUpload } };
+  };
+  const status = new StatusService({ ...providers, youtube: { check: youtubeCheck } }, mode, now, localHead);
   const graphify = new GraphifyService({ store, graphify: providers.graphify, github: providers.github, localHead, now });
   const codelab = new CodeLabService({ github: providers.github, graphifyOverview: () => graphify.overview() });
   const library = new LibraryService({ store, blobs, model: providers.model, now, demo: mode === 'demo' });
