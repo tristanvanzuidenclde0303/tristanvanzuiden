@@ -1,7 +1,7 @@
 import { createReadStream, statSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { VideoStats } from '@sbos/types';
-import { seconds } from './YouTubeProvider';
+import { emptyWhenNoUploads, seconds } from './YouTubeProvider';
 
 const DATA_API = 'https://www.googleapis.com/youtube/v3';
 const UPLOAD_API = 'https://www.googleapis.com/upload/youtube/v3';
@@ -102,7 +102,7 @@ export class OAuthYouTubeApi implements YouTubeChannelApi {
   async recentVideos(max = 50): Promise<VideoStats[]> {
     const ch = await this.channel();
     if (!ch.uploadsPlaylist) return [];
-    const list = await this.get<{ items?: { contentDetails: { videoId: string } }[] }>(`${DATA_API}/playlistItems?part=contentDetails&maxResults=${Math.min(max, 50)}&playlistId=${encodeURIComponent(ch.uploadsPlaylist)}`);
+    const list = await this.get<{ items?: { contentDetails: { videoId: string } }[] }>(`${DATA_API}/playlistItems?part=contentDetails&maxResults=${Math.min(max, 50)}&playlistId=${encodeURIComponent(ch.uploadsPlaylist)}`).catch(emptyWhenNoUploads);
     return this.videos((list.items ?? []).map((i) => i.contentDetails.videoId));
   }
 

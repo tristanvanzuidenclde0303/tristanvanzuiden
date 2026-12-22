@@ -43,7 +43,7 @@ export class DataApiYouTubeProvider implements YouTubeProvider {
     for (const [k, v] of Object.entries({ ...params, key: this.options.apiKey })) url.searchParams.set(k, v);
     const res = await this.fetchImpl(url, { headers: { accept: 'application/json' } });
     if (res.status === 400 || res.status === 403) throw new Error('YouTube weigert de aanvraag: controleer de API-sleutel en of de YouTube Data API aanstaat.');
-    if (!res.ok) throw new Error(`YouTube antwoordde met HTTP ${res.status}.`);
+    if (!res.ok) throw Object.assign(new Error(`YouTube antwoordde met HTTP ${res.status}.`), { status: res.status });
     return (await res.json()) as T;
   }
 
@@ -65,7 +65,7 @@ export class DataApiYouTubeProvider implements YouTubeProvider {
     const uploads = ch.contentDetails?.relatedPlaylists?.uploads;
     let videos: VideoStats[] = [];
     if (uploads) {
-      const list = await this.get<{ items?: { contentDetails: { videoId: string } }[] }>('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: '25' });
+      const list = await this.get<{ items?: { contentDetails: { videoId: string } }[] }>('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: '25' }).catch(emptyWhenNoUploads);
       const ids = (list.items ?? []).map((i) => i.contentDetails.videoId).join(',');
       if (ids) {
         type Videos = { items?: { id: string; snippet: { title: string; publishedAt: string }; statistics: { viewCount?: string; likeCount?: string; commentCount?: string }; contentDetails: { duration?: string } }[] };
@@ -93,6 +93,12 @@ export class DataApiYouTubeProvider implements YouTubeProvider {
       fetchedAt: (this.options.now ?? (() => new Date()))().toISOString(),
     };
   }
+}
+
+/** A channel without any video has no uploads list yet: YouTube answers 404. That is an empty channel, not a fault. */
+export function emptyWhenNoUploads(err: unknown): { items: [] } {
+  if ((err as { status?: number }).status === 404) return { items: [] };
+  throw err;
 }
 
 /** "PT1H2M3S" → seconds. */

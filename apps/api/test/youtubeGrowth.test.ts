@@ -1,5 +1,5 @@
 import type { AnalyticsQuery, YouTubeChannelApi, YouTubeProvider } from '@sbos/providers';
-import { MemoryYouTubeTokenStore, YT_UPLOAD_SCOPE, YouTubeOAuth } from '@sbos/providers';
+import { DataApiYouTubeProvider, MemoryYouTubeTokenStore, OAuthYouTubeApi, YT_UPLOAD_SCOPE, YouTubeOAuth } from '@sbos/providers';
 import type { ChannelStats, ShortVariant, VideoStats, YouTubeRelease } from '@sbos/types';
 import { createApp } from '../src/app';
 import { distinctVariants, overlap } from '../src/services/youtubeFactory';
@@ -105,6 +105,19 @@ describe('YouTube: connection and channel dashboard', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('a new channel without videos shows zeros, not an error; other failures stay errors', async () => {
+    let listStatus = 404;
+    const channel = { items: [{ id: 'UC1', snippet: { title: 'Nieuw' }, statistics: { viewCount: '0', subscriberCount: '0', videoCount: '0' }, contentDetails: { relatedPlaylists: { uploads: 'UU1' } } }] };
+    const fetchImpl = (async (url: URL | string) => (String(url).includes('/playlistItems') ? new Response('{}', { status: listStatus }) : new Response(JSON.stringify(channel)))) as typeof fetch;
+    const youtube = new DataApiYouTubeProvider({ apiKey: 'test-key', channelId: 'UC1', fetchImpl });
+    const app = liveApp(undefined, youtube);
+    expect(await app.youtubeChannel.dashboard(28)).toMatchObject({ source: 'api_key', topVideos: [], channel: { title: 'Nieuw' } });
+    expect(await new OAuthYouTubeApi(async () => 'token', fetchImpl).recentVideos()).toEqual([]);
+    listStatus = 500;
+    await expect(youtube.stats()).rejects.toThrow(/HTTP 500/);
+    app.close();
   });
 
   it('a Google sign-in counts as connected in the system status, also without an API key', async () => {
