@@ -26,6 +26,7 @@ function fakeModel(tokens = { inputTokens: 1000, outputTokens: 500 }) {
 const liveApp = (env: Record<string, string> = {}, tokens?: { inputTokens: number; outputTokens: number }) => {
   const fake = fakeModel(tokens);
   const app = createApp({ env, mode: 'live', dbPath: ':memory:', now: () => NOW, providers: { model: fake.model } });
+  app.usage.updateSettings({ mode: 'full' });
   return { app, calls: fake.calls };
 };
 

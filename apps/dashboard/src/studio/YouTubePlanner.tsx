@@ -118,7 +118,7 @@ export function TopicsPanel({ navigate, onPlanned, onShorts }: { navigate: Secti
             </Button>
           </div>
           <p className="muted small">
-            De drie zoekknoppen maken elk een webonderzoek dat je op de Research-pagina goedkeurt (± $0,03 plus tokens). Kies dat onderzoek daarna hierboven als basis. Ideeën worden gerangschikt op potentieel; bij elk idee zie je waarom, en wat onzeker is.
+            De drie zoekknoppen maken elk een webonderzoek dat je op de Research-pagina goedkeurt (ongeveer €0,03 plus tekst; je ziet het bedrag vooraf). Kies dat onderzoek daarna hierboven als basis. Ideeën worden gerangschikt op potentieel; bij elk idee zie je waarom, en wat onzeker is.
           </p>
           {note && (
             <p className="small" role="status">

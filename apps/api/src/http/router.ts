@@ -35,12 +35,17 @@ export interface RouteOptions {
   streamBody?: boolean;
 }
 
+/** Runs around every request; the costs of an action are shown and approved here. */
+export type Around = (ctx: RequestContext & { res: ServerResponse; method: string; path: string }, next: () => Promise<unknown>) => Promise<unknown>;
+
 export type Handler = (ctx: RequestContext) => Promise<unknown> | unknown;
 
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Extra fields next to "error" in the answer. */
+    readonly data?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -59,6 +64,7 @@ const MAX_BODY = 2 * 1024 * 1024;
 /** Tiny dependency-free router: JSON in, JSON out, consistent errors. */
 export class Router {
   private readonly routes: Route[] = [];
+  around?: Around;
 
   on(method: string, path: string, handler: Handler, options: RouteOptions = {}): this {
     const keys: string[] = [];
@@ -98,7 +104,9 @@ export class Router {
       const hasBody = req.method !== 'GET' && req.method !== 'DELETE';
       const raw = hasBody && route.options.rawBody ? await readRaw(req, route.options.rawBody.maxBytes) : undefined;
       const body = hasBody && !route.options.rawBody && !route.options.streamBody ? await readJson(req) : undefined;
-      const result = await route.handler({ req, params, query: url.searchParams, body, raw });
+      const ctx = { req, params, query: url.searchParams, body, raw };
+      const next = async () => route.handler(ctx);
+      const result = await (this.around ? this.around({ ...ctx, res, method: route.method, path: url.pathname }, next) : next());
       if (result instanceof RawResponse) return sendRaw(res, result);
       if (result instanceof FileResponse) return sendFile(req, res, result);
       send(res, result === undefined ? 204 : 200, result);
@@ -106,7 +114,7 @@ export class Router {
       const status = err instanceof HttpError ? err.status : (err as { status?: number }).status ?? (isValidation(err) ? 400 : 500);
       const message = isValidation(err) ? `Ongeldige invoer: ${z.prettifyError(err as z.ZodError)}` : err instanceof Error ? err.message : 'Onbekende fout';
       if (status >= 500) console.error(`[api] ${req.method} ${url.pathname}: ${message}`);
-      send(res, status, { error: status >= 500 ? 'Interne fout. Zie serverlog.' : message });
+      send(res, status, { ...(err instanceof HttpError ? err.data : undefined), error: status >= 500 ? 'Interne fout. Zie serverlog.' : message });
     }
   }
 }

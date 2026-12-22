@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { SF_CRITERIA, SF_CRITERION_LABELS, SF_LANGUAGES, SF_MAX_PICTURES, SF_RISKS, SF_STEPS, SF_STEP_LABELS, SF_UPLOAD_NOTE, eur, type SfConnector, type SfLanguage, type SfRun, type SfShort } from '@sbos/types';
+import { SF_CRITERIA, SF_CRITERION_LABELS, SF_LANGUAGES, SF_MAX_PICTURES, SF_RISKS, SF_STEPS, SF_STEP_LABELS, SF_UPLOAD_NOTE, PRODUCTION_MODE_LABELS, eur, type ProductionMode, type SfConnector, type SfLanguage, type SfRun, type SfShort } from '@sbos/types';
 import { Button, Chip, EmptyState, ErrorState, Field, LoadingState, OriginBadge, Panel } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api, ApiError } from '../api';
 import { hashParts } from '../hashItem';
 import { useAction, useApi } from '../useApi';
 import { formatDate, SectionHeader } from '../components/common';
+import { ModePicker } from '../costs/ModePicker';
 import { CostQuestion, useCostly } from './costly';
 import { drawShort } from './draw';
 import { ShortDetail } from './ShortDetail';
@@ -76,13 +77,16 @@ function OrderForm({ demo, onCreated }: { demo: boolean; onCreated: (r: SfRun) =
   const [test, setTest] = useState(false);
   const [pictures, setPictures] = useState(0);
   const [useVoice, setUseVoice] = useState(true);
+  const usage = useApi(() => api.usage(), [demo]);
+  const [picked, setPicked] = useState<ProductionMode>();
+  const mode = picked ?? usage.data?.settings?.mode ?? 'budget';
   const create = useAction(api.sfCreate);
   const gate = useApi(() => api.sfGate(), [demo]);
   const connectors = useApi(() => api.connectors(), [demo]);
   const canPaint = !!connectors.data?.some((c) => c.id === 'openai-images' && c.enabled);
   const isTest = demo || test;
   const start = async (pilot: boolean) => {
-    const run = await create.run({ order, language, test: isTest, useVoice, pilot: pilot || undefined, pictures: canPaint && !isTest ? pictures : undefined });
+    const run = await create.run({ order, language, test: isTest, useVoice, pilot: pilot || undefined, pictures: canPaint && !isTest ? pictures : undefined, mode: isTest ? undefined : mode });
     if (run) onCreated(run);
   };
   const submit = (e: FormEvent) => {
@@ -108,7 +112,7 @@ function OrderForm({ demo, onCreated }: { demo: boolean; onCreated: (r: SfRun) =
           <label className="sf-check">
             <input type="checkbox" checked={useVoice} onChange={(e) => setUseVoice(e.target.checked)} /> Met stem
           </label>
-          {canPaint && !isTest && (
+          {canPaint && !isTest && mode !== 'free' && (
             <Field label="AI-achtergronden per Short">
               {(id) => (
                 <select id={id} className="ui-select" value={pictures} onChange={(e) => setPictures(Number(e.target.value))}>
@@ -125,6 +129,7 @@ function OrderForm({ demo, onCreated }: { demo: boolean; onCreated: (r: SfRun) =
             <input type="checkbox" checked={isTest} disabled={demo} onChange={(e) => setTest(e.target.checked)} /> Testopdracht, gratis (DEMO DATA)
           </label>
         </div>
+        {!isTest && <ModePicker value={mode} onChange={setPicked} legend="Kostenmodus voor deze opdracht" />}
         {isTest && <p className="small muted">Een test gebruikt vier vaste voorbeeldverhalen, wat je hierboven ook typt. Zo zie je de hele werkwijze zonder kosten.</p>}
         {!isTest && gate.data && <p className={`small ${gate.data.open ? 'muted' : 'sf-warn'}`}>{gate.data.detail}</p>}
         <div className="inline-actions">
@@ -183,10 +188,10 @@ function PlanCard({ run, onDone }: { run: SfRun; onDone: () => void }) {
     <Panel title="Plan en kosten">
       <p>
         {run.pilot ? 'Proef: ' : ''}
-        {run.count} {run.count === 1 ? 'Short' : 'Shorts'} over <strong>{run.topic}</strong>, in het {run.language === 'nl' ? 'Nederlands' : 'Engels'}.
+        {run.count} {run.count === 1 ? 'Short' : 'Shorts'} over <strong>{run.topic}</strong>, in het {run.language === 'nl' ? 'Nederlands' : 'Engels'}.{run.mode && ` ${PRODUCTION_MODE_LABELS[run.mode].name}.`}
       </p>
       <p className="sf-price">
-        {money(e.low)} tot {money(e.high)} <span className="muted small">geschat{e.limit === undefined ? '' : `, stopt bij ${money(e.limit)}`}</span>
+        {money(e.low)} tot {money(e.high)} <span className="muted small">geschat{e.limit === undefined ? '' : `, pauzeert bij ${money(e.limit)}`}</span>
       </p>
       {e.perShort && (
         <>

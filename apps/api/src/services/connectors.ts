@@ -1,6 +1,12 @@
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { z } from 'zod';
-import { ElevenLabsVoice, OpenAiImages, OpenverseStock, PexelsStock, downloadStock, type CartoonEngine, type ElevenLabsVoiceInfo, type Env, type ModelProvider, type StockFile, type StockProvider, type VoiceProvider } from '@sbos/providers';
+import { ElevenLabsVoice, OpenAiImages, OpenverseStock, PexelsStock, downloadStock, imageUsd, voiceUsd, type CartoonEngine, type ElevenLabsVoiceInfo, type Env, type ModelProvider, type StockFile, type StockProvider, type VoiceProvider } from '@sbos/providers';
 import {
+  BILLING_ANTHROPIC,
+  BILLING_OTHER,
   CONNECTOR_IDS,
   IMAGE_QUALITIES,
   VOICE_MODELS,
@@ -13,13 +19,17 @@ import {
   type ConnectorId,
   type ConnectorSettings,
   type ConnectorStatus,
+  type SecretCheck,
   type StockItem,
   type YouTubeConnection,
 } from '@sbos/types';
 import type { BlobStore } from '../store/BlobStore';
 import type { BrainStore } from '../store/BrainStore';
 import type { AssetService } from './assets';
-import { BudgetError, type UsageService } from './usage';
+import type { Load } from './costPlan';
+import { BudgetError, currentMode, type UsageService } from './usage';
+
+const run = promisify(execFile);
 
 export class ConnectorError extends Error {
   constructor(
@@ -55,6 +65,8 @@ interface Deps {
   /** Tests give their own; the app uses the real internet. */
   fetchImpl?: typeof fetch;
   resolve?: (host: string) => Promise<string[]>;
+  /** The project folder, to check that .env stays out of Git. */
+  repoDir?: string;
 }
 
 /** Exactly these may be switched on and off here. Paid ones start off; free ones that need nothing start on. */
@@ -72,6 +84,26 @@ const ENV_NAMES: Partial<Record<ConnectorId, string[]>> = {
   'youtube-public': ['YOUTUBE_API_KEY', 'YOUTUBE_CHANNEL_ID'],
   'youtube-oauth': ['YOUTUBE_OAUTH_CLIENT_ID', 'YOUTUBE_OAUTH_CLIENT_SECRET'],
 };
+
+type Fixed = Pick<Connector, 'priceModel' | 'scopes' | 'fallback' | 'billing'>;
+const FREE: Pick<Fixed, 'priceModel' | 'scopes'> = { priceModel: 'Gratis', scopes: [] };
+const bill = (provider: string, url: string, note = BILLING_OTHER) => ({ provider, url, note });
+/** What never changes about a service: how it is paid, which rights it asks and what happens without it. */
+const FIXED: Record<ConnectorId, Fixed> = {
+  model: { priceModel: 'Per token, plus een vast bedrag per webzoekopdracht', scopes: [], fallback: 'Een goedkoper Claude-model, en gratis zoeken via Wikipedia. Zonder taalmodel werkt alleen een testopdracht.', billing: bill('Anthropic', 'https://platform.claude.com/settings/billing', BILLING_ANTHROPIC) },
+  ffmpeg: { ...FREE, fallback: 'Geen: zonder montage is er geen video.' },
+  cartoon: { ...FREE, fallback: 'Niet nodig, zit altijd in de app.' },
+  'mac-voice': { ...FREE, fallback: 'De tekst van de voice-over wordt bewaard en de Short krijgt alleen ondertitels.' },
+  elevenlabs: { priceModel: 'Per teken, uit het tegoed van je abonnement', scopes: [], fallback: 'De gratis stem van je Mac (alleen voor previews), of alleen tekst.', billing: bill('ElevenLabs', 'https://elevenlabs.io/app/subscription') },
+  'openai-images': { priceModel: 'Per beeld, afhankelijk van de kwaliteit', scopes: [], fallback: 'De eigen tekeningen van de app, of vrij stockbeeld.', billing: bill('OpenAI', 'https://platform.openai.com/settings/organization/billing/overview') },
+  openverse: { ...FREE, fallback: 'De eigen tekeningen van de app.' },
+  pexels: { ...FREE, fallback: 'Openverse, zonder account.' },
+  'own-sounds': { ...FREE, fallback: 'Niet nodig, zit altijd in de app.' },
+  'youtube-public': { ...FREE, fallback: 'Zonder vergelijking met populaire video’s. De Growth Agent schat dan alleen zelf.' },
+  'youtube-oauth': { ...FREE, scopes: ['Kanaalgegevens lezen', 'Kijkcijfers lezen', 'Uploaden (alleen als jij dat apart aanvinkt)', 'Publiceren (alleen als jij dat apart aanvinkt)'], fallback: 'Je downloadt de video en uploadt hem zelf in YouTube Studio.' },
+  'ai-video': { priceModel: 'Per seconde video', scopes: [], fallback: 'Tekeningen met zoom, pan, beweging en effecten door FFmpeg.' },
+};
+const TRY_LINE = 'Welcome to ChronoMischief TV. History is stranger than you think.';
 
 export const connectorSettingsSchema = z
   .object({
@@ -162,7 +194,7 @@ export class ConnectorService {
   // ---- what the Short Factory uses ----
   /** The voice for new work: your paid voice when it is switched on and ready, otherwise the one of this computer. */
   voice(): VoiceProvider | undefined {
-    if (this.eleven && this.isOn('elevenlabs') && this.settings().voice.voiceId) return this.eleven;
+    if (currentMode() !== 'free' && this.eleven && this.isOn('elevenlabs') && this.settings().voice.voiceId) return this.eleven;
     return this.freeVoice();
   }
 
@@ -197,6 +229,11 @@ export class ConnectorService {
       skills: [],
       steps: [],
       ...x,
+      ...FIXED[id],
+      version: this.version(id),
+      usdPerUse: this.usdPerUse(id),
+      settings: (ENV_NAMES[id] ?? []).map((name) => ({ name, filled: !deps.demo && !!deps.env[name]?.trim() })),
+      canTry: !deps.demo && ((id === 'model' && model.state === 'connected') || (isPaid(id) && x.status === 'connected')),
       missing: deps.demo ? [] : (ENV_NAMES[id] ?? []).filter((n) => !deps.env[n]?.trim()),
       enabled: this.isOn(id) && x.status !== 'not_configured',
       canSwitch: id in SWITCH && x.status !== 'not_configured',
@@ -265,6 +302,94 @@ export class ConnectorService {
       }),
       make('ai-video', { name: 'AI-video (optioneel)', role: 'Bewegende AI-beelden.', paid: 'paid', status: 'not_configured', detail: 'Niet nodig: tekeningen, zooms, pans, effecten en ondertitels maken al een complete Short.', cost: 'Afhankelijk van de dienst', limits: 'Nog geen dienst gekoppeld', agents: ['video'], canTest: false }),
     ];
+  }
+
+  private version(id: ConnectorId): string {
+    const { deps } = this;
+    const voice = this.settings().voice.model;
+    const names: Partial<Record<ConnectorId, string>> = {
+      model: deps.model.models ? Object.values(deps.model.models).join(', ') : 'Claude',
+      ffmpeg: 'FFmpeg op deze computer',
+      'mac-voice': 'Stem van macOS',
+      elevenlabs: `API v1, ${VOICE_MODELS.find((m) => m.id === voice)?.label ?? voice}`,
+      'openai-images': `API v1, ${deps.env.OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-2.6-flare'}`,
+      openverse: 'API v1',
+      pexels: 'API v1',
+      'youtube-public': 'Data API v3',
+      'youtube-oauth': 'Data API v3 en Analytics API v2',
+      'ai-video': 'Nog niet gekoppeld',
+    };
+    return names[id] ?? 'Ingebouwd';
+  }
+
+  private usdPerUse(id: ConnectorId): Connector['usdPerUse'] {
+    const s = this.settings();
+    if (id === 'elevenlabs') return { low: voiceUsd(400, s.voice.model), high: voiceUsd(1000, s.voice.model), per: 'per Short' };
+    if (id === 'openai-images') return { low: imageUsd(s.images.quality), high: imageUsd(s.images.quality) * 1.6, per: 'per beeld' };
+    if (id === 'model') return { low: 0.001, high: 0.2, per: 'per tekst' };
+    return FIXED[id].priceModel === 'Gratis' ? { low: 0, high: 0, per: 'altijd' } : undefined;
+  }
+
+  // ---- billing, secrets and a real try ----
+  /** What the provider itself tells about your credit. Most keep that behind their own login. */
+  async billing(id: ConnectorId): Promise<{ text: string; checked: boolean }> {
+    if (id === 'elevenlabs' && this.eleven) {
+      const p = await this.eleven.plan().catch((e: Error) => {
+        throw new ConnectorError(e.message, 502);
+      });
+      return { checked: true, text: `Abonnement ${p.tier}: nog ${Math.max(0, p.limit - p.used).toLocaleString('nl-NL')} van ${p.limit.toLocaleString('nl-NL')} tekens deze periode.` };
+    }
+    const b = FIXED[id].billing;
+    if (!b) return { checked: true, text: 'Deze connector is gratis. Er is niets te betalen.' };
+    return { checked: false, text: `${b.provider} geeft het tegoed niet door aan apps. Bekijk het zelf op de officiële betaalpagina.` };
+  }
+
+  /** Looks at Git, never at what is in the file. */
+  async secretCheck(): Promise<SecretCheck> {
+    const cwd = this.deps.repoDir;
+    const git = (...args: string[]) => run('git', args, { cwd, timeout: 10_000 }).then((r) => r.stdout.trim(), () => undefined);
+    const inRepo = cwd ? (await git('rev-parse', '--is-inside-work-tree')) === 'true' : false;
+    const points = [
+      { label: '.env staat op de lijst die Git overslaat', ok: inRepo && !!(await git('check-ignore', '.env')) },
+      { label: '.env zit niet in Git', ok: inRepo && (await git('ls-files', '.env')) === '' },
+      { label: '.env is nooit eerder in Git gezet', ok: inRepo && (await git('log', '--all', '--oneline', '-1', '--', '.env')) === '' },
+      { label: 'Er is een .env.example zonder echte sleutels', ok: !!cwd && existsSync(join(cwd, '.env.example')) },
+    ];
+    return { ok: points.every((p) => p.ok), points };
+  }
+
+  tryLoad(id: string): Load {
+    const s = this.settings();
+    if (id === 'model') return { action: 'Claude proberen met één zin', connectors: [], calls: [{ label: 'Eén zin schrijven', tier: 'fast', in: [30, 100], out: 400 }] };
+    if (id === 'elevenlabs') return { action: 'Stem proberen met één zin', connectors: ['ElevenLabs'], audioSec: 5, lines: [{ label: 'Eén zin inspreken', low: voiceUsd(TRY_LINE.length, s.voice.model), high: voiceUsd(TRY_LINE.length, s.voice.model) }] };
+    if (id === 'openai-images') return { action: 'Eén proefachtergrond maken', connectors: ['OpenAI-beelden'], images: 1, lines: [{ label: 'Eén AI-beeld', low: imageUsd('low'), high: imageUsd('low') * 1.6 }] };
+    return { action: 'Connector proberen' };
+  }
+
+  /** A small real try. What it makes goes to the Asset Library as a concept, so you can hear or see it. */
+  async tryOut(id: ConnectorId): Promise<{ text: string; assetId?: string }> {
+    const c = await this.one(id);
+    if (!c.canTry) throw new ConnectorError(c.status === 'connected' ? 'Hier valt niets te proberen.' : c.detail, 409);
+    if (id === 'model') {
+      const r = await this.deps.model.generate({ tier: 'fast', maxTokens: 400, prompt: 'Write one funny, true sentence about the Middle Ages in simple English. Only the sentence.' });
+      return { text: r.text.trim().slice(0, 300) };
+    }
+    const day = this.deps.now().toISOString().slice(0, 10);
+    const store = (data: Buffer, mime: string, ext: string, a: Pick<Asset, 'name' | 'kind' | 'maker' | 'model' | 'licence' | 'rights'>) => {
+      const asset = this.deps.assets.create({ ...a, source: 'ai', licenceVerified: false, rightsNote: `Proef van ${day}.`, tags: ['proef'], date: day, status: 'concept' });
+      return this.deps.assets.attach(asset.id, { sha256: this.deps.assetBlobs.put(data), name: `${asset.id}.${ext}`, mime, size: data.length }).id;
+    };
+    try {
+      if (id === 'elevenlabs') {
+        const wav = await this.eleven!.synthesize(TRY_LINE, 'en');
+        return { text: 'De proefzin staat in je Asset Library.', assetId: store(wav, 'audio/wav', 'wav', { name: 'Proefzin voice-over', kind: 'audio', maker: 'ElevenLabs', model: this.settings().voice.model, licence: 'Voorwaarden van ElevenLabs', rights: 'restricted' }) };
+      }
+      const made = await this.openai!.generate('Background for a funny flat 2D history cartoon, vertical: an empty medieval village square at night, bold simple shapes, thick dark outlines, warm yellow light. No people, no text, no logos, no watermark. Original design.', 'low');
+      return { text: 'Het proefbeeld staat in je Asset Library.', assetId: store(made.data, made.mime, 'jpg', { name: 'Proefachtergrond', kind: 'image', maker: 'OpenAI', model: made.model, licence: 'AI-output, voorwaarden van OpenAI', rights: 'commercial' }) };
+    } catch (err) {
+      if (err instanceof BudgetError) throw err;
+      throw new ConnectorError((err as Error).message, 502);
+    }
   }
 
   // ---- switch, limit and test ----

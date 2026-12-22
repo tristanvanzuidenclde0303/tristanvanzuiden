@@ -16,6 +16,7 @@ import { useAction, useApi } from "../useApi";
 import { useHashItem } from "../hashItem";
 import { Diff, SectionHeader } from "../components/common";
 import { textDiff } from "../textDiff";
+import { ShortSkills } from "../shorts/ShortSkills";
 
 const STATUS: Record<
   SkillStatus,
@@ -187,6 +188,7 @@ export function Skills({ navigate }: SectionProps) {
             </ul>
           </Panel>
           <NewSkill onCreated={(s) => (data.reload(), select(s.name))} />
+          <ShortSkills />
         </div>
         {open ? (
           <div className="stack">

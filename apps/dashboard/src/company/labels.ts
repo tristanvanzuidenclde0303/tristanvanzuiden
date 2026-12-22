@@ -6,6 +6,7 @@ import type {
   JobStatus,
   UsageTotals,
 } from "@sbos/types";
+import { EUR_PER_USD, eur } from "@sbos/types";
 
 /**
  * Functional colours, one meaning each:
@@ -58,12 +59,12 @@ export const TOOL_STATE: Record<
   demo: { label: "demo", signal: "gold" },
 };
 
-export const usd = (v: number | undefined) =>
-  v === undefined
-    ? "onbekend"
-    : v < 0.01 && v > 0
-      ? "< $0,01"
-      : `$${v.toFixed(2).replace(".", ",")}`;
+let rate = EUR_PER_USD;
+/** The euro rate you set; the app loads it once and all amounts follow. */
+export const setRate = (r: number | undefined) => void (r && (rate = r));
+/** Costs are kept in dollars, as providers bill them, and shown in euros. */
+export const money = (usd: number | undefined) =>
+  usd === undefined ? "onbekend" : eur(usd, rate);
 export const tokens = (n: number) =>
   n >= 1_000_000
     ? `${(n / 1_000_000).toFixed(1).replace(".", ",")} mln`
@@ -72,7 +73,7 @@ export const tokens = (n: number) =>
       : String(n);
 export const usageLine = (u: UsageTotals) =>
   u.calls
-    ? `${u.calls} ${u.calls === 1 ? "modelaanroep" : "modelaanroepen"} · ${tokens(u.inputTokens + u.outputTokens)} tokens · ${usd(u.costUsd)}`
+    ? `${u.calls} ${u.calls === 1 ? "modelaanroep" : "modelaanroepen"} · ${tokens(u.inputTokens + u.outputTokens)} tokens · ${money(u.costUsd)}`
     : "Nog geen modelgebruik";
 
 export const when = (iso: string | undefined) =>

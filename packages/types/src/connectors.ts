@@ -10,7 +10,7 @@ export const CONNECTOR_STATUS_LABELS = {
   testing: 'Verbinding testen',
   connected: 'Verbonden',
   read_only: 'Alleen read-only',
-  offline: 'Offline',
+  offline: 'Tijdelijk offline',
   error: 'Fout',
   cost_blocked: 'Geblokkeerd door kostenlimiet',
 } as const;
@@ -39,6 +39,22 @@ export interface Connector {
   dailyLimitUsd?: number;
   spentTodayUsd?: number;
   lastTest?: { ok: boolean; at: string; detail: string };
+  /** Version of the service or model the app talks to. */
+  version: string;
+  /** How the price is built up. */
+  priceModel: string;
+  /** What one use costs, least and most, in US dollars; empty when that is not known. */
+  usdPerUse?: { low: number; high: number; per: string };
+  /** Rights a sign-in asks for, in plain words. Empty when there is no sign-in. */
+  scopes: string[];
+  /** Names of the settings in .env and whether they are filled in. Never their values. */
+  settings: { name: string; filled: boolean }[];
+  /** What happens without this service. */
+  fallback: string;
+  /** Who sends the bill and where you arrange it yourself. */
+  billing?: { provider: string; url: string; note: string };
+  /** A small real try that shows it works; may cost a little. */
+  canTry: boolean;
   /** What you do yourself, step by step. */
   steps: string[];
   link?: string;
@@ -97,4 +113,25 @@ export interface StockItem {
   /** Text that has to go with it; empty when naming the maker is not required. */
   credit?: string;
   seconds?: number;
+}
+
+/** Shown with every paid service. The app never buys, tops up or changes anything at a provider. */
+export const BILLING_ANTHROPIC = 'Anthropic API-gebruik wordt beheerd via Anthropic Console → Billing. Claude Pro en Anthropic API-billing zijn niet automatisch hetzelfde. Second Brain OS mag nooit zelfstandig credits kopen.';
+export const BILLING_OTHER = 'Deze connector wordt rechtstreeks door de externe provider gefactureerd. Je moet zelf een account, plan en betaalmethode instellen.';
+
+/** A step that has no service: what it is for, what it can cost, what you do, and the cheap way without it. */
+export interface MissingConnector {
+  id: ConnectorId;
+  name: string;
+  role: string;
+  cost: string;
+  steps: string[];
+  fallback: string;
+}
+export const missingConnectors = (list: Connector[]): MissingConnector[] => list.filter((c) => c.status === 'not_configured' || c.status === 'setup_required' || c.status === 'error').map(({ id, name, role, cost, steps, fallback }) => ({ id, name, role, cost, steps, fallback }));
+
+/** Whether your keys can end up on GitHub. */
+export interface SecretCheck {
+  ok: boolean;
+  points: { label: string; ok: boolean }[];
 }

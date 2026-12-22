@@ -164,19 +164,32 @@ Tekstlagen en ingebrande ondertitels worden in je browser getekend als transpara
 
 **Andere videoproviders** zijn losse adapters (zie `docs/video-adapters.md`). Een AI-videodienst toevoegen verandert niets aan goedkeuring, voortgang of opslag.
 
+## Kosten
+
+Vóór elke actie die geld kan kosten, laat de app zien wat er gebeurt: agents, connectors, tokens, beelden, lengte, het laagste en hoogste bedrag en wat er nog over is van je budget. Pas na **Akkoord, starten** gebeurt er iets. Gratis werk start meteen en staat als €0,00 in het logboek. Is een prijs niet bekend, dan start de actie niet.
+
+- **Limieten** (`#/costs`): standaard €5 per opdracht, €20 per dag, €75 per week en €200 per maand. Wat jij hebt opgeslagen, gaat voor. De app verhoogt een limiet nooit zelf.
+- **Boven de taaklimiet** kies je zelf: goedkopere modus, eenmalig goedkeuren of annuleren. Eenmalig goedkeuren geldt alleen voor die taak, en nooit boven je dag-, week- of maandlimiet.
+- **Budget op tijdens een taak:** de lopende stap wordt afgemaakt, daarna pauzeert de taak. Je ziet wat klaar is en wat wacht.
+- **Modus:** Gratis (goedkoopste model, Wikipedia, eigen tekeningen, Mac-stem; kost hooguit centen), Budget (standaard, hooguit één Short per opdracht) of Volledige productie (tot drie Shorts, alle diensten die jij hebt aangezet).
+- **Kostenlogboek:** geschat en werkelijk bedrag per taak, met een CSV-export zonder sleutels.
+- **Betalen** doe je altijd zelf bij de aanbieder. De app koopt nooit tegoed.
+
+Bedragen zijn ramingen op basis van prijslijsten. Je echte rekening staat bij de aanbieder.
+
 ## Short Factory
 
 Eén opdracht, tot drie verticale geschiedenis-Shorts met getekende poppetjes (`#/shorts`).
 
 1. Typ je opdracht (de Shorts worden standaard Engels) en kies eerst **Test met één Short**. Lukt die, dan maakt **Bekijk plan en kosten** er tot drie tegelijk. Je ziet per Short de geschatte kosten in euro, je daglimiet en je resterende budget. Ontbreekt het onderwerp, dan komt er één vraag.
-2. **Vraag goedkeuring aan** en keur de research goed in het Approval Center. Daarna loopt het vanzelf: ideeën, scripts, feitencheck, stem en montage. De opdracht stopt bij je kostenlimiet; met **Hervatten** gaat hij verder zonder klare stappen opnieuw te betalen.
+2. **Vraag goedkeuring aan** en keur de research goed in het Approval Center. Daarna loopt het vanzelf: ideeën, scripts, feitencheck, stem en montage. De opdracht pauzeert bij je kostenlimiet; met **Hervatten** gaat hij verder zonder klare stappen opnieuw te betalen.
 3. Laat de pagina open tijdens **Montage**: je browser tekent de scènes, FFmpeg maakt de video.
 4. Bekijk en keur elke Short. Je kunt een andere hook, opening, titel, thumbnailtekst, achtergrond of muziek kiezen, of alleen dat onderdeel opnieuw maken. Kost iets geld, dan noemt de app eerst het bedrag.
 5. Vink onder **Controle** aan wat alleen jij kunt beoordelen, keur goed en kies **Klaarzetten voor YouTube**. De Short staat dan bij YouTube Studio → Goedkeuring. Daar keur je de onderdelen, de upload (privé of gepland) en het openbaar maken elk apart goed.
 
 Een **testopdracht** is gratis en gebruikt vaste voorbeeldverhalen (DEMO DATA). De stem van je Mac is alleen voor previews: Apple staat publiceren niet toe. Voor uploaden is Google OAuth nodig en een stem met commerciële rechten.
 
-**Connector Setup Center** (Settings): elke dienst met status, kosten, limiet, test en schakelaar. Betaalde diensten staan uit tot jij ze aanzet. Zonder extra diensten tekent de app alles zelf.
+**Connector Setup Center** (Settings): elke dienst met status, kosten, limiet, test en schakelaar, en een uitleg in tien stappen. Betaalde diensten staan uit tot jij ze aanzet. Zonder extra diensten tekent de app alles zelf.
 
 **Groei** (YouTube Studio): de weg naar monetization, retentie per video en een weekrapport. Scenario's zijn nooit een garantie.
 
@@ -214,7 +227,7 @@ Wat Trading Lab nooit doet: echte orders plaatsen, geld verplaatsen, een brokera
 
 ## Skills
 
-Elke skill heeft een versie, schema's, toegestane tools, een risiconiveau, goedkeuringsregels en testgevallen. Je kunt skills uitschakelen.
+Elke skill heeft een versie, schema's, toegestane tools, een risiconiveau, goedkeuringsregels en testgevallen. Je kunt skills uitschakelen. Onder **Skills voor Shorts** staan de veertien vaste skills van de Short Factory, met wat ze mogen, nooit mogen, kosten en of ze bij je laatste echte Short werkten.
 
 Een nieuwe skill voorstellen levert een voorbereid bestand op, maar dat wordt niet geïnstalleerd. Om het te activeren:
 
@@ -256,7 +269,7 @@ Vier tabbladen: **Bestanden**, **Vragen**, **Geheugen** en **Beheer**.
 
 ## Approval Center
 
-Per verzoek zie je de actie, het doel, wat er van je computer af gaat, welke bestanden het raakt, het risico en de reden, met daaronder een voorbeeld of diff en de exacte invoer. Je kunt goedkeuren (dan wordt precies dat uitgevoerd), afwijzen met een notitie, bewerken (alleen velden zoals de branchnaam) of een mislukt verzoek opnieuw proberen. Opnieuw proberen zet het terug in de wachtrij: het voert pas uit als je het opnieuw goedkeurt. Filter op "Wacht op jou", "Mislukt" of "Alles".
+Per verzoek zie je de verwachte kosten, de connector, of de rechten zijn gecontroleerd, de risico's, de actie, het doel, wat er van je computer af gaat, welke bestanden het raakt, het risico en de reden, met daaronder een voorbeeld of diff en de exacte invoer. Je kunt goedkeuren (dan wordt precies dat uitgevoerd), afwijzen met een notitie, bewerken (alleen velden zoals de branchnaam) of een mislukt verzoek opnieuw proberen. Opnieuw proberen zet het terug in de wachtrij: het voert pas uit als je het opnieuw goedkeurt. Filter op "Wacht op jou", "Mislukt" of "Alles".
 
 ## Sneltoetsen
 

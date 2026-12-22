@@ -88,7 +88,7 @@ describe('Short Factory page', () => {
     fireEvent.change(screen.getByLabelText('Wat wil je maken?'), { target: { value: 'Maak 3 shorts over ridders' } });
     expect(await screen.findByText(/Doe eerst een proef/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Test met één Short' }));
-    await waitFor(() => expect(create).toHaveBeenCalledWith({ order: 'Maak 3 shorts over ridders', language: 'en', test: false, useVoice: true, pilot: true }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith({ order: 'Maak 3 shorts over ridders', language: 'en', test: false, useVoice: true, pilot: true, mode: 'budget' }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('shorts', 'r1'));
   });
 
@@ -160,7 +160,7 @@ describe('Short Factory page', () => {
     const ready = vi.spyOn(api, 'sfToYouTube').mockResolvedValue(run());
     const choose = vi.spyOn(api, 'sfChoose').mockResolvedValue(run());
     fireEvent.click(await screen.findByRole('button', { name: 'Bekijk en pas aan' }));
-    expect(within(screen.getByRole('list', { name: 'Kwaliteitscontrole' })).getAllByRole('listitem')).toHaveLength(7);
+    expect(within(screen.getByRole('list', { name: 'Kwaliteitscontrole' })).getAllByRole('listitem')).toHaveLength(8);
     expect(screen.getByText('Approval vereist')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Titel en tekst' }));
     fireEvent.click(screen.getByRole('radio', { name: 'NEE' }));

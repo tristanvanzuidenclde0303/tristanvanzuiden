@@ -121,8 +121,8 @@ describe('Agents: team overview', () => {
     expect(c.getByText(/1 met goedkeuring/)).toBeInTheDocument();
     expect(c.getByText('1 · Je eigen Second Brain')).toBeInTheDocument();
     expect(c.getByText('Drie taken afgerond.')).toBeInTheDocument();
-    expect(card).toHaveTextContent('$0,12 vandaag');
-    expect(card).toHaveTextContent('$1,50 deze maand');
+    expect(card).toHaveTextContent('€0,11 vandaag');
+    expect(card).toHaveTextContent('€1,40 deze maand');
     expect(c.getByRole('button', { name: 'Pauzeer Work Agent' })).toBeInTheDocument();
     expect(c.getByRole('button', { name: 'Details van Work Agent' })).toBeInTheDocument();
 
@@ -206,7 +206,7 @@ describe('Agents: command deck', () => {
     const { navigate, calls } = setup();
     const deck = await screen.findByRole('region', { name: 'Overzicht van je team' });
     const stat = (label: string) => within(deck).getByText(label).nextElementSibling?.textContent;
-    await waitFor(() => expect(stat('API-kosten vandaag')).toBe('$0,42'));
+    await waitFor(() => expect(stat('API-kosten vandaag')).toBe('€0,39'));
     expect(stat('Actief')).toBe('1');
     expect(stat('Wachtende taken')).toBe('2');
     expect(stat('Fouten')).toBe('1');

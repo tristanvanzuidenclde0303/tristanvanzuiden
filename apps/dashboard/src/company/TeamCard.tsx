@@ -4,7 +4,7 @@ import { Button } from "@sbos/ui";
 import { api } from "../api";
 import { useAction } from "../useApi";
 import { Progress } from "./AgentCard";
-import { AGENT_STATUS, lastActivity, usd } from "./labels";
+import { AGENT_STATUS, lastActivity, money } from "./labels";
 
 /** Pause or resume one agent. Its running job stops after the current step; nothing is undone. */
 export function PauseButton({
@@ -145,9 +145,9 @@ export function TeamCard({
         <div className="team-facts__wide">
           <dt>Kosten</dt>
           <dd>
-            {usd(agent.cost.today.costUsd)} vandaag{" "}
+            {money(agent.cost.today.costUsd)} vandaag{" "}
             <span className="muted">
-              · {usd(agent.cost.month.costUsd)} deze maand
+              · {money(agent.cost.month.costUsd)} deze maand
             </span>
           </dd>
         </div>

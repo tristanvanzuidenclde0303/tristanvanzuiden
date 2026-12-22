@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { BudgetLevel, CostSettings } from '@sbos/types';
+import { EUR_PER_USD, STANDARD_LIMITS, STANDARD_LIMITS_EUR, type BudgetLevel, type CostSettings } from '@sbos/types';
 import { Button, ErrorState, LoadingState, StaleNotice } from '@sbos/ui';
 import type { SectionProps } from '../App';
 import { api } from '../api';
 import { useAction, useApi } from '../useApi';
 import { SectionHeader } from '../components/common';
+import { CostLog } from '../costs/CostLog';
+import { ModePicker } from '../costs/ModePicker';
+import { Payments } from '../costs/Payments';
 import { Progress } from './AgentCard';
-import { tokens, usageLine, usd, when, type Signal } from './labels';
+import { tokens, usageLine, money, when, type Signal } from './labels';
 import '../home/home.css';
 import './company.css';
 
@@ -42,7 +45,7 @@ export function Costs({ mode, status }: SectionProps) {
     <div className="company">
       <SectionHeader
         title="Kosten"
-        intro="Grenzen voor wat het taalmodel mag kosten, per dag, per maand en per opdracht. Deze app koopt nooit tegoed en laadt nooit automatisch bij: dat doe je alleen zelf in de Claude Console."
+        intro="Wat alles mag kosten en wat het echt kostte. Vóór elke betaalde actie zie je het bedrag en geef je zelf akkoord. Deze app koopt nooit tegoed en laadt nooit automatisch bij."
         actions={
           u && (
             <Button
@@ -73,6 +76,7 @@ export function Costs({ mode, status }: SectionProps) {
 
           <ul className="kpis" aria-label="Budget">
             <BudgetKpi label="vandaag" used={u.today.costUsd} budget={u.settings.dailyBudgetUsd} level={u.dailyLevel} />
+            <BudgetKpi label="deze week" used={u.week?.costUsd} budget={u.settings.weeklyBudgetUsd} level={u.weeklyLevel ?? 0} />
             <BudgetKpi label="deze maand" used={u.month.costUsd} budget={u.settings.monthlyBudgetUsd} level={u.monthlyLevel} />
             <li className="kpi sig--silver">
               <span className="kpi__value">{tokens(u.month.inputTokens + u.month.outputTokens)}</span>
@@ -85,7 +89,7 @@ export function Costs({ mode, status }: SectionProps) {
           </ul>
 
           <div className="company__grid">
-            <Limits settings={u.settings} onSaved={usage.reload} />
+            <Limits settings={u.settings} rate={u.eurPerUsd ?? EUR_PER_USD} onSaved={usage.reload} />
 
             <section className="glass" aria-labelledby="c-models">
               <h2 id="c-models" className="home__heading">
@@ -127,7 +131,7 @@ export function Costs({ mode, status }: SectionProps) {
                     <li key={b.agentId}>
                       <span className="side-list__row">
                         <span>{b.agentId === 'other' ? 'Studio’s en overig' : (names.get(b.agentId) ?? b.agentId)}</span>
-                        <span className="mono">{usd(b.usage.costUsd)}</span>
+                        <span className="mono">{money(b.usage.costUsd)}</span>
                       </span>
                       <span className="muted">
                         {b.usage.calls} aanroepen · {tokens(b.usage.inputTokens + b.usage.outputTokens)} tokens
@@ -137,6 +141,9 @@ export function Costs({ mode, status }: SectionProps) {
                 </ul>
               )}
             </section>
+
+            <CostLog names={names} />
+            <Payments />
 
             <section className="glass company__wide" aria-labelledby="c-calls">
               <h2 id="c-calls" className="home__heading">
@@ -148,7 +155,7 @@ export function Costs({ mode, status }: SectionProps) {
                   <li key={r.id} className="log-row">
                     <span className="mono small muted">{when(r.at)}</span>
                     <span className="small">
-                      <span className="mono">{r.model}</span> · {r.agentId ? names.get(r.agentId) : 'overig'} · {tokens(r.inputTokens)} in / {tokens(r.outputTokens)} uit · {usd(r.costUsd)} · <span className="muted">{r.purpose}</span>
+                      <span className="mono">{r.model}</span> · {r.agentId ? names.get(r.agentId) : 'overig'} · {tokens(r.inputTokens)} in / {tokens(r.outputTokens)} uit · {money(r.costUsd)} · <span className="muted">{r.purpose}</span>
                     </span>
                   </li>
                 ))}
@@ -166,9 +173,9 @@ function BudgetKpi({ label, used, budget, level }: { label: string; used?: numbe
   const pct = budget ? Math.min(100, Math.round(((used ?? 0) / budget) * 100)) : undefined;
   return (
     <li className={`kpi sig--${budget ? LEVEL_SIGNAL[level] : 'silver'}`}>
-      <span className="kpi__value">{usd(used)}</span>
+      <span className="kpi__value">{money(used)}</span>
       <span className="kpi__label">
-        {label} {budget ? `van ${usd(budget)} (${pct}%)` : '· geen limiet ingesteld'}
+        {label} {budget ? `van ${money(budget)} (${pct}%)` : '· geen limiet ingesteld'}
       </span>
       {pct !== undefined && <Progress value={pct} />}
       {level >= 50 && <span className={`small sig-text--${LEVEL_SIGNAL[level]}`}>{level === 100 ? 'Limiet bereikt: nieuwe aanroepen worden geweigerd.' : `${level}% bereikt.`}</span>}
@@ -182,95 +189,102 @@ const num = (v: string) => {
   return v.trim() === '' ? null : Number.isFinite(n) && n > 0 ? n : NaN;
 };
 
-function Limits({ settings, onSaved }: { settings: CostSettings; onSaved: () => void }) {
-  const [daily, setDaily] = useState('');
-  const [monthly, setMonthly] = useState('');
-  const [steps, setSteps] = useState('');
-  const [tok, setTok] = useState('');
-  const [runs, setRuns] = useState('');
-  const [searchDay, setSearchDay] = useState('');
-  const [searchEach, setSearchEach] = useState('');
-  const [deep, setDeep] = useState(true);
-  const [perJob, setPerJob] = useState('');
-  const [errLimit, setErrLimit] = useState('3');
+const MONEY = [
+  { key: 'maxCostPerJobUsd', label: 'Per opdracht (euro, leeg = geen limiet)', standard: STANDARD_LIMITS_EUR.task },
+  { key: 'dailyBudgetUsd', label: 'Per dag (euro, leeg = geen limiet)', standard: STANDARD_LIMITS_EUR.day },
+  { key: 'weeklyBudgetUsd', label: 'Per week (euro, leeg = geen limiet)', standard: STANDARD_LIMITS_EUR.week },
+  { key: 'monthlyBudgetUsd', label: 'Per maand (euro, leeg = geen limiet)', standard: STANDARD_LIMITS_EUR.month },
+] as const;
+const COUNTS = [
+  { key: 'maxStepsPerJob', label: 'Maximaal aantal stappen per opdracht', min: 1, max: 50, standard: STANDARD_LIMITS.maxStepsPerJob },
+  { key: 'maxRetries', label: 'Maximaal aantal keer opnieuw proberen', min: 0, max: 10, standard: STANDARD_LIMITS.maxRetries },
+  { key: 'maxParallelAgents', label: 'Agents die tegelijk werken', min: 1, max: 5, standard: STANDARD_LIMITS.maxParallelAgents },
+  { key: 'maxTokensPerJob', label: 'Maximaal aantal tokens per opdracht', min: 2000, max: 5_000_000, standard: STANDARD_LIMITS.maxTokensPerJob },
+  { key: 'automationErrorLimit', label: 'Automation uitzetten na zoveel mislukte runs op rij', min: 1, max: 20 },
+  { key: 'maxAutomationRunsPerDay', label: 'Automation-runs per dag', min: 0, max: 100 },
+  { key: 'maxWebSearchesPerDay', label: 'Webzoekopdrachten per dag (0 = zoeken uit)', min: 0, max: 200 },
+  { key: 'maxSearchesPerResearch', label: 'Zoekopdrachten per onderzoek', min: 1, max: 10 },
+] as const;
+type MoneyKey = (typeof MONEY)[number]['key'];
+type CountKey = (typeof COUNTS)[number]['key'];
+
+function Limits({ settings, rate, onSaved }: { settings: CostSettings; rate: number; onSaved: () => void }) {
+  const stored = (): Record<MoneyKey | CountKey, string> =>
+    Object.fromEntries([
+      ...MONEY.map(({ key }) => [key, settings[key] === undefined ? '' : (settings[key]! * rate).toFixed(2).replace('.', ',')]),
+      ...COUNTS.map(({ key }) => [key, String(settings[key] ?? '')]),
+    ]) as Record<MoneyKey | CountKey, string>;
+  const [form, setForm] = useState(stored);
+  const [mode, setMode] = useState(settings.mode);
+  const [deep, setDeep] = useState(settings.allowDeepModel);
   const [saved, setSaved] = useState(false);
   const save = useAction((p: Parameters<typeof api.updateCosts>[0]) => api.updateCosts(p));
+  const key = JSON.stringify(stored());
   useEffect(() => {
-    setDaily(settings.dailyBudgetUsd?.toString() ?? '');
-    setMonthly(settings.monthlyBudgetUsd?.toString() ?? '');
-    setSteps(String(settings.maxStepsPerJob));
-    setTok(String(settings.maxTokensPerJob));
-    setRuns(String(settings.maxAutomationRunsPerDay));
-    setSearchDay(String(settings.maxWebSearchesPerDay));
-    setSearchEach(String(settings.maxSearchesPerResearch));
+    setForm(stored());
+    setMode(settings.mode);
     setDeep(settings.allowDeepModel);
-    setPerJob(settings.maxCostPerJobUsd?.toString() ?? '');
-    setErrLimit(String(settings.automationErrorLimit ?? 3));
     // only when the stored values change, not on every poll
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.dailyBudgetUsd, settings.monthlyBudgetUsd, settings.maxStepsPerJob, settings.maxTokensPerJob, settings.maxAutomationRunsPerDay, settings.maxWebSearchesPerDay, settings.maxSearchesPerResearch, settings.allowDeepModel, settings.maxCostPerJobUsd, settings.automationErrorLimit]);
+  }, [key, settings.mode, settings.allowDeepModel]);
+  const set = (k: MoneyKey | CountKey, v: string) => (setForm((f) => ({ ...f, [k]: v })), setSaved(false));
 
-  const values = { dailyBudgetUsd: num(daily), monthlyBudgetUsd: num(monthly), maxStepsPerJob: Number(steps), maxTokensPerJob: Number(tok), maxAutomationRunsPerDay: Number(runs), maxWebSearchesPerDay: Number(searchDay), maxSearchesPerResearch: Number(searchEach), maxCostPerJobUsd: num(perJob), automationErrorLimit: Number(errLimit) };
-  const invalid = Number.isNaN(values.dailyBudgetUsd) || Number.isNaN(values.monthlyBudgetUsd) || !(values.maxStepsPerJob >= 1) || !(values.maxTokensPerJob >= 2000) || !(values.maxAutomationRunsPerDay >= 0) || !(values.maxWebSearchesPerDay >= 0) || !(values.maxSearchesPerResearch >= 1 && values.maxSearchesPerResearch <= 10) || Number.isNaN(values.maxCostPerJobUsd) || !(Number.isInteger(values.automationErrorLimit) && values.automationErrorLimit >= 1 && values.automationErrorLimit <= 20);
+  const invalid = MONEY.some(({ key: k }) => Number.isNaN(num(form[k]))) || COUNTS.some(({ key: k, min, max }) => !(form[k].trim() !== '' && Number.isInteger(Number(form[k])) && Number(form[k]) >= min && Number(form[k]) <= max));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (invalid) return;
-    const res = await save.run({ ...values, allowDeepModel: deep } as Parameters<typeof api.updateCosts>[0]);
+    const before = stored();
+    // Only what you changed is sent, so an amount you left alone keeps its exact value.
+    const patch = {
+      ...Object.fromEntries(MONEY.filter(({ key: k }) => form[k] !== before[k]).map(({ key: k }) => [k, num(form[k]) === null ? null : num(form[k])! / rate])),
+      ...Object.fromEntries(COUNTS.filter(({ key: k }) => form[k] !== before[k]).map(({ key: k }) => [k, Number(form[k])])),
+      mode,
+      allowDeepModel: deep,
+    };
+    const res = await save.run(patch as Parameters<typeof api.updateCosts>[0]);
     if (res) {
       setSaved(true);
       onSaved();
       window.dispatchEvent(new Event(COSTS_CHANGED));
     }
   };
+  const standard = () => {
+    setForm((f) => ({
+      ...f,
+      ...Object.fromEntries(MONEY.map((m) => [m.key, m.standard.toFixed(2).replace('.', ',')])),
+      ...Object.fromEntries(COUNTS.flatMap((c) => ('standard' in c ? [[c.key, String(c.standard)]] : []))),
+    }));
+    setSaved(false);
+  };
 
   return (
-    <form className="glass limits" onSubmit={(e) => void submit(e)} aria-labelledby="c-limits" onChange={() => setSaved(false)}>
+    <form className="glass limits" onSubmit={(e) => void submit(e)} aria-labelledby="c-limits">
       <h2 id="c-limits" className="home__heading">
         Limieten
       </h2>
-      <label className="small">
-        Dagelijkse limiet (USD, leeg = geen)
-        <input className="ui-input" inputMode="decimal" value={daily} onChange={(e) => setDaily(e.target.value)} />
-      </label>
-      <label className="small">
-        Maandelijkse limiet (USD, leeg = geen)
-        <input className="ui-input" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value)} />
-      </label>
-      <label className="small">
-        Maximaal aantal stappen per opdracht
-        <input className="ui-input" type="number" min={1} max={50} value={steps} onChange={(e) => setSteps(e.target.value)} />
-      </label>
-      <label className="small">
-        Maximaal aantal tokens per opdracht
-        <input className="ui-input" type="number" min={2000} step={1000} value={tok} onChange={(e) => setTok(e.target.value)} />
-      </label>
-      <label className="small">
-        Maximale kosten per opdracht of run (USD, leeg = geen)
-        <input className="ui-input" inputMode="decimal" value={perJob} onChange={(e) => setPerJob(e.target.value)} />
-      </label>
-      <label className="small">
-        Automation uitzetten na zoveel mislukte runs op rij
-        <input className="ui-input" type="number" min={1} max={20} value={errLimit} onChange={(e) => setErrLimit(e.target.value)} />
-      </label>
-      <label className="small">
-        Maximaal aantal automation-runs per dag
-        <input className="ui-input" type="number" min={0} max={100} value={runs} onChange={(e) => setRuns(e.target.value)} />
-      </label>
-      <label className="small">
-        Maximaal aantal webzoekopdrachten per dag (0 = zoeken uit; $0,01 per stuk)
-        <input className="ui-input" type="number" min={0} max={200} value={searchDay} onChange={(e) => setSearchDay(e.target.value)} />
-      </label>
-      <label className="small">
-        Maximaal aantal zoekopdrachten per onderzoek (1–10)
-        <input className="ui-input" type="number" min={1} max={10} value={searchEach} onChange={(e) => setSearchEach(e.target.value)} />
-      </label>
+      <ModePicker value={mode} onChange={(m) => (setMode(m), setSaved(false))} />
+      {MONEY.map((m) => (
+        <label key={m.key} className="small">
+          {m.label}
+          <input className="ui-input" inputMode="decimal" value={form[m.key]} onChange={(e) => set(m.key, e.target.value)} />
+        </label>
+      ))}
+      {COUNTS.map((c) => (
+        <label key={c.key} className="small">
+          {c.label}
+          <input className="ui-input" type="number" min={c.min} max={c.max} value={form[c.key]} onChange={(e) => set(c.key, e.target.value)} />
+        </label>
+      ))}
       <label className="small check">
-        <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> Opus toestaan voor complexe analyses en code
+        <input type="checkbox" checked={deep} onChange={(e) => (setDeep(e.target.checked), setSaved(false))} /> Opus toestaan voor complexe analyses en code (alleen bij Volledige productie)
       </label>
-      <p className="muted small">Je krijgt een waarschuwing bij 50% en 80% van een limiet. Bij 100% stopt alles wat het model gebruikt, tot de periode voorbij is of je de limiet verhoogt.</p>
+      <p className="muted small">Je krijgt een melding bij 50% en een waarschuwing bij 80%. Bij 100% start er geen nieuwe betaalde stap; de stap die loopt, wordt afgemaakt en alles blijft bewaard. De app verhoogt een limiet nooit zelf. Per opdracht worden hooguit {STANDARD_LIMITS.maxShortsPerOrder} Shorts gemaakt.</p>
       <div className="inline-actions">
         <Button type="submit" variant="primary" disabled={save.busy || invalid}>
           Opslaan
+        </Button>
+        <Button type="button" onClick={standard}>
+          Standaardlimieten invullen
         </Button>
         {saved && (
           <span className="small sig-text--teal" role="status">
@@ -278,9 +292,8 @@ function Limits({ settings, onSaved }: { settings: CostSettings; onSaved: () => 
           </span>
         )}
       </div>
-      {invalid && <p className="small sig-text--rose">Controleer de getallen: limieten zijn positief, minstens 1 stap en 2.000 tokens.</p>}
+      {invalid && <p className="small sig-text--rose">Controleer de getallen: bedragen zijn hoger dan 0, en de aantallen blijven binnen hun grenzen (minstens 2.000 tokens).</p>}
       {save.error && <ErrorState error={save.error} />}
     </form>
   );
 }
-

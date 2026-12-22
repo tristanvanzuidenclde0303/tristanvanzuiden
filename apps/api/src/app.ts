@@ -1,3 +1,5 @@
+import { CostLog } from './services/costLog';
+import { CostPlanner } from './services/costPlan';
 import { TradingGuard } from './services/tradingGuard';
 import { ResearchService } from './services/research';
 import { AssetService } from './services/assets';
@@ -99,7 +101,7 @@ export function createApp(options: AppOptions) {
   const created: Providers = { ...createProviders(options.env, mode, { graphifyOAuth: options.graphifyOAuth }), ...options.providers };
   // Every model call is booked (tokens, estimated cost, agent) and checked against the optional budget.
   const usage = new UsageService({ store, now, env: options.env });
-  const providers: Providers = { ...created, model: new MeteredModelProvider(created.model, usage) };
+  const providers: Providers = { ...created, model: new MeteredModelProvider(created.model, usage, options.connectorFetch) };
   // Your own channel: the labelled demo channel, or the official API when you signed in with Google.
   const youtubeOAuth = mode === 'live' ? options.youtubeOAuth : undefined;
   const demoChannel = mode === 'demo' ? new MockYouTubeChannelApi(now) : undefined;
@@ -264,6 +266,7 @@ export function createApp(options: AppOptions) {
     demo: mode === 'demo',
     fetchImpl: options.connectorFetch,
     resolve: options.connectorResolve,
+    repoDir: options.repoDir,
   });
   const shortFactory = new ShortFactoryService({
     store,
@@ -315,7 +318,8 @@ export function createApp(options: AppOptions) {
     trades: () => trading.trades(),
   });
   const commands = new CommandService({ store, registry, skills, status, approvals: docs.approvals, now, demoMode: mode === 'demo', agentFor: (intent) => agents.forIntent(intent) });
-  const jobs = new JobService({ store, registry, agents, commands, approvals: docs.approvals, usage, now, demoMode: mode === 'demo', agentPause });
+  const costs: CostPlanner = new CostPlanner(() => app);
+  const jobs = new JobService({ store, registry, agents, commands, approvals: docs.approvals, usage, now, demoMode: mode === 'demo', agentPause, stepUsd: (tool, input, m) => costs.stepUsd(tool, input, m) });
   if (options.jobRunner) jobs.startRunner();
   const company = new CompanyService({
     agents,
@@ -331,7 +335,9 @@ export function createApp(options: AppOptions) {
     pausedAt: (id) => agentPause.pausedAt(id),
   });
 
-  return {
+  const costLog = new CostLog({ store, usage, now });
+
+  const app = {
     mode,
     demoMode: mode === 'demo',
     store,
@@ -357,6 +363,8 @@ export function createApp(options: AppOptions) {
     folders,
     calendar,
     usage,
+    costs,
+    costLog,
     agents,
     jobs,
     company,
@@ -384,4 +392,5 @@ export function createApp(options: AppOptions) {
       store.close();
     },
   };
+  return app;
 }

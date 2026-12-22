@@ -113,6 +113,8 @@ export function liveApp(answer?: (req: GenerateRequest, n: number) => string | u
   const { model, asked } = scripted(answer);
   const app = createApp({ env: {}, mode: 'live', dbPath: ':memory:', now: () => NOW, providers: { model }, voice, cartoon: engine(), ...over });
   unlock(app);
+  // More than one Short per order only exists in this mode.
+  app.usage.updateSettings({ mode: 'full' });
   return { app, asked };
 }
 

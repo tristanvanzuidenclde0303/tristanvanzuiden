@@ -12,7 +12,7 @@ function searchingModel(answer = 'Kort antwoord. [1]\n\nAannames:\n- Het gaat om
   const model: ModelProvider = {
     id: 'fake',
     demo: false,
-    check: async () => ({ state: 'connected', id: 'fake', detail: 'ok' }),
+    check: async () => ({ state: 'connected', id: 'fake', detail: 'ok', meta: { standard: 'claude-sonnet-5-5' } }),
     generate: async (req) => ({
       text: /^YouTube-onderwerpen over:/m.test(req.prompt)
         ? JSON.stringify([
@@ -112,7 +112,8 @@ describe('web research', () => {
     const ctx = await startServer({}, { mode: 'live', providers: { model: fake.model } });
     const asked = (await ctx.call('POST', '/api/research', { question: 'Trends rond sparen', purpose: 'youtube_topics' })).json;
     expect(asked.status).toBe('pending_approval');
-    expect((await ctx.call('POST', `/api/approvals/${asked.approvalId}/approve`, {})).json.status).toBe('ok');
+    expect((await ctx.call('POST', `/api/approvals/${asked.approvalId}/approve`, {})).status).toBe(428); // costs first
+    expect((await ctx.call('POST', `/api/approvals/${asked.approvalId}/approve`, {}, { 'x-cost-ok': '1' })).json.status).toBe('ok');
     const records = (await ctx.call('GET', '/api/costs/records')).json;
     expect(records[0]).toMatchObject({ agentId: 'youtube', webSearches: 2 });
     expect((await ctx.call('GET', '/api/research')).json[0].purpose).toBe('youtube_topics');

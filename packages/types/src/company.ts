@@ -7,6 +7,7 @@ import type { DataOrigin } from './origin';
 import type { PlanSource, ResultLink, RunResult, RunStep, StepStatus } from './command';
 import type { ToolName } from './tools';
 import type { ConnectionState } from './status';
+import { EUR_PER_USD, STANDARD_LIMITS, STANDARD_LIMITS_EUR, type ProductionMode } from './costs';
 
 export const AGENT_IDS = [
   'jarvis',
@@ -162,6 +163,8 @@ export interface Job {
   /** Why it cannot run (missing connection, skill switched off…). */
   blocked?: string;
   usage: UsageTotals;
+  /** The cost mode you chose for this job; empty = the general one. */
+  mode?: ProductionMode;
   log: JobLogEntry[];
   createdAt: string;
   updatedAt: string;
@@ -232,7 +235,14 @@ export interface UsageRecord {
 export interface CostSettings {
   /** USD per day / month; undefined = no limit. */
   dailyBudgetUsd?: number;
+  weeklyBudgetUsd?: number;
   monthlyBudgetUsd?: number;
+  /** How careful the app is with money; an order can choose its own. */
+  mode: ProductionMode;
+  /** Most times a failed step or request may be tried again. */
+  maxRetries: number;
+  /** Most agents working at the same time. */
+  maxParallelAgents: number;
   /** Most tool steps one job (all its parts together) may take. */
   maxStepsPerJob: number;
   /** Most model tokens (in + out) one job may use. */
@@ -254,14 +264,21 @@ export interface CostSettings {
   pausedAt?: string;
 }
 
+const usdOf = (eur: number) => eur / EUR_PER_USD;
 export const COST_DEFAULTS: Omit<CostSettings, 'paused'> = {
-  maxStepsPerJob: 8,
-  maxTokensPerJob: 150_000,
+  dailyBudgetUsd: usdOf(STANDARD_LIMITS_EUR.day),
+  weeklyBudgetUsd: usdOf(STANDARD_LIMITS_EUR.week),
+  monthlyBudgetUsd: usdOf(STANDARD_LIMITS_EUR.month),
+  mode: 'budget',
+  maxRetries: STANDARD_LIMITS.maxRetries,
+  maxParallelAgents: STANDARD_LIMITS.maxParallelAgents,
+  maxStepsPerJob: STANDARD_LIMITS.maxStepsPerJob,
+  maxTokensPerJob: STANDARD_LIMITS.maxTokensPerJob,
   allowDeepModel: true,
   maxAutomationRunsPerDay: 12,
   maxWebSearchesPerDay: 20,
   maxSearchesPerResearch: 5,
-  maxCostPerJobUsd: 0.5,
+  maxCostPerJobUsd: usdOf(STANDARD_LIMITS_EUR.task),
   automationErrorLimit: 3,
 };
 
@@ -270,14 +287,19 @@ export type BudgetLevel = 0 | 50 | 80 | 100;
 
 export interface UsageOverview {
   today: UsageTotals;
+  /** Since Monday. */
+  week: UsageTotals;
   month: UsageTotals;
   byAgent: { agentId: AgentId | 'other'; usage: UsageTotals }[];
   /** USD per day / month from .env; undefined when not set. */
   dailyBudgetUsd?: number;
+  weeklyBudgetUsd?: number;
   monthlyBudgetUsd?: number;
+  eurPerUsd: number;
   /** True when the next model call would be refused. */
   overBudget: boolean;
   dailyLevel: BudgetLevel;
+  weeklyLevel: BudgetLevel;
   monthlyLevel: BudgetLevel;
   /** Use per model (Haiku / Sonnet / Opus) this month. */
   byModel: { model: string; usage: UsageTotals }[];
@@ -362,4 +384,21 @@ export interface SkillRegistryInfo {
     /** What it may do, in plain words. */
     permissions: string[];
   };
+}
+
+/** One skill of the Shorts workflow: code in this app with its own rules, so you can see what it may and may not do. */
+export interface ShortSkill {
+  id: string;
+  name: string;
+  goal: string;
+  version: string;
+  tools: string[];
+  connectors: string[];
+  may: string[];
+  never: string[];
+  cost: string;
+  risk: 'low' | 'medium' | 'high';
+  output: string;
+  /** From the last real Short; "not tested" until there is one. */
+  test: { state: 'ok' | 'warn' | 'fail' | 'todo'; detail: string };
 }

@@ -1,3 +1,5 @@
+import { CostLayer } from './costs/CostLayer';
+import { setRate } from './company/labels';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { AppMode, SystemStatus as SystemStatusData } from '@sbos/types';
 import { Button, DemoBanner } from '@sbos/ui';
@@ -161,7 +163,8 @@ export function App() {
   const usage = useApi(() => api.usage(), [mode], 15_000);
   const [pausing, setPausing] = useState(false);
   const paused = !!usage.data?.settings?.paused;
-  const budgetLevel = Math.max(usage.data?.dailyLevel ?? 0, usage.data?.monthlyLevel ?? 0);
+  const budgetLevel = Math.max(usage.data?.dailyLevel ?? 0, usage.data?.weeklyLevel ?? 0, usage.data?.monthlyLevel ?? 0);
+  setRate(usage.data?.eurPerUsd);
   const togglePause = async () => {
     setPausing(true);
     try {
@@ -354,6 +357,7 @@ export function App() {
         {mode === 'demo' && <DemoBanner />}
         <Active key={epoch} health={health.data} mode={mode} status={status} navigate={navigate} offline={!online || !!health.error} />
       </main>
+      <CostLayer />
       {shortcuts.helpOpen && <ShortcutHelp onClose={shortcuts.closeHelp} />}
     </div>
   );

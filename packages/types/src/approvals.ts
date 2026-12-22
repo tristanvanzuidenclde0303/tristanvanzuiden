@@ -1,3 +1,5 @@
+import type { CostPlan } from './costs';
+
 export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed';
@@ -28,6 +30,19 @@ export interface ApprovalEvent {
   error?: string;
 }
 
+/** What to weigh before you say yes; worked out when the card is shown, never stored. */
+export interface ApprovalCheck {
+  /** Empty = this costs nothing. */
+  cost?: CostPlan;
+  connector: string;
+  /** Whether the rights of what goes out were checked. */
+  rights: { ok: boolean; text: string };
+  risks: string[];
+  /** Title and description that go out with a video. */
+  title?: string;
+  description?: string;
+}
+
 export interface ApprovalRequest {
   id: string;
   toolName: string;
@@ -46,6 +61,7 @@ export interface ApprovalRequest {
   result?: unknown;
   error?: string;
   details?: ApprovalDetails;
+  check?: ApprovalCheck;
   /** Fields you may change before approving (filled in by the API, not stored). */
   editable?: ApprovalEditableField[];
   /** Edits and retries, oldest first. */

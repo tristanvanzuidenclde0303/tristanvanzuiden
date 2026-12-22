@@ -32,7 +32,9 @@ import {
   YT_PERIODS,
   SF_CONFIRM,
   SF_LANGUAGES,
+  PRODUCTION_MODES,
   SF_MAX_PICTURES,
+  type SfRun,
   SF_PARTS,
   type SfConfirm,
 } from '@sbos/types';
@@ -51,6 +53,10 @@ import { buildGraph } from '../services/graph';
 import { buildToolRegistry } from '../services/toolCatalog';
 import { buildSkillRegistry } from '../services/skillRegistry';
 import { withUsage } from '../services/usage';
+import { approvalCheck } from '../services/approvalCheck';
+import { costGate } from './costGate';
+import { shortSkills } from '../services/shortSkills';
+import { SHORT_FACTORY } from '../services/shortFactory';
 import { connectorIdSchema, connectorSettingsSchema } from '../services/connectors';
 import { styleBibleSchema } from '../services/shortFactory';
 import { morningReport } from '../services/nightShift';
@@ -325,7 +331,8 @@ export function buildRouter(app: App): Router {
   r.get('/api/approvals', async ({ query }) => {
     const status = query.get('status');
     const all = await app.docs.approvals.list();
-    return (status ? all.filter((a: ApprovalRequest) => a.status === status) : all).map((a: ApprovalRequest) => ({ ...a, editable: registry.editableFields(a.toolName) }));
+    const list = status ? all.filter((a: ApprovalRequest) => a.status === status) : all;
+    return Promise.all(list.map(async (a: ApprovalRequest) => ({ ...a, editable: registry.editableFields(a.toolName), ...(a.status === 'pending' ? { check: await approvalCheck(app, a) } : {}) })));
   });
   r.post('/api/approvals/:id/approve', async ({ params, body }) => {
     const { note } = z.object({ note: z.string().max(1000).optional() }).parse(body ?? {});
@@ -351,6 +358,9 @@ export function buildRouter(app: App): Router {
   });
   /** A failed request goes back in the queue (it needs approval again); the item it belongs to waits again too. */
   r.post('/api/approvals/:id/retry', async ({ params }) => {
+    const tried = (await app.docs.approvals.get(params.id))?.history?.filter((h) => h.kind === 'retried').length ?? 0;
+    const max = app.usage.settings().maxRetries;
+    if (tried >= max) throw new HttpError(409, `Dit is al ${tried} keer opnieuw geprobeerd. Dat is je maximum (onder Kosten). Maak een nieuw verzoek.`);
     const approval = await registry.retry(params.id);
     const input = approval.input as Record<string, string>;
     const now = app.now().toISOString();
@@ -372,6 +382,7 @@ export function buildRouter(app: App): Router {
   // ---- skills (versioned files) ----
   const skillText = z.object({ text: z.string().min(2).max(200_000) });
   r.get('/api/skills', () => ({ skills: app.skills.list(), problems: app.skills.loadProblems }));
+  r.get('/api/skills/shorts', async () => shortSkills(await app.connectors.list(), store.listDocuments<SfRun>(SHORT_FACTORY, 500), app.usage.rate));
   r.get('/api/skills/registry', () => buildSkillRegistry(app.skills.list(), app.registry.describe(), app.agents.list()));
   r.get('/api/skills/:name/next-version', ({ params, query }) => ({ version: app.skills.nextVersion(params.name, (query.get('part') as 'major' | 'minor' | 'patch') ?? 'patch') }));
   r.get('/api/skills/:name/versions/:version', ({ params }) => {
@@ -628,11 +639,17 @@ export function buildRouter(app: App): Router {
       .sort((a, b) => b.at.localeCompare(a.at))
       .slice(0, Math.min(Number(query.get('limit') ?? 50) || 50, 500)),
   );
+  r.get('/api/costs/log', ({ query }) => app.costLog.list(Math.min(Number(query.get('limit') ?? 100) || 100, 500)));
+  r.get('/api/costs/log.csv', () => new RawResponse(Buffer.from(app.costLog.csv(), 'utf8'), { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="kostenlogboek.csv"' }));
   r.patch('/api/costs/settings', ({ body }) => {
     const patch = z
       .object({
         dailyBudgetUsd: z.number().positive().max(10_000).nullable().optional(),
+        weeklyBudgetUsd: z.number().positive().max(50_000).nullable().optional(),
         monthlyBudgetUsd: z.number().positive().max(100_000).nullable().optional(),
+        mode: z.enum(PRODUCTION_MODES).optional(),
+        maxRetries: z.number().int().min(0).max(10).optional(),
+        maxParallelAgents: z.number().int().min(1).max(5).optional(),
         maxStepsPerJob: z.number().int().min(1).max(50).optional(),
         maxTokensPerJob: z.number().int().min(2_000).max(5_000_000).optional(),
         maxAutomationRunsPerDay: z.number().int().min(0).max(100).optional(),
@@ -883,6 +900,9 @@ export function buildRouter(app: App): Router {
   // ---- connector setup center: status, test and switch. Keys stay in .env and are never sent. ----
   r.get('/api/connectors', () => app.connectors.list());
   r.post('/api/connectors/:id/test', ({ params }) => app.connectors.test(connectorIdSchema.parse(params.id)));
+  r.get('/api/connectors/:id/billing', ({ params }) => app.connectors.billing(connectorIdSchema.parse(params.id)));
+  r.post('/api/connectors/:id/try', ({ params }) => app.connectors.tryOut(connectorIdSchema.parse(params.id)));
+  r.get('/api/connector-secrets', () => app.connectors.secretCheck());
   r.patch('/api/connectors/:id', ({ params, body }) =>
     app.connectors.update(connectorIdSchema.parse(params.id), z.object({ enabled: z.boolean(), dailyLimitUsd: z.number().min(0).max(25) }).partial().strict().parse(body)),
   );
@@ -1236,7 +1256,7 @@ export function buildRouter(app: App): Router {
   r.get('/api/short-factory', () => sf.list());
   r.get('/api/short-factory/connectors', () => sf.connectors());
   r.post('/api/short-factory', ({ body }) =>
-    sf.create(z.object({ order: z.string().trim().min(3).max(1500), count: z.number().int().min(1).max(3).optional(), language: z.enum(SF_LANGUAGES).optional(), test: z.boolean().optional(), useVoice: z.boolean().optional(), pilot: z.boolean().optional(), pictures: z.number().int().min(0).max(SF_MAX_PICTURES).optional() }).parse(body)),
+    sf.create(z.object({ order: z.string().trim().min(3).max(1500), count: z.number().int().min(1).max(3).optional(), language: z.enum(SF_LANGUAGES).optional(), test: z.boolean().optional(), useVoice: z.boolean().optional(), pilot: z.boolean().optional(), pictures: z.number().int().min(0).max(SF_MAX_PICTURES).optional(), mode: z.enum(PRODUCTION_MODES).optional() }).parse(body)),
   );
   r.get('/api/short-factory/gate', () => sf.gate());
   r.get('/api/short-factory/style', () => sf.style());
@@ -1245,6 +1265,7 @@ export function buildRouter(app: App): Router {
   r.get('/api/short-factory/:id', ({ params }) => sf.get(params.id));
   r.delete('/api/short-factory/:id', ({ params }) => sf.delete(params.id));
   r.post('/api/short-factory/:id/answer', ({ params, body }) => sf.answer(params.id, z.object({ answer: z.string().max(300) }).parse(body).answer));
+  r.post('/api/short-factory/:id/mode', ({ params, body }) => sf.setMode(params.id, z.object({ mode: z.enum(PRODUCTION_MODES) }).parse(body).mode));
   r.post('/api/short-factory/:id/start', ({ params }) => sf.start(params.id));
   r.post('/api/short-factory/:id/stop', ({ params }) => sf.stop(params.id));
   r.post('/api/short-factory/:id/resume', ({ params }) => sf.resume(params.id));
@@ -1485,6 +1506,8 @@ export function buildRouter(app: App): Router {
     return { deleted: true };
   });
 
+  // Every route above passes here first: paid work shows its costs before anything starts.
+  r.around = costGate(app);
   return r;
 }
 

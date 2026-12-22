@@ -1,3 +1,4 @@
+import { EUR_PER_USD, type ProductionMode } from './costs';
 import type { DataOrigin } from './origin';
 import type { RenderLayer, SubtitleCue } from './video';
 
@@ -38,7 +39,7 @@ export const SF_MIN_SOURCES = 3;
 /** A trial order uses at most this many pictures per Short. */
 export const SF_MAX_PICTURES = 3;
 export const SF_UPLOAD_NOTE = 'YouTube-upload vereist nog Google OAuth.';
-export const SF_NO_GUARANTEE = 'Scenario op basis van huidige gegevens; geen garantie.';
+export const SF_NO_GUARANTEE = 'Dit is een scenario op basis van huidige gegevens en geen garantie.';
 
 export const SF_LANGUAGES = ['nl', 'en'] as const;
 export type SfLanguage = (typeof SF_LANGUAGES)[number];
@@ -274,6 +275,12 @@ export interface SfRun {
   test: boolean;
   /** "Test met één Short": real research and services, one Short, at most three pictures. Unlocks orders for more. */
   pilot?: boolean;
+  /** Cost mode of this order; empty = the general setting. */
+  mode?: ProductionMode;
+  /** What you asked for, before the cost mode made it smaller. */
+  wanted?: { count: number; pictures: number };
+  /** Times this order was started again after a mistake. */
+  retries?: number;
   /** The voice the costs were worked out for; another paid voice is never used without a new estimate. */
   voiceId?: string;
   /** AI backgrounds per Short, 0 = everything drawn by the app. */
@@ -366,11 +373,11 @@ export function captionsFor(scenes: Pick<SfScene, 'line' | 'durationSec'>[], max
 export const shortDuration = (scenes: Pick<SfScene, 'line' | 'durationSec'>[]) => scenes.reduce((n, s) => n + (s.durationSec ?? estimateLineSec(s.line)), 0);
 
 
-/** The seven lines at the end of every Short. Each rests on the checks named here. */
 /** Points only a person can judge; you tick them after watching. */
 export const SF_CONFIRM = { pronunciation: 'Ik heb geluisterd: de uitspraak klopt', watermark: 'Ik zie geen watermerk of vreemde tekst in het beeld', facts: 'Ik heb de bronnen en opmerkingen nagelezen', humor: 'De humor is van onszelf', explanation: 'Er zit eigen uitleg in' } as const;
 export type SfConfirm = keyof typeof SF_CONFIRM;
 
+/** The lines at the end of every Short. Each rests on the checks named here; "Approval vereist" always follows. */
 export const SF_REPORT = [
   { id: 'production', ok: 'Productie geslaagd', no: 'Productie nog niet in orde', checks: ['aspect', 'length', 'bounds', 'assets', 'watermark'] },
   { id: 'history', ok: 'Historische controle geslaagd', no: 'Historische controle nog niet klaar', checks: ['sources', 'facts'] },
@@ -378,6 +385,7 @@ export const SF_REPORT = [
   { id: 'captions', ok: 'Ondertitels geslaagd', no: 'Ondertitels nog niet in orde', checks: ['captions', 'readable'] },
   { id: 'rights', ok: 'Rechtencontrole geslaagd', no: 'Rechten nog niet rond', checks: ['rights'] },
   { id: 'metadata', ok: 'YouTube-metadata geslaagd', no: 'YouTube-metadata nog niet in orde', checks: ['language', 'metadata', 'opening', 'payoff'] },
+  { id: 'cost', ok: 'Kostencontrole geslaagd', no: 'Kosten nog niet in orde', checks: ['cost'] },
 ] as const;
 
 export interface SfReportLine {
@@ -402,4 +410,5 @@ export const SF_ANALYTICS_PLAN = [
   { when: 'Na 28 dagen', what: 'Nieuwe abonnees en zoekverkeer: is dit onderwerp een serie waard?' },
 ] as const;
 
-export const eur = (usd: number, rate = 0.934): string => `€${(usd * rate).toFixed(2).replace('.', ',')}`;
+/** Less than half a cent is not "free", so it is never shown as €0,00. */
+export const eur = (usd: number, rate = EUR_PER_USD): string => (usd > 0 && usd * rate < 0.005 ? '< €0,01' : `€${(usd * rate).toFixed(2).replace('.', ',')}`);

@@ -113,7 +113,9 @@ import type {
   VoiceSettings,
   WeeklyReport,
 } from '@sbos/types';
+import { costKind, type CostLogRow, type CostPlan, type ProductionMode, type SecretCheck, type ShortSkill } from '@sbos/types';
 import type { GraphEdge, GraphNode } from '@sbos/ui';
+import { answerHeaders, askCosts, tellFree } from './costs/ask';
 
 export class ApiError extends Error {
   constructor(
@@ -126,7 +128,12 @@ export class ApiError extends Error {
 
 const TOKEN_KEY = 'sbos.apiToken';
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/**
+ * One JSON request. Paid work comes back with its costs first (428): then you decide, and only a yes is sent on.
+ * No is not an error of the app, but the action did not happen, so the caller hears that in plain words.
+ */
+async function request<T>(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<T> {
+  if (costKind(method, path) === 'free') tellFree();
   const token = sessionStorage.getItem(TOKEN_KEY);
   let res: Response;
   try {
@@ -135,6 +142,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       headers: {
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...extra,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -142,7 +150,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(0, 'De API is niet bereikbaar. Start hem met "npm run dev:api".');
   }
   if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (res.headers?.get('x-cost-free')) tellFree();
+  const data = (await res.json().catch(() => ({}))) as { error?: string; cost?: CostPlan };
+  if (res.status === 428 && data.cost) {
+    const answer = await askCosts(data.cost, data.error ?? '');
+    if (!answer) throw new ApiError(428, 'Niet gestart. Er is niets uitgegeven.');
+    return request<T>(method, path, body, answerHeaders(answer));
+  }
   if (!res.ok) throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
   return data as T;
 }
@@ -253,7 +267,16 @@ export const api = {
   updateJob: (id: string, patch: { title?: string; priority?: JobPriority; agentId?: AgentId; scheduledFor?: string | null }) => request<Job>('PATCH', `/api/jobs/${encodeURIComponent(id)}`, patch),
   splitJob: (id: string, parts: { text: string; agentId?: AgentId }[]) => request<Job>('POST', `/api/jobs/${encodeURIComponent(id)}/split`, { parts }),
   costRecords: (limit = 50) => request<UsageRecord[]>('GET', `/api/costs/records${qs({ limit })}`),
-  updateCosts: (patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'monthlyBudgetUsd' | 'maxCostPerJobUsd'>> & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null; maxCostPerJobUsd?: number | null }) => request<CostSettings>('PATCH', '/api/costs/settings', patch),
+  costLog: (limit = 100) => request<CostLogRow[]>('GET', `/api/costs/log${qs({ limit })}`),
+  /** Holds no keys, tokens or payment details. */
+  downloadCostLog: async () => {
+    const res = await send<Response>('GET', '/api/costs/log.csv');
+    const url = URL.createObjectURL(await res.blob());
+    Object.assign(document.createElement('a'), { href: url, download: 'kostenlogboek.csv' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return true;
+  },
+  updateCosts: (patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'weeklyBudgetUsd' | 'monthlyBudgetUsd' | 'maxCostPerJobUsd'>> & { dailyBudgetUsd?: number | null; weeklyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null; maxCostPerJobUsd?: number | null }) => request<CostSettings>('PATCH', '/api/costs/settings', patch),
   setPaused: (paused: boolean) => request<CostSettings>('POST', '/api/costs/pause', { paused }),
   research: () => request<ResearchReport[]>('GET', '/api/research'),
   researchReport: (id: string) => request<ResearchReport>('GET', `/api/research/${encodeURIComponent(id)}`),
@@ -280,6 +303,7 @@ export const api = {
     request<PlannedVideo>('PATCH', `/api/youtube/plan/${encodeURIComponent(id)}`, patch),
   ytDeletePlan: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/youtube/plan/${encodeURIComponent(id)}`),
   ytThumbnails: (id: string) => request<PlannedVideo>('POST', `/api/youtube/plan/${encodeURIComponent(id)}/thumbnails`, {}),
+  shortSkills: () => request<ShortSkill[]>('GET', '/api/skills/shorts'),
   skillRegistry: () => request<SkillRegistryInfo[]>('GET', '/api/skills/registry'),
   toolRegistry: () => request<ToolRegistryEntry[]>('GET', '/api/tool-registry'),
   setRunner: (on: boolean) => request<{ runnerOn: boolean }>('POST', '/api/jobs/runner', { on }),
@@ -328,7 +352,8 @@ export const api = {
   logs: (limit = 50) => request<ToolCallLog[]>('GET', `/api/logs${qs({ limit })}`),
 
   approvals: (status?: string) => request<ApprovalRequest[]>('GET', `/api/approvals${qs({ status })}`),
-  approve: (id: string, note?: string) => request<ToolResult>('POST', `/api/approvals/${id}/approve`, { note }),
+  /** The card already showed the costs, so your click is also the yes for that amount. */
+  approve: (id: string, note?: string, shownUsd?: number) => request<ToolResult>('POST', `/api/approvals/${id}/approve`, { note }, shownUsd ? answerHeaders({ ok: shownUsd }) : {}),
   reject: (id: string, note?: string) => request<ApprovalRequest>('POST', `/api/approvals/${id}/reject`, { note }),
   editApproval: (id: string, changes: Record<string, string>, note?: string) => request<ApprovalRequest>('POST', `/api/approvals/${id}/edit`, { changes, note }),
   retryApproval: (id: string) => request<ApprovalRequest>('POST', `/api/approvals/${id}/retry`, {}),
@@ -415,6 +440,9 @@ export const api = {
   // ---- connector setup center ----
   connectors: () => request<Connector[]>('GET', '/api/connectors'),
   testConnector: (id: ConnectorId) => request<Connector>('POST', `/api/connectors/${id}/test`, {}),
+  connectorBilling: (id: ConnectorId) => request<{ text: string; checked: boolean }>('GET', `/api/connectors/${id}/billing`),
+  connectorSecrets: () => request<SecretCheck>('GET', '/api/connector-secrets'),
+  tryConnector: (id: ConnectorId) => request<{ text: string; assetId?: string }>('POST', `/api/connectors/${id}/try`, {}),
   updateConnector: (id: ConnectorId, patch: { enabled?: boolean; dailyLimitUsd?: number }) => request<Connector>('PATCH', `/api/connectors/${id}`, patch),
   connectorSettings: () => request<ConnectorSettings>('GET', '/api/connector-settings'),
   saveConnectorSettings: (patch: { voice?: Partial<VoiceSettings>; images?: ConnectorSettings['images']; eurPerUsd?: number }) => request<ConnectorSettings>('PATCH', '/api/connector-settings', patch),
@@ -438,7 +466,7 @@ export const api = {
   sfRuns: () => request<SfRun[]>('GET', '/api/short-factory'),
   sfRun: (id: string) => request<SfRun>('GET', sf(id)),
   sfConnectors: () => request<SfConnector[]>('GET', '/api/short-factory/connectors'),
-  sfCreate: (body: { order: string; language?: SfLanguage; test?: boolean; useVoice?: boolean; pilot?: boolean; pictures?: number }) => request<SfRun>('POST', '/api/short-factory', body),
+  sfCreate: (body: { order: string; language?: SfLanguage; test?: boolean; useVoice?: boolean; pilot?: boolean; pictures?: number; mode?: ProductionMode }) => request<SfRun>('POST', '/api/short-factory', body),
   sfGate: () => request<SfGate>('GET', '/api/short-factory/gate'),
   sfStyle: () => request<StyleBible>('GET', '/api/short-factory/style'),
   sfSaveStyle: (patch: Partial<StyleBible>) => request<StyleBible>('PATCH', '/api/short-factory/style', patch),

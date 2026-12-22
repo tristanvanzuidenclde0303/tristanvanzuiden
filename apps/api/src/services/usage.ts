@@ -1,10 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { WEB_SEARCH_USD, estimateCostUsd, type GenerateRequest, type GenerateResult, type ModelProvider, type ResearchRequest, type ResearchResult } from '@sbos/providers';
-import { AGENT_IDS, COST_DEFAULTS, type AgentId, type BudgetLevel, type CostSettings, type UsageOverview, type UsageRecord, type UsageTotals } from '@sbos/types';
+import { WEB_SEARCH_USD, estimateCostUsd, freeResearch, type ModelTier, type GenerateRequest, type GenerateResult, type ModelProvider, type ResearchRequest, type ResearchResult } from '@sbos/providers';
+import { AGENT_IDS, COST_DEFAULTS, EUR_PER_USD, eur, type AgentId, type BudgetLevel, type CostSettings, type ProductionMode, type UsageOverview, type UsageRecord, type UsageTotals } from '@sbos/types';
 import { newId } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
 
 export const USAGE = 'model_usage';
+/** Tasks you allowed once to cost more than the limit per task. */
+const ALLOWED = 'cost_allowed';
+const FALLBACKS = 'cost_fallbacks';
 const SETTINGS = 'settings';
 const SETTINGS_ID = 'costs';
 
@@ -13,14 +16,37 @@ export interface UsageContext {
   agentId?: AgentId;
   jobId?: string;
   purpose: string;
+  /** Cost mode of this task; empty = the general setting. */
+  mode?: ProductionMode;
+  /** Writes a cheaper route in the log of the task. */
+  note?: (text: string) => void;
 }
 
 const context = new AsyncLocalStorage<UsageContext>();
 
-/** Runs fn with this usage context; model calls inside it are booked on that agent and job. */
+/**
+ * Runs fn with this usage context; model calls inside it are booked on that agent and job. What is not given
+ * comes from the action around it, so a studio call inside an approved action stays on that action.
+ */
 export function withUsage<T>(ctx: UsageContext, fn: () => Promise<T>): Promise<T> {
-  return context.run(ctx, fn);
+  const outer = context.getStore();
+  const sameTask = !ctx.jobId || ctx.jobId === outer?.jobId;
+  return context.run({ ...outer, ...ctx, agentId: ctx.agentId ?? outer?.agentId, jobId: ctx.jobId ?? outer?.jobId, note: ctx.note ?? (sameTask ? outer?.note : undefined) }, fn);
 }
+
+/** The task and the mode this code runs in, when an action or job set them. */
+export const currentTask = (): string | undefined => context.getStore()?.jobId;
+export const currentMode = (): ProductionMode | undefined => context.getStore()?.mode;
+
+/** The model weight that may be used in a cost mode. Free = the cheapest model, budget = never the most expensive one. */
+export function tierFor(mode: ProductionMode, tier: ModelTier, allowDeep = true): ModelTier {
+  if (mode === 'free') return 'fast';
+  return tier === 'deep' && (mode === 'budget' || !allowDeep) ? 'standard' : tier;
+}
+const CHEAPER: Partial<Record<ModelTier, ModelTier>> = { deep: 'standard', standard: 'fast' };
+const TIER_NAME: Record<ModelTier, string> = { fast: 'het goedkoopste model', standard: 'het gewone model', deep: 'het zwaarste model' };
+/** About 3.5 characters in a token. */
+export const tokensOf = (chars: number): number => Math.ceil(chars / 3.5);
 
 export class BudgetError extends Error {
   readonly status = 402;
@@ -69,25 +95,25 @@ export class UsageService {
     const { id: _id, ...rest } = saved ?? { id: SETTINGS_ID };
     const merged = {
       ...COST_DEFAULTS,
-      dailyBudgetUsd: positive(env.MODEL_DAILY_BUDGET_USD),
-      monthlyBudgetUsd: positive(env.MODEL_MONTHLY_BUDGET_USD),
+      ...(positive(env.MODEL_DAILY_BUDGET_USD) ? { dailyBudgetUsd: positive(env.MODEL_DAILY_BUDGET_USD) } : {}),
+      ...(positive(env.MODEL_MONTHLY_BUDGET_USD) ? { monthlyBudgetUsd: positive(env.MODEL_MONTHLY_BUDGET_USD) } : {}),
       ...(positive(env.MODEL_MAX_STEPS_PER_JOB) ? { maxStepsPerJob: positive(env.MODEL_MAX_STEPS_PER_JOB)! } : {}),
       ...(positive(env.MODEL_MAX_TOKENS_PER_JOB) ? { maxTokensPerJob: positive(env.MODEL_MAX_TOKENS_PER_JOB)! } : {}),
       paused: false,
       ...rest,
-    } as CostSettings & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null };
+    } as CostSettings & { dailyBudgetUsd?: number | null; weeklyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null };
     const perJob = (merged as { maxCostPerJobUsd?: number | null }).maxCostPerJobUsd;
-    return { ...merged, dailyBudgetUsd: merged.dailyBudgetUsd ?? undefined, monthlyBudgetUsd: merged.monthlyBudgetUsd ?? undefined, maxCostPerJobUsd: perJob === null ? undefined : perJob };
+    return { ...merged, dailyBudgetUsd: merged.dailyBudgetUsd ?? undefined, weeklyBudgetUsd: merged.weeklyBudgetUsd ?? undefined, monthlyBudgetUsd: merged.monthlyBudgetUsd ?? undefined, maxCostPerJobUsd: perJob === null ? undefined : perJob };
   }
 
-  updateSettings(patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'monthlyBudgetUsd' | 'maxCostPerJobUsd'>> & { dailyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null; maxCostPerJobUsd?: number | null }): CostSettings {
+  updateSettings(patch: Partial<Omit<CostSettings, 'paused' | 'pausedAt' | 'dailyBudgetUsd' | 'weeklyBudgetUsd' | 'monthlyBudgetUsd' | 'maxCostPerJobUsd'>> & { dailyBudgetUsd?: number | null; weeklyBudgetUsd?: number | null; monthlyBudgetUsd?: number | null; maxCostPerJobUsd?: number | null }): CostSettings {
     const current = this.settings();
     const next: CostSettings = { ...current };
-    for (const key of ['dailyBudgetUsd', 'monthlyBudgetUsd', 'maxCostPerJobUsd'] as const) {
+    for (const key of ['dailyBudgetUsd', 'weeklyBudgetUsd', 'monthlyBudgetUsd', 'maxCostPerJobUsd'] as const) {
       if (patch[key] === null) next[key] = undefined;
       else if (patch[key] !== undefined) next[key] = patch[key]!;
     }
-    for (const key of ['maxStepsPerJob', 'maxTokensPerJob', 'maxAutomationRunsPerDay', 'maxWebSearchesPerDay', 'maxSearchesPerResearch', 'allowDeepModel', 'automationErrorLimit'] as const) if (patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
+    for (const key of ['maxStepsPerJob', 'maxTokensPerJob', 'maxAutomationRunsPerDay', 'maxWebSearchesPerDay', 'maxSearchesPerResearch', 'allowDeepModel', 'automationErrorLimit', 'mode', 'maxRetries', 'maxParallelAgents'] as const) if (patch[key] !== undefined) (next as unknown as Record<string, unknown>)[key] = patch[key];
     return this.save(next);
   }
 
@@ -101,7 +127,7 @@ export class UsageService {
 
   private save(settings: CostSettings): CostSettings {
     // undefined budgets are stored as null, so "no limit" beats a value in .env
-    const stored = { id: SETTINGS_ID, ...settings, dailyBudgetUsd: settings.dailyBudgetUsd ?? null, monthlyBudgetUsd: settings.monthlyBudgetUsd ?? null, maxCostPerJobUsd: settings.maxCostPerJobUsd ?? null };
+    const stored = { id: SETTINGS_ID, ...settings, dailyBudgetUsd: settings.dailyBudgetUsd ?? null, weeklyBudgetUsd: settings.weeklyBudgetUsd ?? null, monthlyBudgetUsd: settings.monthlyBudgetUsd ?? null, maxCostPerJobUsd: settings.maxCostPerJobUsd ?? null };
     this.deps.store.putDocument(SETTINGS, stored);
     return this.settings();
   }
@@ -112,6 +138,67 @@ export class UsageService {
 
   get monthlyBudget(): number | undefined {
     return this.settings().monthlyBudgetUsd ?? undefined;
+  }
+
+  get rate(): number {
+    return this.deps.store.getDocument<{ id: string; settings?: { eurPerUsd?: number } }>(SETTINGS, 'connectors')?.settings?.eurPerUsd ?? EUR_PER_USD;
+  }
+
+  private eur(usd: number): string {
+    return eur(usd, this.rate);
+  }
+
+  /** A cheaper route was taken: in the log of the task and in the cost log. */
+  fallback(text: string): void {
+    const ctx = context.getStore();
+    ctx?.note?.(text);
+    if (!ctx?.jobId) return;
+    const notes = this.fallbacksOf(ctx.jobId);
+    if (!notes.includes(text)) this.deps.store.putDocument(FALLBACKS, { id: ctx.jobId, notes: [...notes, text].slice(-20) });
+  }
+
+  fallbacksOf(taskId: string): string[] {
+    return this.deps.store.getDocument<{ id: string; notes: string[] }>(FALLBACKS, taskId)?.notes ?? [];
+  }
+
+  /** The mode of the task that runs now. */
+  mode(): ProductionMode {
+    return context.getStore()?.mode ?? this.settings().mode;
+  }
+
+  // ---- limit per task ----
+  /** "Eenmalig goedkeuren": this one task may cost up to this amount. The general limit stays what it is. */
+  allow(taskId: string, usd: number): void {
+    this.deps.store.putDocument(ALLOWED, { id: taskId, usd });
+  }
+
+  limitFor(taskId: string | undefined): number | undefined {
+    const max = this.settings().maxCostPerJobUsd;
+    const once = taskId ? this.deps.store.getDocument<{ id: string; usd: number }>(ALLOWED, taskId)?.usd : undefined;
+    return max === undefined ? undefined : Math.max(max, once ?? 0);
+  }
+
+  /** What a task may still cost: the smallest of its own limit and the day, week and month budget. */
+  leftFor(taskId: string | undefined): number | undefined {
+    const limit = this.limitFor(taskId);
+    const left = [this.leftToday(), taskId && limit !== undefined ? Math.max(0, limit - (this.totalsForJob(taskId).costUsd ?? 0)) : undefined].filter((x): x is number => x !== undefined);
+    return left.length ? Math.min(...left) : undefined;
+  }
+
+  /** Why a next paid step may not start now, or undefined. A step that already runs is never cut off. */
+  blockedReason(taskId: string | undefined, usd = 0): string | undefined {
+    try {
+      this.assertWithinBudget();
+      this.assertJobCost(taskId);
+    } catch (err) {
+      return (err as Error).message;
+    }
+    const left = this.leftFor(taskId);
+    return left !== undefined && usd > left ? `De volgende stap kost ongeveer ${this.eur(usd)} en er is nog ${this.eur(left)} over.` : undefined;
+  }
+
+  price(model: string, inputTokens: number, outputTokens: number): number | undefined {
+    return estimateCostUsd(model, inputTokens, outputTokens, this.deps.env);
   }
 
   record(model: string, inputTokens: number, outputTokens: number, webSearches = 0): UsageRecord {
@@ -145,13 +232,16 @@ export class UsageService {
     return this.records(day.toISOString()).filter((r) => r.model.startsWith(`${id}:`)).reduce((n, r) => n + (r.costUsd ?? 0), 0);
   }
 
-  /** Room left today: the smaller of the day and month budget. Undefined without a budget. */
-  leftToday(): number | undefined {
+  /** What is left of each budget. */
+  room(): { day?: number; week?: number; month?: number } {
     const o = this.overview();
-    const left = [
-      o.dailyBudgetUsd !== undefined ? o.dailyBudgetUsd - (o.today.costUsd ?? 0) : undefined,
-      o.monthlyBudgetUsd !== undefined ? o.monthlyBudgetUsd - (o.month.costUsd ?? 0) : undefined,
-    ].filter((x): x is number => x !== undefined);
+    const left = (budget: number | undefined, used: number | undefined) => (budget === undefined ? undefined : Math.max(0, budget - (used ?? 0)));
+    return { day: left(o.dailyBudgetUsd, o.today.costUsd), week: left(o.weeklyBudgetUsd, o.week.costUsd), month: left(o.monthlyBudgetUsd, o.month.costUsd) };
+  }
+
+  /** Room left today: the smallest of the day, week and month budget. Undefined without a budget. */
+  leftToday(): number | undefined {
+    const left = Object.values(this.room()).filter((x): x is number => x !== undefined);
     return left.length ? Math.max(0, Math.min(...left)) : undefined;
   }
 
@@ -159,10 +249,10 @@ export class UsageService {
   assertRoomFor(usd: number): void {
     this.assertWithinBudget();
     const left = this.leftToday();
-    if (left !== undefined && usd > left) throw new BudgetError(`Dit past niet meer in je budget (nog $${left.toFixed(2)}). Er is niets uitgegeven.`);
+    if (left !== undefined && usd > left) throw new BudgetError(`Dit past niet meer in je budget (nog ${this.eur(left)}). Er is niets uitgegeven.`);
     const jobId = context.getStore()?.jobId;
-    const max = this.settings().maxCostPerJobUsd;
-    if (jobId && max !== undefined && (this.totalsForJob(jobId).costUsd ?? 0) + usd > max) throw new BudgetError(`Hiermee komt de opdracht boven de kostenlimiet van $${max.toFixed(2)}. Er is niets uitgegeven. Verhoog de limiet onder Kosten.`);
+    const max = this.limitFor(jobId);
+    if (jobId && max !== undefined && (this.totalsForJob(jobId).costUsd ?? 0) + usd > max) throw new BudgetError(`Hiermee komt de opdracht boven de kostenlimiet van ${this.eur(max)}. Er is niets uitgegeven. Verhoog de limiet onder Kosten.`);
   }
 
   /** Throws when paused or a budget is already used up, so no new call is made. */
@@ -170,9 +260,8 @@ export class UsageService {
     if (this.paused) throw new PausedError();
     const o = this.overview();
     if (!o.overBudget) return;
-    throw new BudgetError(
-      `Het modelbudget is op (${o.dailyBudgetUsd !== undefined && (o.today.costUsd ?? 0) >= o.dailyBudgetUsd ? `dag: $${o.dailyBudgetUsd}` : `maand: $${o.monthlyBudgetUsd}`}). Er is niets naar het taalmodel gestuurd. Verhoog MODEL_DAILY_BUDGET_USD of MODEL_MONTHLY_BUDGET_USD in .env, of wacht tot morgen.`,
-    );
+    const which = o.dailyLevel === 100 ? `dag: ${this.eur(o.dailyBudgetUsd!)}` : o.weeklyLevel === 100 ? `week: ${this.eur(o.weeklyBudgetUsd!)}` : `maand: ${this.eur(o.monthlyBudgetUsd!)}`;
+    throw new BudgetError(`Het budget is op (${which}). Er start geen nieuwe betaalde stap. Wacht tot de periode voorbij is of pas de limiet zelf aan onder Kosten.`);
   }
 
   records(sinceIso?: string): UsageRecord[] {
@@ -188,10 +277,10 @@ export class UsageService {
 
   /** Throws when this job already used its cost limit. */
   assertJobCost(jobId: string | undefined): void {
-    const max = this.settings().maxCostPerJobUsd;
+    const max = this.limitFor(jobId);
     if (!jobId || max === undefined) return;
     const used = this.totalsForJob(jobId).costUsd ?? 0;
-    if (used >= max) throw new BudgetError(`Deze opdracht heeft de kostenlimiet per taak bereikt ($${used.toFixed(2)} van $${max.toFixed(2)}). Er is niets meer naar het taalmodel gestuurd. Verhoog de limiet onder Kosten of deel de opdracht op.`);
+    if (used >= max) throw new BudgetError(`Deze opdracht heeft de kostenlimiet per taak bereikt (${this.eur(used)} van ${this.eur(max)}). Er is niets meer naar het taalmodel gestuurd. Verhoog de limiet onder Kosten of deel de opdracht op.`);
   }
 
   totalsForJob(jobId: string): UsageTotals {
@@ -221,11 +310,17 @@ export class UsageService {
     const dayStart = new Date(now);
     dayStart.setHours(0, 0, 0, 0);
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const weekStart = new Date(dayStart);
+    weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+    const from = weekStart < monthStart ? weekStart : monthStart;
     const today = empty();
+    const week = empty();
     const month = empty();
     const byAgent = new Map<AgentId | 'other', UsageTotals>();
     const byModel = new Map<string, UsageTotals>();
-    for (const r of this.records(monthStart.toISOString())) {
+    for (const r of this.records(from.toISOString())) {
+      if (r.at >= weekStart.toISOString()) add(week, r);
+      if (r.at < monthStart.toISOString()) continue;
       add(month, r);
       if (!byModel.has(r.model)) byModel.set(r.model, empty());
       add(byModel.get(r.model)!, r);
@@ -238,21 +333,27 @@ export class UsageService {
     const monthly = this.monthlyBudget;
     const dailyLevel = level(today.costUsd, daily);
     const monthlyLevel = level(month.costUsd, monthly);
-    const overBudget = dailyLevel === 100 || monthlyLevel === 100;
+    const settings = this.settings();
+    const weeklyLevel = level(week.costUsd, settings.weeklyBudgetUsd);
+    const overBudget = dailyLevel === 100 || weeklyLevel === 100 || monthlyLevel === 100;
     const order = [...AGENT_IDS, 'other'];
     return {
       today,
+      week,
       month,
       byAgent: [...byAgent].map(([agentId, usage]) => ({ agentId, usage })).sort((a, b) => order.indexOf(a.agentId) - order.indexOf(b.agentId)),
       dailyBudgetUsd: daily,
+      weeklyBudgetUsd: settings.weeklyBudgetUsd,
       monthlyBudgetUsd: monthly,
+      eurPerUsd: this.rate,
       overBudget,
       dailyLevel,
+      weeklyLevel,
       monthlyLevel,
       byModel: [...byModel].map(([model, usage]) => ({ model, usage })).sort((a, b) => (b.usage.costUsd ?? 0) - (a.usage.costUsd ?? 0)),
-      settings: this.settings(),
+      settings,
       searchesToday: this.searchesToday(),
-      priceNote: 'Geschatte kosten op basis van de lijstprijs per miljoen tokens van Anthropic, plus $0,01 per webzoekopdracht. Stem en AI-beeld worden apart geteld. Je echte factuur staat in de Claude Console.',
+      priceNote: 'Geschatte kosten op basis van de lijstprijs per miljoen tokens van Anthropic, plus $0,01 per webzoekopdracht, omgerekend naar euro. Stem en AI-beeld worden apart geteld. Je echte factuur staat in de Claude Console.',
     };
   }
 }
@@ -262,7 +363,19 @@ export class MeteredModelProvider implements ModelProvider {
   constructor(
     private readonly inner: ModelProvider,
     private readonly usage: UsageService,
+    private readonly fetchImpl?: typeof fetch,
   ) {}
+
+  get models() {
+    return this.inner.models;
+  }
+
+  /** In the free mode web research reads Wikipedia; otherwise it is Anthropic's paid search. */
+  researchInfo() {
+    return !this.inner.demo && this.usage.mode() === 'free'
+      ? { target: 'Wikipedia (gratis)', sends: 'Korte Engelse zoekwoorden gaan naar Wikipedia. Je vraag en de gevonden tekst gaan naar je taalmodel. Zoeken kost niets.' }
+      : undefined;
+  }
 
   get id() {
     return this.inner.id;
@@ -283,6 +396,7 @@ export class MeteredModelProvider implements ModelProvider {
     if (settings.paused) throw new PausedError();
     if (!this.inner.demo) this.usage.assertWithinBudget();
     if (!this.inner.demo) this.usage.assertJobCost(context.getStore()?.jobId);
+    if (!this.inner.demo && this.usage.mode() === 'free') return freeResearch(request, (r) => this.generate({ ...r, tier: 'fast' }), this.fetchImpl);
     const left = settings.maxWebSearchesPerDay - this.usage.searchesToday();
     if (!this.inner.demo && left <= 0)
       throw new BudgetError(
@@ -290,7 +404,7 @@ export class MeteredModelProvider implements ModelProvider {
           ? 'Zoeken op internet staat uit (0 zoekopdrachten per dag). Zet het aan onder Kosten.'
           : `Het maximum van ${settings.maxWebSearchesPerDay} webzoekopdrachten per dag is bereikt. Er is niets verstuurd. Verhoog het onder Kosten of probeer het morgen.`,
       );
-    const maxSearches = Math.max(1, Math.min(request.maxSearches, settings.maxSearchesPerResearch, this.inner.demo ? request.maxSearches : left));
+    const maxSearches = Math.max(1, Math.min(request.maxSearches, settings.maxSearchesPerResearch, this.usage.mode() === 'budget' && !this.inner.demo ? 3 : 10, this.inner.demo ? request.maxSearches : left));
     const result = await this.inner.research({ ...request, maxSearches });
     if (result.usage && !result.demo) this.usage.record(result.model, result.usage.inputTokens, result.usage.outputTokens, result.searches);
     return result;
@@ -301,8 +415,9 @@ export class MeteredModelProvider implements ModelProvider {
     if (settings.paused) throw new PausedError();
     if (!this.inner.demo) this.usage.assertWithinBudget();
     let req = request;
-    // Opus switched off: complex work runs on the standard model.
-    if (req.tier === 'deep' && !settings.allowDeepModel) req = { ...req, tier: 'standard' };
+    // The cost mode decides how heavy a model may be; Opus switched off counts too.
+    if (!this.inner.demo) req = { ...req, tier: tierFor(this.usage.mode(), req.tier ?? 'standard', settings.allowDeepModel) };
+    else if (req.tier === 'deep' && !settings.allowDeepModel) req = { ...req, tier: 'standard' };
     // Inside a job: stop at the token limit per task, and never ask for more than what is left.
     const ctx = context.getStore();
     if (ctx?.jobId) {
@@ -312,8 +427,23 @@ export class MeteredModelProvider implements ModelProvider {
       if (left < 500) throw new BudgetError(`Deze opdracht heeft de tokenlimiet per taak bereikt (${settings.maxTokensPerJob.toLocaleString('nl-NL')} tokens). Verhoog de limiet onder Kosten of deel de opdracht op.`);
       req = { ...req, maxTokens: Math.min(req.maxTokens ?? 16000, left) };
     }
+    if (!this.inner.demo) req = this.affordable(req);
     const result = await this.inner.generate(req);
     if (result.usage && !result.demo) this.usage.record(result.model, result.usage.inputTokens, result.usage.outputTokens);
     return result;
+  }
+
+  /** When this call could go past what is left, a cheaper model does it. That is written in the log of the task. */
+  private affordable(req: GenerateRequest): GenerateRequest {
+    const models = this.inner.models;
+    const ctx = context.getStore();
+    const left = this.usage.leftFor(ctx?.jobId);
+    if (!models || left === undefined) return req;
+    const worst = (tier: ModelTier) => this.usage.price(models[tier], tokensOf((req.system?.length ?? 0) + req.prompt.length), req.maxTokens ?? 16_000);
+    let tier = req.tier ?? 'standard';
+    const wanted = tier;
+    while ((worst(tier) ?? 0) > left && CHEAPER[tier]) tier = CHEAPER[tier]!;
+    if (tier !== wanted) this.usage.fallback(`Terugval: ${TIER_NAME[tier]} in plaats van ${TIER_NAME[wanted]}, omdat de kostenlimiet dichtbij is.`);
+    return { ...req, tier };
   }
 }

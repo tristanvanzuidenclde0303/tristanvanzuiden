@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { newId } from '@sbos/agent-core';
-import { WEB_SEARCH_USD, estimateCostUsd, imageUsd, mixTrack, readWav, toSrt, voiceUsd, type CartoonEngine, type GenerateRequest, type MadeImage, type ModelProvider, type VoiceProvider } from '@sbos/providers';
+import { WEB_SEARCH_USD, imageUsd, mixTrack, readWav, toSrt, voiceUsd, type CartoonEngine, type GenerateRequest, type MadeImage, type ModelProvider, type ModelTier, type VoiceProvider } from '@sbos/providers';
 import {
   SF_ACTIONS,
   SF_CAMERAS,
@@ -25,6 +25,7 @@ import {
   SF_SETTING_LABELS,
   SF_SFX,
   SF_UPLOAD_NOTE,
+  PRODUCTION_MODE_LABELS,
   STYLE_BIBLE_DEFAULT,
   captionsFor,
   estimateLineSec,
@@ -35,6 +36,7 @@ import {
   type Asset,
   type ConnectorSettings,
   type ImageQuality,
+  type ProductionMode,
   type ResearchReport,
   type SfConfirm,
   type SfConnector,
@@ -59,7 +61,8 @@ import {
 import type { BlobStore } from '../store/BlobStore';
 import type { BrainStore } from '../store/BrainStore';
 import type { AssetService } from './assets';
-import { BudgetError, PausedError, withUsage, type UsageService } from './usage';
+import { BudgetError, PausedError, currentMode, tierFor, withUsage, type UsageService } from './usage';
+import type { Load } from './costPlan';
 import type { VideoService } from './video';
 import { overlap } from './youtubeFactory';
 import { derivedChecks, hookTotal, ideaProblem, ideaTotal, mayUse, measuredChecks, policyChecks, rightsOf } from './shortFactoryRules';
@@ -104,6 +107,8 @@ export interface ShortFactoryDeps {
   now: () => Date;
   demo: boolean;
 }
+
+export type SfQuote = { kind: 'order' | 'resume' | 'redoAll' } | { kind: 'redo'; part: string } | { kind: 'choose'; shortId: string; hookIndex?: number; endingIndex?: number } | { kind: 'variants'; count: number };
 
 const COUNT_WORDS: Record<string, number> = { een: 1, één: 1, one: 1, twee: 2, two: 2, drie: 3, three: 3 };
 
@@ -250,8 +255,8 @@ export class ShortFactoryService {
   private readonly work = new Map<string, Promise<void>>();
   private readonly claims = new Map<string, { client: string; at: number }>();
   private readonly montages = new Set<string>();
-  /** Name of the standard model, for prices. */
-  private modelId = '';
+  /** Names of the models, for prices. */
+  private models: Partial<Record<ModelTier, string>> = {};
   /** Made when the first Short is drawn. */
   private tmp?: string;
 
@@ -309,6 +314,11 @@ export class ShortFactoryService {
     return this.deps.usage.totalsForJob(run.id).costUsd;
   }
 
+  /** The Shorts of an order as they are stored; an order that is gone has none. */
+  shortsOf(id: string): SfShort[] {
+    return this.deps.store.getDocument<SfRun>(SHORT_FACTORY, id)?.shorts ?? [];
+  }
+
   /** The order an approval belongs to, so its web research counts toward the limit of that order. */
   jobFor(approvalId: string): string | undefined {
     return this.deps.store.listDocuments<SfRun>(SHORT_FACTORY, 500).find((r) => r.approvalId === approvalId)?.id;
@@ -354,20 +364,33 @@ export class ShortFactoryService {
   }
 
   private async knowModel(): Promise<void> {
-    if (!this.modelId) this.modelId = String((await this.deps.model.check()).meta?.standard ?? '');
+    if (this.models.standard) return;
+    const meta = (await this.deps.model.check()).meta ?? {};
+    const standard = String(meta.standard ?? '');
+    this.models = { standard, fast: String(meta.fast ?? standard), deep: String(meta.deep ?? standard) };
+  }
+
+  /** The mode this order works in: chosen for this action, chosen for the order, or the general setting. */
+  private mode(run?: Pick<SfRun, 'mode'>): ProductionMode {
+    return currentMode() ?? run?.mode ?? this.deps.usage.settings().mode;
+  }
+
+  modeOf(id: string | undefined): ProductionMode | undefined {
+    return id ? this.deps.store.getDocument<SfRun>(SHORT_FACTORY, id)?.mode : undefined;
   }
 
   /** What each part costs in dollars, with the services that are switched on now. */
-  private prices(voice: VoiceProvider | undefined) {
-    const cost = (input: number, output: number) => estimateCostUsd(this.modelId, input, output, this.deps.env) ?? 0;
+  private prices(voice: VoiceProvider | undefined, mode: ProductionMode) {
+    const cost = (input: number, output: number, tier: ModelTier = 'standard') => this.deps.usage.price(this.models[tierFor(mode, tier)] ?? '', input, output) ?? 0;
     const perChar = voice?.paid ? voiceUsd(1000, this.deps.settings().voice.model) / 1000 : 0;
-    return { cost, ideas: cost(8000, 7000), extra: 2 * WEB_SEARCH_USD + cost(15_000, 1500), script: cost(7000, 5500), facts: cost(7000, 1500), voice: 650 * perChar, line: 110 * perChar, picture: this.deps.images() ? imageUsd(this.deps.settings().images.quality) : 0 };
+    const search = mode === 'free' ? 0 : WEB_SEARCH_USD;
+    return { cost, search, ideas: cost(8000, 7000, mode === 'full' ? 'standard' : 'fast'), extra: 2 * search + cost(15_000, 1500), script: cost(7000, 5500), facts: cost(7000, 1500), voice: 650 * perChar, line: 110 * perChar, picture: this.deps.images() && mode !== 'free' ? imageUsd(this.deps.settings().images.quality) : 0 };
   }
 
-  private redoUsd(run: SfRun): NonNullable<SfRun['redoUsd']> {
+  private redoUsd(run: SfRun, mode = this.mode(run)): NonNullable<SfRun['redoUsd']> {
     // Speaking the voice again uses the voice that is switched on now; other parts keep the voice of the order.
-    const p = this.prices(this.voiceOf(run));
-    return { title: p.cost(7000, 600), hook: p.cost(7000, 1500) + p.facts + p.line, scene: p.cost(7000, 500) + p.facts + p.line, short: p.extra + p.script + p.facts + p.voice + (run.pictures ?? 0) * p.picture, voice: this.prices(this.deps.voice()).voice, line: p.line, picture: p.picture };
+    const p = this.prices(this.voiceOf(run), mode);
+    return { title: p.cost(7000, 600), hook: p.cost(7000, 1500) + p.facts + p.line, scene: p.cost(7000, 500) + p.facts + p.line, short: p.extra + p.script + p.facts + p.voice + (run.pictures ?? 0) * p.picture, voice: this.prices(mode === 'free' ? this.deps.freeVoice() : this.deps.voice(), mode).voice, line: p.line, picture: p.picture };
   }
 
   /** Nothing that costs money starts without your yes for that amount. */
@@ -378,19 +401,20 @@ export class ShortFactoryService {
   /** The voice an order may use: the one its costs were worked out for, or else a free one. */
   private voiceOf(run: SfRun): VoiceProvider | undefined {
     if (!run.useVoice) return undefined;
+    if (this.mode(run) === 'free') return this.deps.freeVoice();
     const now = this.deps.voice();
     return !now?.paid || now.id === run.voiceId ? now : this.deps.freeVoice();
   }
 
-  private async estimate(count: number, test: boolean, opts: { voice?: VoiceProvider; pictures: number }): Promise<SfEstimate> {
+  private async estimate(count: number, test: boolean, opts: { voice?: VoiceProvider; pictures: number; mode: ProductionMode; wanted?: number }): Promise<SfEstimate> {
     if (test) return { low: 0, high: 0, lines: [], warnings: [] };
     await this.knowModel();
     const settings = this.deps.usage.settings();
     const rate = this.deps.settings().eurPerUsd;
-    const p = this.prices(opts.voice);
-    const searches = Math.min(5, settings.maxSearchesPerResearch);
+    const p = this.prices(opts.voice, opts.mode);
+    const searches = opts.mode === 'free' ? 0 : Math.min(opts.mode === 'budget' ? 3 : 5, settings.maxSearchesPerResearch);
     const shared = [
-      { label: `Research (${searches} zoekopdrachten)`, usd: searches * WEB_SEARCH_USD + p.cost(40_000, 4000) },
+      { label: searches ? `Research (${searches} zoekopdrachten)` : 'Research (gratis via Wikipedia)', usd: searches * p.search + p.cost(40_000, 4000) },
       { label: 'Ideeën en scores', usd: p.ideas },
     ];
     const each = [
@@ -408,29 +432,31 @@ export class ShortFactoryService {
     const left = this.deps.usage.leftToday();
     const limit = settings.maxCostPerJobUsd;
     const warnings: string[] = [];
-    if (!p.ideas) warnings.push('De prijs van dit taalmodel is niet bekend, dus de raming klopt niet.');
-    if (limit !== undefined && high > limit) warnings.push(`Dit kan boven je limiet per opdracht (${eur(limit, rate)}) komen. Dan stopt de opdracht vanzelf.`);
-    if (left !== undefined && high > left) warnings.push('Dit kan boven je resterende budget komen. Dan stopt de opdracht vanzelf.');
+    if (!p.ideas) warnings.push('De prijs van dit taalmodel is niet bekend. Deze opdracht kan daarom niet starten.');
+    if (opts.wanted && opts.wanted > count) warnings.push(`Budgetmodus maakt één Short per opdracht. Kies Volledige productie voor ${opts.wanted} tegelijk.`);
+    if (limit !== undefined && high > limit) warnings.push(`Dit kan boven je limiet per opdracht (${eur(limit, rate)}) komen. Dan pauzeert de opdracht tussen twee stappen.`);
+    if (left !== undefined && high > left) warnings.push('Dit kan boven je resterende budget komen. Dan pauzeert de opdracht tussen twee stappen.');
     if (opts.voice?.testOnly) warnings.push('Met de teststem krijg je een preview. Voor YouTube is een stem met commerciële rechten nodig (zie Settings).');
     return { low: sum * 0.6, high, limit, lines: [...shared, ...each], warnings, perShort: Array.from({ length: count }, () => sum / count), dayLimit: o.dailyBudgetUsd, left, eurPerUsd: rate };
   }
 
   /** Reads the order and shows the plan with its costs. Nothing starts yet, except a test order. */
-  async create(input: { order: string; count?: number; language?: SfLanguage; test?: boolean; useVoice?: boolean; pilot?: boolean; pictures?: number }): Promise<SfRun> {
+  async create(input: { order: string; count?: number; language?: SfLanguage; test?: boolean; useVoice?: boolean; pilot?: boolean; pictures?: number; mode?: ProductionMode }): Promise<SfRun> {
     const order = input.order.trim();
     if (order.length < 3) throw new ShortFactoryError('Beschrijf in één zin wat je wilt.');
     const test = this.deps.demo || !!input.test;
     const pilot = !!input.pilot;
     const read = readOrder(order);
     const at = this.iso();
-    const count = pilot ? 1 : (input.count ?? read.count);
+    const mode = input.mode ?? this.deps.usage.settings().mode;
+    const wanted = { count: pilot ? 1 : (input.count ?? read.count), pictures: Math.min(SF_MAX_PICTURES, Math.max(0, input.pictures ?? 0)) };
+    const count = !test && mode === 'budget' ? 1 : wanted.count;
     if (!test && count > 1) {
       const gate = this.gate();
       if (!gate.open) throw new ShortFactoryError(gate.detail, 409);
     }
     const useVoice = pilot || (input.useVoice ?? true);
-    const voice = useVoice && !test ? this.deps.voice() : undefined;
-    const pictures = test || !this.deps.images() ? 0 : Math.min(SF_MAX_PICTURES, Math.max(0, input.pictures ?? 0));
+    const fit = this.fit(mode, wanted, useVoice, test);
     const unclear = !test && read.topic.replace(/[^\p{L}]/gu, '').length < 4;
     const run = this.save({
       id: newId('sfr'),
@@ -441,8 +467,9 @@ export class ShortFactoryService {
       language: test ? 'en' : (input.language ?? 'en'),
       test,
       pilot: pilot || undefined,
-      pictures,
-      voiceId: voice?.id,
+      pictures: fit.pictures,
+      ...(test ? {} : { mode, wanted }),
+      voiceId: fit.voice?.id,
       style: this.style(),
       useVoice,
       status: unclear ? 'clarify' : 'awaiting_approval',
@@ -451,13 +478,91 @@ export class ShortFactoryService {
       sources: [],
       ideas: [],
       shorts: [],
-      estimate: await this.estimate(count, test, { voice, pictures }),
+      estimate: await this.estimate(count, test, { ...fit, mode, wanted: wanted.count }),
       log: [{ at, text: test ? 'Testopdracht gemaakt (DEMO DATA, geen kosten).' : pilot ? 'Proef met één Short gelezen.' : 'Opdracht gelezen.' }],
       origin: test ? 'demo' : 'model',
       createdAt: at,
       updatedAt: at,
     });
     return test ? this.start(run.id) : run;
+  }
+
+  /** The voice and pictures that belong to a mode. */
+  private fit(mode: ProductionMode, wanted: { pictures: number }, useVoice: boolean, test: boolean): { voice?: VoiceProvider; pictures: number } {
+    return { voice: !useVoice || test ? undefined : mode === 'free' ? this.deps.freeVoice() : this.deps.voice(), pictures: test || mode === 'free' || !this.deps.images() ? 0 : wanted.pictures };
+  }
+
+  /** Another cost mode for an order that has not started: how much is made and what it costs are worked out again. */
+  async setMode(id: string, mode: ProductionMode): Promise<SfRun> {
+    const run = this.raw(id);
+    if (run.test || run.mode === mode) return run;
+    if (run.ideas.length) return this.patch(id, () => ({ mode }), `Kostenmodus: ${PRODUCTION_MODE_LABELS[mode].name}.`);
+    const wanted = run.wanted ?? { count: run.count, pictures: run.pictures ?? 0 };
+    const count = mode === 'budget' ? 1 : wanted.count;
+    if (count > 1 && !this.gate().open) throw new ShortFactoryError(this.gate().detail, 409);
+    const fit = this.fit(mode, wanted, run.useVoice, false);
+    const estimate = await this.estimate(count, false, { ...fit, mode, wanted: wanted.count });
+    return this.patch(id, () => ({ mode, wanted, count, pictures: fit.pictures, voiceId: fit.voice?.id, estimate }), `Kostenmodus: ${PRODUCTION_MODE_LABELS[mode].name}. Kosten opnieuw berekend.`);
+  }
+
+  /** Costs of an action on this order, for the question before it starts. */
+  async quote(id: string, ask: SfQuote, mode: ProductionMode): Promise<Load> {
+    const run = this.raw(id);
+    const base = { agents: ['youtube' as const], taskId: id, action: `Short Factory: ${run.topic.slice(0, 80)}` };
+    if (run.test) return base;
+    await this.knowModel();
+    const known = this.deps.usage.price(this.models[tierFor(mode, 'standard')] ?? '', 1, 1) !== undefined;
+    const as = { ...run, mode };
+    const voice = mode === 'free' ? this.fit(mode, { pictures: 0 }, run.useVoice, false).voice : this.voiceOf(as);
+    const p = this.prices(voice, mode);
+    const used = (images: number, voiced: boolean) => ['Claude', ...(mode === 'free' ? ['Wikipedia (gratis)'] : ['Webzoeken (Anthropic)']), ...(images ? ['OpenAI-beelden'] : []), ...(voiced && voice ? [voice.label] : []), 'FFmpeg (gratis)'];
+    const range = (label: string, usd: number) => ({ label, low: usd * 0.6, high: usd * 1.6 });
+    const oneShort = p.extra + p.script + p.facts + p.voice;
+    const whole = (n: number, pictures: number) => ({ tokens: [n * 22_000, n * 60_000] as [number, number], images: n * pictures, audioSec: run.useVoice ? n * 45 : 0, videoSec: n * 50, connectors: used(n * pictures, run.useVoice) });
+    switch (ask.kind) {
+      case 'order': {
+        const wanted = run.wanted ?? { count: run.count, pictures: run.pictures ?? 0 };
+        const count = mode === 'budget' ? 1 : wanted.count;
+        const fit = this.fit(mode, wanted, run.useVoice, false);
+        const e = await this.estimate(count, false, { ...fit, mode, wanted: wanted.count });
+        const w = whole(count, fit.pictures);
+        return { ...base, ...w, unknown: !known, tokens: [w.tokens[0] + 35_000, w.tokens[1] + 95_000], lines: e.lines.map((l) => range(l.label, l.usd)), action: `${count} ${count === 1 ? 'Short' : 'Shorts'} over ${run.topic.slice(0, 80)}`, warnings: e.warnings.filter((x) => /Budgetmodus|teststem/.test(x)) };
+      }
+      case 'resume': {
+        if (!run.researchId) return base; // goes back to the approval, which has its own costs
+        const chosen = run.ideas.filter((i) => i.selected);
+        const todo = run.ideas.length ? chosen.filter((i) => !run.shorts.some((s) => s.ideaId === i.id)).length : run.count;
+        const facts = run.shorts.filter((s) => s.facts.state === 'todo').length;
+        const voices = run.shorts.filter((s) => s.voice.state === 'todo').length;
+        const pictures = run.shorts.filter((s) => !s.pictured).length * (run.pictures ?? 0) + todo * (run.pictures ?? 0);
+        const lines = [
+          ...(run.ideas.length ? [] : [range('Ideeën en scores', p.ideas)]),
+          ...(todo ? [range(`${todo} ${todo === 1 ? 'Short' : 'Shorts'} schrijven, controleren en inspreken`, todo * oneShort)] : []),
+          ...(facts ? [range('Feitencheck', facts * p.facts)] : []),
+          ...(voices && p.voice ? [range('Voice-over', voices * p.voice)] : []),
+          ...(pictures && p.picture ? [range('AI-achtergronden', pictures * p.picture)] : []),
+        ];
+        return { ...base, ...whole(todo, 0), images: p.picture ? pictures : 0, unknown: !known && lines.length > 0, lines, action: `Verdergaan met: ${run.topic.slice(0, 80)}` };
+      }
+      case 'redoAll':
+        return { ...base, ...whole(run.count, p.picture ? (run.pictures ?? 0) : 0), unknown: !known, lines: [range(`${run.count} ${run.count === 1 ? 'Short' : 'Shorts'} opnieuw`, run.count * (oneShort + (run.pictures ?? 0) * p.picture))], action: 'Alle Shorts opnieuw maken' };
+      case 'redo': {
+        const usd = this.redoUsd(as, mode)[ask.part as SfPart] ?? 0;
+        const label = { title: 'Nieuwe titels', hook: 'Nieuwe hooks', voice: 'Voice-over opnieuw', scene: 'Scène opnieuw', short: 'Short opnieuw maken' }[ask.part] ?? 'Onderdeel opnieuw';
+        const text = ask.part !== 'voice';
+        return { ...base, action: label, connectors: ask.part === 'short' ? used(run.pictures ?? 0, true) : text ? ['Claude', ...(p.line ? [voice!.label] : [])] : voice ? [voice.label] : [], tokens: ask.part === 'short' ? [22_000, 60_000] : text ? [8000, 20_000] : [0, 0], audioSec: ask.part === 'voice' || ask.part === 'short' ? 45 : 0, images: ask.part === 'short' && p.picture ? (run.pictures ?? 0) : 0, unknown: text && !known, lines: usd ? [range(label, usd)] : [] };
+      }
+      case 'choose': {
+        const s = this.shortOf(run, ask.shortId);
+        const n = Number(ask.hookIndex !== undefined && ask.hookIndex !== s.hookIndex) + Number(ask.endingIndex !== undefined && ask.endingIndex !== s.endingIndex);
+        return { ...base, action: 'Andere keuze verwerken', connectors: n && p.line ? [voice!.label] : [], audioSec: n * 4, lines: n && p.line ? [range('Nieuwe regel inspreken', n * p.line)] : [] };
+      }
+      case 'variants': {
+        const n = Math.min(SF_MAX_PICTURES, Math.max(1, ask.count || 1));
+        const usd = this.deps.images() ? imageUsd(this.deps.settings().images.quality) : 0;
+        return { ...base, action: 'Nieuwe AI-achtergronden', connectors: ['OpenAI-beelden'], images: n, tokens: [0, 0], lines: usd ? [range(`${n} AI-achtergronden`, n * usd)] : [] };
+      }
+    }
   }
 
   answer(id: string, answer: string): SfRun {
@@ -482,7 +587,8 @@ export class ShortFactoryService {
     const e = run.estimate;
     const money = (usd?: number) => (usd === undefined ? 'niet ingesteld' : eur(usd, e.eurPerUsd));
     const costs = [...(e.perShort ?? []).map((usd, i) => `Short ${i + 1}: ${money(usd)}`), `Totaal: ${money(e.low)} tot ${money(e.high)}`, `Daglimiet: ${money(e.dayLimit)}`, `Resterend budget: ${money(e.left)}`].join('. ');
-    const res = await this.deps.requestResearch(question.slice(0, 600), `Short Factory: ${run.count} ${run.count === 1 ? 'Short' : 'Shorts'} over "${run.topic.slice(0, 80)}". Geschatte kosten van de hele opdracht. ${costs}. Je goedkeuring geldt ook voor hooguit 2 extra zoekopdrachten per Short${run.voiceId && this.voiceOf(run)?.paid ? ', de betaalde stem' : ''}${run.pictures ? `, ${run.pictures * run.count} AI-achtergronden` : ''} en een openbare zoekopdracht op YouTube. Daarna wacht alles op jouw keuring. Er wordt niets gepubliceerd.`);
+    const ask = <T,>(fn: () => Promise<T>) => withUsage({ agentId: 'youtube', jobId: id, purpose: 'Short Factory', mode: run.mode }, fn);
+    const res = await ask(() => this.deps.requestResearch(question.slice(0, 600), `Short Factory: ${run.count} ${run.count === 1 ? 'Short' : 'Shorts'} over "${run.topic.slice(0, 80)}". Geschatte kosten van de hele opdracht. ${costs}. Je goedkeuring geldt ook voor hooguit 2 extra zoekopdrachten per Short${run.voiceId && this.voiceOf(run)?.paid ? ', de betaalde stem' : ''}${run.pictures ? `, ${run.pictures * run.count} AI-achtergronden` : ''} en een openbare zoekopdracht op YouTube. Daarna wacht alles op jouw keuring. Er wordt niets gepubliceerd.`));
     if (res.status !== 'pending_approval') throw new ShortFactoryError(res.status === 'error' ? res.error : 'De goedkeuring kon niet worden aangevraagd.', 409);
     return this.patch(id, () => ({ approvalId: res.approvalId, error: undefined }), 'Goedkeuring gevraagd voor de research.');
   }
@@ -511,7 +617,7 @@ export class ShortFactoryService {
     this.patch(id, () => ({ busy, error: undefined }));
     const run = (async () => {
       try {
-        await withUsage({ agentId: 'youtube', jobId: id, purpose: 'Short Factory' }, job);
+        await withUsage({ agentId: 'youtube', jobId: id, purpose: 'Short Factory', mode: this.mode(this.raw(id)), note: (text) => void this.patch(id, () => undefined, text) }, job);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         const stopped = err instanceof BudgetError || err instanceof PausedError;
@@ -531,13 +637,18 @@ export class ShortFactoryService {
   }
 
   private step(id: string, step: SfStep, busy: string): void {
-    const max = this.deps.usage.settings().maxCostPerJobUsd;
-    const used = this.raw(id).test ? 0 : (this.cost(this.raw(id)) ?? 0);
-    if (max !== undefined && used >= max) throw new BudgetError(`Deze opdracht heeft de kostenlimiet bereikt ($${used.toFixed(2)} van $${max.toFixed(2)}, inclusief research). Wat klaar is, blijft bewaard. Verhoog de limiet onder Kosten en druk op Hervatten.`);
+    const why = this.raw(id).test ? undefined : this.deps.usage.blockedReason(id);
+    if (why) throw this.deps.usage.paused ? new PausedError() : new BudgetError(`${why} Wat klaar is, blijft bewaard. ${this.waiting(this.raw(id))}`.trim());
     this.patch(id, (r) => {
       if (r.status === 'stopped') throw new ShortFactoryError(r.error ?? 'Gestopt.', 409);
       return { step, busy };
     });
+  }
+
+  /** What is done and what still waits, for the message when an order pauses. */
+  private waiting(run: SfRun): string {
+    const ready = run.shorts.filter((s) => s.voice.state !== 'todo').length;
+    return `Klaar: ${[run.researchId && 'research', run.ideas.length && 'ideeën', run.shorts.length && `${run.shorts.length} van ${run.count} scripts`].filter(Boolean).join(', ') || 'nog niets'}. Wacht: ${[!run.ideas.length && 'ideeën', run.shorts.length < run.count && 'scripts', ready < run.count && 'controle en stem'].filter(Boolean).join(', ') || 'tekenen en montage'}.`;
   }
 
   /** Does what is still missing, so resuming never pays twice for the same step. */
@@ -577,7 +688,7 @@ export class ShortFactoryService {
     this.patch(id, (r) => {
       if (r.status === 'stopped') return {};
       const shorts = r.shorts.map((s) => this.judged(r, s));
-      return { shorts, ...this.phase(shorts) };
+      return { shorts, retries: 0, ...this.phase(shorts) };
     });
   }
 
@@ -587,7 +698,18 @@ export class ShortFactoryService {
     const next = { ...s, rights };
     const measured = s.checks.filter((c) => ['aspect', 'length', 'voice', 'silence', 'captions', 'bounds', 'assets'].includes(c.id));
     const others = [...this.deps.store.listDocuments<SfRun>(SHORT_FACTORY, 500).filter((r) => r.id !== run.id && r.test === run.test && !run.test).flatMap((r) => r.shorts), ...run.shorts];
-    return { ...next, checks: measured.length ? [...measured, ...derivedChecks(run, next)] : [], policy: policyChecks(run, next, others), warnings: this.warnings(run, next) };
+    return { ...next, checks: measured.length ? [...measured, ...derivedChecks(run, next), this.costCheck(run)] : [], policy: policyChecks(run, next, others), warnings: this.warnings(run, next) };
+  }
+
+  private costCheck(run: SfRun): SfShort['checks'][number] {
+    const label = 'Kosten';
+    if (run.test) return { id: 'cost', label, state: 'ok', detail: 'Testopdracht: €0,00.' };
+    const used = this.cost(run);
+    const limit = this.deps.usage.limitFor(run.id);
+    const money = (usd: number) => eur(usd, this.deps.settings().eurPerUsd);
+    if (used === undefined) return { id: 'cost', label, state: 'warn', detail: 'Niet alle kosten van deze opdracht zijn bekend.' };
+    if (limit !== undefined && used > limit) return { id: 'cost', label, state: 'warn', detail: `${money(used)}, boven je limiet van ${money(limit)} per opdracht.` };
+    return { id: 'cost', label, state: 'ok', detail: `${money(used)} gebruikt${limit === undefined ? '' : ` van hooguit ${money(limit)}`} voor de hele opdracht.` };
   }
 
   private asset(id: string): Asset | undefined {
@@ -677,6 +799,8 @@ export class ShortFactoryService {
           {
             system: STYLE,
             maxTokens: 9000,
+            // Ideas are a list to choose from: outside full production the cheapest model does that well enough.
+            tier: this.mode(run) === 'full' ? 'standard' : 'fast',
             prompt: `Order from the maker: ${run.order}\nSubject: ${run.topic}\n\n${this.basis(run)}\n${run.market?.videos.length ? `\nPOPULAR PUBLIC VIDEOS AROUND THIS SUBJECT (only to judge interest and competition; never copy a title, story order or format)\n${run.market.videos.map((v) => `- ${v.title} (${v.views} views)`).join('\n')}\n` : ''}\nCome up with 12 different ideas for a Short of ${SF_MIN_SEC} to ${SF_MAX_SEC} seconds${have.length ? `, other than: ${have.join('; ')}` : ''}. ${LANG[run.language]} Prefer strange, visual, funny stories that need no local knowledge and could become a series.\nScore each idea strictly from 1 to 5 on: ${SF_CRITERIA.join(', ')}. reliability = how well the sources carry it. searchInterest, competition, retention, comments and shares are your estimate. For competition, copyrightRisk and monetizationRisk 1 is low (good) and 5 is high. Give the numbers of the sources that carry the idea, as many as really do.\nShape: [{"title":"","angle":"","scores":{${SF_CRITERIA.map((c) => `"${c}":1`).join(',')}},"sources":[1]}]`,
           },
           z.array(ideaSchema).min(1),
@@ -817,10 +941,15 @@ Shape: {"hooks":[${HOOK_SHAPE}],"openings":[{${LOOK_SHAPE}}],"scenes":[${SCENE_S
     const run = this.raw(id);
     const s = this.shortOf(run, shortId);
     const n = Math.min(run.pictures ?? 0, s.scenes.length);
-    if (!n || s.pictured || run.test || !this.deps.images()) return;
+    if (!n || s.pictured || run.test || !this.deps.images() || this.mode(run) === 'free') return;
     for (let k = 0; k < n; k++) {
       const scene = Math.floor((k * s.scenes.length) / n);
       if (this.shortOf(this.raw(id), shortId).scenes[scene].picture) continue;
+      const left = this.deps.usage.leftFor(id);
+      if (left !== undefined && imageUsd(this.deps.settings().images.quality) > left) {
+        this.deps.usage.fallback(`Terugval: ${k} van ${n} AI-achtergronden gemaakt, omdat de kostenlimiet dichtbij is. De andere scènes houden de eigen tekening.`);
+        break;
+      }
       this.step(id, 'voice', `Achtergrond ${k + 1} van ${n} maken: ${s.titles[s.titleIndex]}`);
       try {
         const a = await this.paint(run, s, scene);
@@ -843,7 +972,7 @@ Shape: {"hooks":[${HOOK_SHAPE}],"openings":[{${LOOK_SHAPE}}],"scenes":[${SCENE_S
     const count = Math.min(SF_MAX_PICTURES, Math.max(1, input.count));
     await this.knowModel();
     this.agree(run, count * this.redoUsd(run).picture!, input.costOk);
-    return withUsage({ agentId: 'youtube', jobId: id, purpose: 'Short Factory' }, async () => {
+    return withUsage({ agentId: 'youtube', jobId: id, purpose: 'Short Factory', mode: this.mode(run) }, async () => {
       const made: Asset[] = [];
       for (let i = 0; i < count; i++) made.push(await this.paint(run, s, scene));
       return made;
@@ -899,10 +1028,22 @@ Shape: {"hooks":[${HOOK_SHAPE}],"openings":[{${LOOK_SHAPE}}],"scenes":[${SCENE_S
     return this.deps.videoBlobs.get(sha);
   }
 
+  /** When a paid voice does not fit any more: the voice of this Mac, or only the text. Started lines are finished with the same voice. */
+  private affordableVoice(run: SfRun, s: SfShort): { engine?: VoiceProvider; savedAsText?: boolean } {
+    const engine = this.voiceOf(run);
+    if (!engine?.paid || run.test || s.scenes.some((x) => x.voiceSha)) return { engine };
+    const usd = voiceUsd(s.scenes.reduce((n, x) => n + x.line.length, 0), this.deps.settings().voice.model);
+    const left = this.deps.usage.leftFor(run.id);
+    if (left === undefined || usd <= left || this.deps.usage.paused) return { engine };
+    const free = this.deps.freeVoice();
+    this.deps.usage.fallback(free ? 'Terugval: de gratis stem van je Mac in plaats van de betaalde stem, omdat de kostenlimiet dichtbij is.' : 'Terugval: de voice-over is als tekst bewaard, omdat de kostenlimiet dichtbij is.');
+    return { engine: free, savedAsText: !free };
+  }
+
   private async makeVoice(id: string, shortId: string): Promise<void> {
     const run = this.raw(id);
     const s = this.shortOf(run, shortId);
-    const engine = this.voiceOf(run);
+    const { engine, savedAsText } = this.affordableVoice(run, s);
     let name: string | undefined;
     let problem = '';
     try {
@@ -942,7 +1083,7 @@ Shape: {"hooks":[${HOOK_SHAPE}],"openings":[{${LOOK_SHAPE}}],"scenes":[${SCENE_S
         voice = { state: 'done', provider: `${engine.label} (${name})`, testOnly: engine.testOnly, detail: engine.testOnly ? 'Teststem: alleen om de preview te beoordelen, niet om te publiceren.' : 'Klaar. Mag gepubliceerd worden volgens je abonnement.' };
       }
     } else {
-      voice = { state: 'off', detail: !run.useVoice ? 'Je koos voor een preview zonder stem.' : problem || 'Geen stem beschikbaar. Zie Settings.' };
+      voice = { state: 'off', detail: !run.useVoice ? 'Je koos voor een preview zonder stem.' : savedAsText ? 'De tekst voor de voice-over is bewaard. Kies later "Stem opnieuw" om hem te laten inspreken.' : problem || 'Geen stem beschikbaar. Zie Settings.' };
       scenes = this.silent(scenes);
     }
     this.patchShort(id, shortId, (x) => ({ scenes, voice, captions: captionsFor(scenes), render: { ...x.render, state: 'needed', error: undefined } }));
@@ -1360,6 +1501,11 @@ Shape: {"hooks":[${HOOK_SHAPE}],"openings":[{${LOOK_SHAPE}}],"scenes":[${SCENE_S
     if (this.work.has(id)) throw new ShortFactoryError('De laatste stap loopt nog even af. Probeer het zo opnieuw.', 409);
     if (!run.test && !run.researchId) return this.patch(id, () => ({ status: 'awaiting_approval', error: undefined }), 'Klaar om opnieuw te starten.');
     if (!run.test) this.deps.usage.assertWithinBudget();
+    const max = this.deps.usage.settings().maxRetries;
+    if (run.status === 'failed') {
+      if ((run.retries ?? 0) >= max) throw new ShortFactoryError(`Deze opdracht is al ${max} keer opnieuw geprobeerd. Dat is je maximum (onder Kosten). Start een nieuwe opdracht of verander het onderwerp.`, 409);
+      this.patch(id, (r) => ({ retries: (r.retries ?? 0) + 1 }));
+    }
     this.resumeWork(id, 'Verdergaan', () => this.pipeline(id));
     return this.raw(id);
   }

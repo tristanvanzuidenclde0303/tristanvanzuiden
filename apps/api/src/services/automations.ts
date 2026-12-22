@@ -1,5 +1,5 @@
 import { automationToolProblems } from '@sbos/types';
-import { withUsage } from './usage';
+import { currentTask, withUsage } from './usage';
 import { AUTOMATION_TOOLS } from '@sbos/types';
 import type { AgentId, AutomationDefinition, AutomationDraftRef, AutomationRun, AutomationSettings, AutomationTrigger, BrainEntity, ChannelStats, ContentDraft, PlannedVideo, ResearchReport, SchedulerState } from '@sbos/types';
 import { newId, type ToolRegistry } from '@sbos/agent-core';
@@ -317,7 +317,7 @@ export class AutomationService {
     const ranToday = this.runs().filter((r) => localDay(new Date(r.startedAt)) === today).length;
     if (ranToday >= this.limits.maxRunsPerDay()) throw Object.assign(new Error(`Vandaag zijn al ${ranToday} automations gedraaid; het maximum is ${this.limits.maxRunsPerDay()} per dag (instelling onder Kosten).`), { status: 429 });
     this.inFlight.add(id);
-    const run: AutomationRun = { id: newId('run'), automationId: id, trigger, startedAt: this.now().toISOString(), status: 'running', createdDrafts: [], drafts: [], summary: '' };
+    const run: AutomationRun = { id: currentTask() ?? newId('run'), automationId: id, trigger, startedAt: this.now().toISOString(), status: 'running', createdDrafts: [], drafts: [], summary: '' };
     this.store.putDocument(COLLECTIONS.automationRuns, run);
     try {
       // Booked on the agent the job works for, so each agent's costs include its automations.

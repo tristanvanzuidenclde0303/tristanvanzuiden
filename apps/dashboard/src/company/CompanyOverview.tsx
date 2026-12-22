@@ -6,7 +6,7 @@ import { useApi } from '../useApi';
 import { SectionHeader } from '../components/common';
 import { AgentTile, Progress } from './AgentCard';
 import { AgendaCard } from '../home/AgendaCard';
-import { JOB_STATUS, PRIORITY, usageLine, usd, when } from './labels';
+import { JOB_STATUS, PRIORITY, usageLine, money, when } from './labels';
 import '../home/home.css';
 import './company.css';
 
@@ -78,8 +78,8 @@ export function CompanyOverview({ mode, status, navigate }: SectionProps) {
               </button>
             </li>
             <li className={`kpi sig--${data.usage.overBudget ? 'rose' : 'teal'}`}>
-              <span className="kpi__value">{usd(data.usage.today.costUsd)}</span>
-              <span className="kpi__label">modelkosten vandaag{data.usage.dailyBudgetUsd ? ` van ${usd(data.usage.dailyBudgetUsd)}` : ''}</span>
+              <span className="kpi__value">{money(data.usage.today.costUsd)}</span>
+              <span className="kpi__label">modelkosten vandaag{data.usage.dailyBudgetUsd ? ` van ${money(data.usage.dailyBudgetUsd)}` : ''}</span>
             </li>
           </ul>
 
@@ -183,19 +183,19 @@ export function CompanyOverview({ mode, status, navigate }: SectionProps) {
               </p>
               <p className="small">
                 <strong>Deze maand:</strong> {usageLine(data.usage.month)}
-                {data.usage.monthlyBudgetUsd ? ` (budget ${usd(data.usage.monthlyBudgetUsd)})` : ''}
+                {data.usage.monthlyBudgetUsd ? ` (budget ${money(data.usage.monthlyBudgetUsd)})` : ''}
               </p>
               {data.usage.byAgent.length > 0 && (
                 <ul className="side-list small">
                   {data.usage.byAgent.map((b) => (
                     <li key={b.agentId} className="side-list__row">
                       <span>{b.agentId === 'other' ? 'Studio’s en overig' : names.get(b.agentId)}</span>
-                      <span className="mono">{usd(b.usage.costUsd)}</span>
+                      <span className="mono">{money(b.usage.costUsd)}</span>
                     </li>
                   ))}
                 </ul>
               )}
-              {!data.usage.dailyBudgetUsd && !data.usage.monthlyBudgetUsd && <p className="muted small">Geen budget ingesteld. Zet MODEL_DAILY_BUDGET_USD of MODEL_MONTHLY_BUDGET_USD in .env om een grens te trekken.</p>}
+              {!data.usage.dailyBudgetUsd && !data.usage.monthlyBudgetUsd && <p className="muted small">Geen budget ingesteld. Stel onder Kosten een grens in.</p>}
               <p className="muted small">{data.usage.priceNote}</p>
             </section>
 

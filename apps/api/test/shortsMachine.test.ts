@@ -146,6 +146,7 @@ describe('Short Factory: trial, paid services and the way to YouTube', () => {
   it('allows three at once only after a trial with one Short went well', async () => {
     const { app } = online({});
     app.store.deleteDocument(SHORT_FACTORY, 'proef');
+    app.usage.updateSettings({ mode: 'full' });
     await expect(app.shortFactory.create({ order: 'Make 3 Shorts about strange knights' })).rejects.toThrow(/proef met één Short/);
     const made = await app.shortFactory.create({ order: 'Make 3 Shorts about strange knights', pilot: true, count: 3 });
     expect(made).toMatchObject({ pilot: true, count: 1, language: 'en' });

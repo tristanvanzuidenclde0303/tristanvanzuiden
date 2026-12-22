@@ -60,6 +60,10 @@ export interface ResearchResult {
 export interface ModelProvider {
   readonly id: string;
   readonly demo: boolean;
+  /** Model name per task weight, to work out costs before a call. */
+  readonly models?: Record<ModelTier, string>;
+  /** Where web research goes when that is not the provider's own search. */
+  researchInfo?(): { target: string; sends: string } | undefined;
   /** Real connection check; must not cost tokens. */
   check(): Promise<ProviderCheck>;
   generate(request: GenerateRequest): Promise<GenerateResult>;

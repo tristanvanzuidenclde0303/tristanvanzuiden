@@ -4,6 +4,8 @@ import { Button, Chip, ErrorState, Field, LoadingState, Panel } from '@sbos/ui';
 import { api } from '../api';
 import { formatDate } from '../components/common';
 import { useAction, useApi } from '../useApi';
+import { Billing } from '../costs/Payments';
+import { Wizard } from './Wizard';
 import './connectors.css';
 
 type Tone = 'neutral' | 'amber' | 'rose' | 'mint' | 'blue' | 'violet';
@@ -37,6 +39,7 @@ function Row({ connector: c, settings, onChanged }: { connector: Connector; sett
   const test = useAction(api.testConnector);
   const update = useAction(api.updateConnector);
   const [open, setOpen] = useState(false);
+  const [guide, setGuide] = useState(false);
   const status: ConnectorStatus = test.busy ? 'testing' : c.status;
   const rate = settings?.eurPerUsd;
   const euros = c.dailyLimitUsd === undefined ? '' : (c.dailyLimitUsd * (rate ?? 0.934)).toFixed(2).replace('.', ',');
@@ -64,6 +67,32 @@ function Row({ connector: c, settings, onChanged }: { connector: Connector; sett
               <div>
                 <dt>Kosten</dt>
                 <dd>{c.cost}</dd>
+              </div>
+              <div>
+                <dt>Prijsmodel</dt>
+                <dd>{c.priceModel}</dd>
+              </div>
+              {!!c.usdPerUse?.high && (
+                <div>
+                  <dt>Verwacht</dt>
+                  <dd>
+                    {eur(c.usdPerUse.low, rate)} tot {eur(c.usdPerUse.high, rate)} {c.usdPerUse.per}
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>Versie</dt>
+                <dd>{c.version}</dd>
+              </div>
+              {c.scopes.length > 0 && (
+                <div>
+                  <dt>Rechten</dt>
+                  <dd>{c.scopes.join(', ')}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Zonder deze dienst</dt>
+                <dd>{c.fallback}</dd>
               </div>
               <div>
                 <dt>Limieten</dt>
@@ -96,22 +125,10 @@ function Row({ connector: c, settings, onChanged }: { connector: Connector; sett
                 </div>
               )}
             </dl>
-            {c.steps.length > 0 && c.status !== 'connected' && (
-              <details>
-                <summary className="small">Zo stel je dit in</summary>
-                <ol className="small">
-                  {c.steps.map((s) => (
-                    <li key={s}>{s}</li>
-                  ))}
-                </ol>
-                {c.link && (
-                  <a className="small" href={c.link} target="_blank" rel="noreferrer noopener">
-                    Open de website van deze dienst
-                  </a>
-                )}
-              </details>
-            )}
             <div className="inline-actions">
+              <Button small aria-expanded={guide} onClick={() => setGuide(!guide)}>
+                {c.status === 'connected' ? 'Stap voor stap nalopen' : 'Verbinden, stap voor stap'}
+              </Button>
               {c.canTest && (
                 <Button small disabled={test.busy} onClick={() => void test.run(c.id).then(onChanged)}>
                   {test.busy ? 'Verbinding testen…' : 'Test verbinding (gratis)'}
@@ -140,6 +157,8 @@ function Row({ connector: c, settings, onChanged }: { connector: Connector; sett
               )}
             </div>
             {(test.error ?? update.error) && <ErrorState error={(test.error ?? update.error)!} />}
+            {guide && <Wizard connector={c} onChanged={onChanged} onClose={() => setGuide(false)} />}
+            <Billing connector={c} here />
             {c.id === 'elevenlabs' && settings && <VoiceForm key={JSON.stringify(settings.voice)} voice={settings.voice} hasKey={c.status !== 'not_configured'} onSaved={onChanged} />}
             {c.id === 'openai-images' && settings && <QualityForm settings={settings} onSaved={onChanged} />}
             {(c.id === 'openverse' || c.id === 'pexels') && c.enabled && <StockSearch provider={c.id} />}

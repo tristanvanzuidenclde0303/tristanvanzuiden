@@ -1,6 +1,7 @@
 import {
   JOB_DONE,
   JOB_PRIORITIES,
+  eur,
   type AgentId,
   type ApprovalRequest,
   type CommandRun,
@@ -12,6 +13,7 @@ import {
   type JobSummary,
   type RunStep,
   type SpeechCheck,
+  type ProductionMode,
 } from '@sbos/types';
 import { newId, type AgentRegistry, type ToolRegistry } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
@@ -57,6 +59,8 @@ export interface JobDeps {
   demoMode: boolean;
   /** Agents you paused; optional so older callers keep working. */
   agentPause?: AgentPause;
+  /** What one step costs (US dollars); undefined when the price is unknown. */
+  stepUsd?(tool: string, input: unknown, mode: ProductionMode): Promise<{ low: number; high: number } | undefined>;
 }
 
 /** Jobs that are still moving (and can therefore be paused). */
@@ -64,13 +68,14 @@ const ACTIVE: readonly JobStatus[] = ['queued', 'scheduled', 'running', 'awaitin
 
 /**
  * The task queue Jarvis fills. A job is a planned command assigned to one agent; a plan that
- * needs several agents becomes a parent job with ordered child jobs. One job runs at a time,
- * step by step through the tool registry, so approvals, risk rules and logs stay exactly as
+ * needs several agents becomes a parent job with ordered child jobs. Agents work side by side up to
+ * your limit, each on one job, step by step through the tool registry, so approvals, risk rules and logs stay exactly as
  * they are for commands. Pausing and cancelling take effect between steps.
  */
 export class JobService {
   private timer?: NodeJS.Timeout;
-  private busy = false;
+  /** Jobs running now, with the agent that does them. */
+  private readonly running = new Map<string, AgentId>();
   private runnerOn = true;
 
   constructor(private readonly deps: JobDeps) {
@@ -372,16 +377,21 @@ export class JobService {
     this.promoteDue();
     this.settleParents();
     // Global pause: nothing new starts (a step that is already running finishes).
-    if (!this.runnerOn || this.busy || this.deps.usage.paused) return undefined;
-    const next = this.nextRunnable();
-    if (!next) return undefined;
-    this.busy = true;
-    try {
-      return await this.run(next.id);
-    } finally {
-      this.busy = false;
-      this.settleParents();
+    if (!this.runnerOn || this.deps.usage.paused) return undefined;
+    const max = this.deps.usage.settings().maxParallelAgents;
+    const started: Promise<Job>[] = [];
+    while (this.running.size < max) {
+      const next = this.nextRunnable();
+      if (!next) break;
+      this.running.set(next.id, next.agentId);
+      started.push(this.run(next.id).finally(() => this.running.delete(next.id)));
     }
+    if (!started.length) return undefined;
+    const [first] = await Promise.all(started);
+    this.settleParents();
+    // A finished step can free the next one; do not wait for the next tick.
+    this.kick();
+    return first;
   }
 
   /** Runs everything that can run now (tests, and "Nu uitvoeren"). */
@@ -395,8 +405,9 @@ export class JobService {
   }
 
   private nextRunnable(): Job | undefined {
+    const busy = new Set(this.running.values());
     return this.list()
-      .filter((j) => j.status === 'queued' && !j.childIds.length && !this.isAgentPaused(j.agentId) && this.dependencyDone(j))
+      .filter((j) => j.status === 'queued' && !j.childIds.length && !this.running.has(j.id) && !busy.has(j.agentId) && !this.isAgentPaused(j.agentId) && this.dependencyDone(j))
       .sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.createdAt.localeCompare(b.createdAt))[0];
   }
 
@@ -452,12 +463,15 @@ export class JobService {
           return next;
         });
       }
+      const usd = this.deps.demoMode ? undefined : await this.deps.stepUsd?.(step.tool, step.input, job.mode ?? this.deps.usage.settings().mode);
+      const why = usd?.high ? this.noRoom(job, usd.low) : undefined;
+      if (why) return this.pauseForCosts(id, step, why);
       const ran = job.steps.filter((s) => s.status === 'done').length;
       if (ran >= this.deps.usage.settings().maxStepsPerJob) return this.fail(id, step, 'Het maximum aantal stappen per opdracht is bereikt.');
       job = this.setStep(id, step.id, { status: 'running', startedAt: this.iso() });
       this.patch(id, (j) => (this.note(j, j.agentId, `Stap: ${step.label}.`), j));
       const sourceOrigin: Extract<DataOrigin, 'user' | 'demo'> = this.deps.demoMode ? 'demo' : 'user';
-      const result = await withUsage({ agentId: job.agentId, jobId: id, purpose: `Opdracht "${job.title}"` }, () =>
+      const result = await withUsage({ agentId: job.agentId, jobId: id, mode: job.mode, purpose: `Opdracht "${job.title}"`, note: (text) => void this.patch(id, (j) => this.note({ ...j }, 'systeem', text, 'warning')) }, () =>
         this.deps.registry.execute(step.tool, step.input, {
           requestedBy: job.source === 'automation' ? 'automation' : 'user',
           rationale: `Opdracht "${job.title}" door ${agent.name}.`,
@@ -471,11 +485,50 @@ export class JobService {
           return this.withProgress(next);
         });
       }
+      // The limit was reached while this step asked for more: nothing is lost, it waits.
+      const stopped = result.status === 'error' && usd?.high ? this.noRoom(this.get(id), 0) : undefined;
+      if (stopped) return this.pauseForCosts(id, step, stopped);
       if (result.status === 'error') return this.fail(id, step, result.error, result.logId);
       job = this.setStep(id, step.id, { status: 'done', finishedAt: this.iso(), origin: result.origin, logId: result.logId });
       this.patch(id, (j) => ({ ...j, result: describe(j.steps.find((s) => s.id === step.id)!, result.data, result.origin) }));
     }
     return this.complete(id);
+  }
+
+  /** Why the next paid step may not start: the budget, or the limit per task over all parts together. */
+  private noRoom(job: Job, usd: number): string | undefined {
+    const { usage } = this.deps;
+    const family = job.parentId ? this.get(job.parentId) : job;
+    const spent = [family.id, ...family.childIds].reduce((n, x) => n + (usage.totalsForJob(x).costUsd ?? 0), 0);
+    const limit = usage.limitFor(family.id);
+    if (limit !== undefined && spent > 0 && spent + usd >= limit) return `De kostenlimiet per opdracht (${eur(limit, usage.rate)}) is bijna of helemaal bereikt.`;
+    return usage.blockedReason(job.id, usd);
+  }
+
+  /** Between two steps, never in one: what is done stays, the paid step waits until there is room again. */
+  private pauseForCosts(id: string, step: RunStep, why: string): Job {
+    return this.patch(id, (j) => {
+      const steps = j.steps.map((s) => (s.id === step.id ? { ...s, status: 'pending' as const } : s));
+      const names = (state: RunStep['status']) => steps.filter((s) => s.status === state).map((s) => s.label).join(', ') || 'nog niets';
+      const next: Job = { ...j, status: 'paused', usage: this.deps.usage.totalsForJob(id), steps };
+      this.note(next, 'systeem', `Gepauzeerd vóór "${step.label}". ${why} Klaar: ${names('done')}. Wacht: ${names('pending')}. Kies Hervatten als er weer ruimte is.`, 'warning');
+      return this.withProgress(next);
+    });
+  }
+
+  /** The job that waits for this approval, so its costs count toward that job. */
+  jobFor(approvalId: string): string | undefined {
+    return this.list().find((j) => j.steps.some((s) => s.approvalId === approvalId))?.id;
+  }
+
+  modeFor(approvalId: string): ProductionMode | undefined {
+    const id = this.jobFor(approvalId);
+    return id ? this.get(id).mode : undefined;
+  }
+
+  /** The cost mode for a job and its parts. */
+  setMode(id: string, mode: ProductionMode): void {
+    for (const x of [id, ...this.get(id).childIds]) this.patch(x, (j) => ({ ...j, mode }));
   }
 
   private complete(id: string): Job {
@@ -564,6 +617,8 @@ export class JobService {
       else if (children.every((c) => JOB_DONE.includes(c.status))) status = 'cancelled';
       else if (children.some((c) => c.status === 'awaiting_approval')) status = 'awaiting_approval';
       else if (children.some((c) => c.status === 'running')) status = 'running';
+      // A part that waits for budget (or for you) stops the parts after it, so the whole job waits and can be resumed in one go.
+      else if (children.some((c) => c.status === 'paused')) status = 'paused';
       else if (parent.status !== 'paused') status = children.some((c) => c.status === 'queued') ? 'queued' : children.some((c) => c.status === 'scheduled') ? 'scheduled' : parent.status;
       if (status === parent.status && progress === parent.progress) continue;
       this.patch(parent.id, (j) => {

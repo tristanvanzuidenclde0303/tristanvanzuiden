@@ -257,7 +257,7 @@ describe('Short Factory: live order with a scripted model', () => {
     const ctx = await startServer({}, { mode: 'live', providers: { model: scripted().model } });
     const { json: made } = await ctx.call('POST', '/api/short-factory', { order: 'Maak 1 short over vreemde ridders', useVoice: false });
     const { json: waiting } = await ctx.call('POST', `/api/short-factory/${made.id}/start`, {});
-    await ctx.call('POST', `/api/approvals/${waiting.approvalId}/approve`, {});
+    await ctx.call('POST', `/api/approvals/${waiting.approvalId}/approve`, {}, { 'x-cost-ok': '5' });
     await ctx.call('GET', `/api/short-factory/${made.id}`);
     const run = await ctx.app.shortFactory.idle(made.id);
     expect(run.status).toBe('render');

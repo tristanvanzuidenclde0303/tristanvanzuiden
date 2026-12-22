@@ -5,7 +5,7 @@ import { ConnectorCenter } from '../src/connectors/ConnectorCenter';
 import { GrowthPanel } from '../src/youtube/Growth';
 
 const connector = (over: Partial<Connector>): Connector => ({
-  id: 'elevenlabs', name: 'ElevenLabs', role: 'Engelse stem', status: 'setup_required', detail: 'De sleutel staat klaar.', paid: 'paid', cost: '€0,05 per Short', limits: 'Je abonnement', agents: ['video'], skills: [], missing: [], enabled: false, canSwitch: true, canTest: true, dailyLimitUsd: 1, spentTodayUsd: 0, steps: ['Maak een account.'], ...over,
+  id: 'elevenlabs', name: 'ElevenLabs', role: 'Engelse stem', status: 'setup_required', detail: 'De sleutel staat klaar.', paid: 'paid', cost: '€0,05 per Short', limits: 'Je abonnement', agents: ['video'], skills: [], missing: [], enabled: false, canSwitch: true, canTest: true, dailyLimitUsd: 1, spentTodayUsd: 0, steps: ['Maak een account.'], version: 'API v1', priceModel: 'Per teken', scopes: [], settings: [{ name: 'ELEVENLABS_API_KEY', filled: true }], fallback: 'De stem van je Mac.', canTry: false, ...over,
 });
 
 function open(list: Connector[]) {

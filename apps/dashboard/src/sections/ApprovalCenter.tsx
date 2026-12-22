@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ApprovalRequest, ApprovalStatus } from '@sbos/types';
+import { eur, type ApprovalRequest, type ApprovalStatus } from '@sbos/types';
 import { Button, Chip, EmptyState, ErrorState, LoadingState, Panel, RiskBadge } from '@sbos/ui';
 import { api } from '../api';
 import { useAction, useApi } from '../useApi';
@@ -62,6 +62,8 @@ export function ApprovalCard({ approval, onDone }: { approval: ApprovalRequest; 
   const busy = approve.busy || reject.busy || retry.busy;
   const isDiff = approval.preview?.includes('\n+++ ') || approval.preview?.startsWith('--- ');
   const d = approval.details;
+  const check = approval.check;
+  const cost = check?.cost;
   const error = approve.error ?? reject.error ?? retry.error;
   const titleId = `apr-${approval.id}`;
   return (
@@ -99,9 +101,37 @@ export function ApprovalCard({ approval, onDone }: { approval: ApprovalRequest; 
             'geen'
           )}
         </dd>
+        {check && (
+          <>
+            {check.title && (
+              <>
+                <dt>Titel</dt>
+                <dd>{check.title}</dd>
+                <dt>Beschrijving</dt>
+                <dd className="approval__text">{check.description || 'geen'}</dd>
+              </>
+            )}
+            <dt>Connector</dt>
+            <dd>{check.connector}</dd>
+            <dt>Verwachte kosten</dt>
+            <dd>
+              {cost ? (cost.unknown ?? `${eur(cost.low, cost.eurPerUsd)} tot ${eur(cost.high, cost.eurPerUsd)}`) : '€0,00'}
+              {cost?.overLimit && <Chip tone="amber">boven je taaklimiet</Chip>}
+            </dd>
+            <dt>Rechten</dt>
+            <dd>
+              <Chip tone={check.rights.ok ? 'mint' : 'amber'}>{check.rights.ok ? 'in orde' : 'let op'}</Chip> {check.rights.text}
+            </dd>
+          </>
+        )}
         <dt>Risico</dt>
         <dd>
           <RiskBadge risk={approval.risk} />
+          {check?.risks.map((r) => (
+            <p key={r} className="small">
+              {r}
+            </p>
+          ))}
         </dd>
         <dt>Waarom</dt>
         <dd>{approval.rationale}</dd>
@@ -145,7 +175,7 @@ export function ApprovalCard({ approval, onDone }: { approval: ApprovalRequest; 
             <input className="ui-input" value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           <div className="row">
-            <Button variant="approve" disabled={busy} onClick={async () => (await approve.run(approval.id, note || undefined)) && onDone()}>
+            <Button variant="approve" disabled={busy} onClick={async () => (await approve.run(approval.id, note || undefined, cost?.high)) && onDone()}>
               {approve.busy ? 'Uitvoeren…' : 'Goedkeuren en uitvoeren'}
             </Button>
             <Button variant="danger" disabled={busy} onClick={async () => (await reject.run(approval.id, note || undefined)) && onDone()}>

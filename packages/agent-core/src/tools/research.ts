@@ -89,7 +89,9 @@ export const webSearch = defineTool({
   }),
   summarize: (input) => `Op internet zoeken: ${input.question.slice(0, 100)}`,
   editable: [{ key: 'question', label: 'Zoekvraag' }],
-  async details(input) {
+  async details(input, deps) {
+    const free = deps.model.researchInfo?.();
+    if (free) return { action: 'Bronnen zoeken op internet en samenvatten', target: free.target, sends: `${free.sends} Je vraag: "${input.question}".`, files: [] };
     return {
       action: `Op internet zoeken en de bronnen samenvatten (hoogstens ${input.maxSearches} zoekopdrachten)`,
       target: 'Zoektool van Anthropic',

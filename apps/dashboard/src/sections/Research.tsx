@@ -43,7 +43,7 @@ export function Research({ navigate, mode }: SectionProps) {
     <div className="stack research">
       <SectionHeader
         title="Research"
-        intro="Onderzoek met bronnen, waarbij conclusies en aannames apart staan. Er wordt pas gezocht als jij de zoekopdracht goedkeurt; elke zoekopdracht kost $0,01 plus tokens."
+        intro="Onderzoek met bronnen, waarbij conclusies en aannames apart staan. Er wordt pas gezocht als jij de zoekopdracht goedkeurt; de kosten staan bij het verzoek."
       />
       <Ask onAsked={refresh} limit={s ? `Vandaag ${usage.data!.searchesToday} van maximaal ${s.maxWebSearchesPerDay} zoekopdrachten · hoogstens ${s.maxSearchesPerResearch} per vraag` : undefined} />
 

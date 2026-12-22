@@ -1,5 +1,6 @@
 import {
   JOB_DONE,
+  eur,
   type AgentState,
   type AgentStatus,
   type AgentTool,
@@ -227,11 +228,12 @@ export class CompanyService {
     if (usage.settings.paused) out.push({ level: 'warning', text: 'Second Brain OS staat op pauze: er gaat niets naar het taalmodel en er start geen nieuwe opdracht.', link });
     for (const [name, lvl, budget] of [
       ['dagbudget', usage.dailyLevel, usage.dailyBudgetUsd],
+      ['weekbudget', usage.weeklyLevel, usage.weeklyBudgetUsd],
       ['maandbudget', usage.monthlyLevel, usage.monthlyBudgetUsd],
     ] as const) {
-      if (lvl === 100) out.push({ level: 'error', text: `Je ${name} ($${budget}) is op: nieuwe modelaanroepen worden geweigerd tot de limiet verandert of de periode voorbij is.`, link });
-      else if (lvl === 80) out.push({ level: 'warning', text: `80% van je ${name} ($${budget}) is gebruikt.`, link });
-      else if (lvl === 50) out.push({ level: 'info', text: `50% van je ${name} ($${budget}) is gebruikt.`, link });
+      if (lvl === 100) out.push({ level: 'error', text: `Je ${name} (${eur(budget ?? 0, usage.eurPerUsd)}) is op: nieuwe modelaanroepen worden geweigerd tot de limiet verandert of de periode voorbij is.`, link });
+      else if (lvl === 80) out.push({ level: 'warning', text: `80% van je ${name} (${eur(budget ?? 0, usage.eurPerUsd)}) is gebruikt.`, link });
+      else if (lvl === 50) out.push({ level: 'info', text: `50% van je ${name} (${eur(budget ?? 0, usage.eurPerUsd)}) is gebruikt.`, link });
     }
     void overBudget;
     for (const c of connections.filter((c) => c.state === 'error')) out.push({ level: 'warning', text: `${c.provider}: ${c.detail}`, link: { label: 'Instellingen', section: 'settings' } });

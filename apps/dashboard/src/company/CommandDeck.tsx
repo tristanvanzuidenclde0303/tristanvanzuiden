@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import type { AgentState, Job, UsageOverview } from '@sbos/types';
 import { api } from '../api';
 import { useAction } from '../useApi';
-import { usd } from './labels';
+import { money } from './labels';
 
 /** The numbers on top of the Agents page, and the three buttons you need most. Everything comes from the API. */
 export function DeckStats({ agents, jobs, usage, onChanged, onNew }: { agents: AgentState[]; jobs: Job[] | undefined; usage: UsageOverview | undefined; onChanged: () => void; onNew: () => void }) {
@@ -30,7 +30,7 @@ export function DeckStats({ agents, jobs, usage, onChanged, onNew }: { agents: A
         </div>
         <div className="deck__stat">
           <dt>API-kosten vandaag</dt>
-          <dd>{usage ? (cost === undefined ? 'onbekend' : usd(cost)) : '–'}</dd>
+          <dd>{usage ? (cost === undefined ? 'onbekend' : money(cost)) : '–'}</dd>
         </div>
       </dl>
       <div className="deck__actions">
