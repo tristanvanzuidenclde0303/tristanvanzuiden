@@ -45,6 +45,8 @@ export interface Indicators {
   atr: number[];
   volume20: number[];
   atrPct100: number[];
+  /** The same market on longer candles, per length in minutes. */
+  up?: Record<number, Indicators>;
 }
 
 /** All indicators at once. Each value only uses its own candle and the ones before it. */

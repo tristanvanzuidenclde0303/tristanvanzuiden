@@ -29,7 +29,7 @@ import { api } from '../api';
 import { useAction, useApi } from '../useApi';
 import { formatDate } from '../components/common';
 import { money } from './panels';
-import { Office, RoadToReal, StartPanel } from './office';
+import { Office, RoadToReal, StartPanel, mainAccount } from './office';
 
 type Tone = 'neutral' | 'cyan' | 'violet' | 'amber' | 'rose' | 'mint';
 const nf = (n: number | undefined, d = 2) => (n === undefined || !Number.isFinite(n) ? '—' : n.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -526,14 +526,15 @@ const ICT_WORDS: [string, string][] = [
   ['Kill zone', 'De drukste uren, in New Yorkse tijd: Londen 2–5 uur, ochtend 7–11 uur en middag 14–15 uur.'],
   ['SMT', 'Twee markten die normaal samen bewegen, doen het even niet, zoals Nasdaq en S&P 500. Alleen in het TradingView-script.'],
 ];
-export const ICT_ACCOUNT = { name: 'Nasdaq en goud', currency: 'USD' as const, instruments: ['QQQXUSD', 'PAXGUSD'], feePct: 0.01, slippagePct: 0.02 };
+export const ICT_ACCOUNT = { name: 'Nasdaq en goud', currency: 'USD' as const, instruments: ['NAS100USD', 'XAUUSD'], feePct: 0.003, slippagePct: 0.005 };
+const TREND = { 1: 'omhoog', [-1]: 'omlaag', 0: 'onduidelijk' } as const;
 
 /** Where each market is in the ICT model, step by step. */
 function IctPanel({ o, reload }: { o: TradingBotOverview; reload: () => void }) {
-  const ict = useApi(() => api.botIct(), []);
+  const ict = useApi(() => api.botIct(), [], 60_000);
   const make = useAction(api.createBotAccount);
   const markets = ict.data?.markets ?? [];
-  const has = ICT_ACCOUNT.instruments.every((i) => o.accounts.some((a) => a.instruments.includes(i)));
+  const has = !!mainAccount(o);
   return (
     <Panel title="ICT nu" actions={ict.data && <Chip tone={ict.data.killZone ? 'amber' : 'neutral'}>{ict.data.killZone ? `kill zone: ${ict.data.killZone}` : 'geen kill zone'}</Chip>}>
       {ict.loading && <LoadingState />}
@@ -548,6 +549,16 @@ function IctPanel({ o, reload }: { o: TradingBotOverview; reload: () => void }) 
                 <summary>
                   <strong>{instrumentName(m.instrument)}</strong>{' '}
                   <span className="muted small">{m.error ?? `${nf(m.price)}, ${met} van ${m.steps.length} stappen${m.plan ? (met === m.steps.length ? ': mogelijke instap' : ': bijna') : ''}`}</span>
+                  {m.trends && (
+                    <span className="chips">
+                      {m.trends.map((t) => (
+                        <Chip key={t.timeframe} tone={t.direction === 1 ? 'mint' : t.direction === -1 ? 'rose' : 'neutral'}>
+                          {timeframeLabel(t.timeframe)} {TREND[t.direction]}
+                        </Chip>
+                      ))}
+                      <Chip>instap op {timeframeLabel(m.timeframe ?? 1)}</Chip>
+                    </span>
+                  )}
                 </summary>
                 <ul className="trading-list">
                   {m.steps.map((s) => (
@@ -582,7 +593,7 @@ function IctPanel({ o, reload }: { o: TradingBotOverview; reload: () => void }) 
         <summary>Wat betekenen deze woorden?</summary>
         <dl className="run__plan">{ICT_WORDS.map(([w, t]) => <div key={w} className="ict__word"><dt>{w}</dt><dd>{t}</dd></div>)}</dl>
       </details>
-      <p className="muted small">Uurcandles, alleen stijgingen. Een vinkje is geen zekerheid: ook een compleet plaatje verliest vaak.</p>
+      <p className="muted small">Van groot naar klein: 4 uur en 1 uur voor de richting, 15 minuten voor de liquiditeit, 1 of 2 minuten voor de instap. Alleen stijgingen. Een vinkje is geen zekerheid: ook een compleet plaatje verliest vaak.</p>
     </Panel>
   );
 }
@@ -603,14 +614,14 @@ function StrategyCard({ s, o, refresh }: { s: StrategyView; o: TradingBotOvervie
         <label className="small">
           Candles van{' '}
           <select className="ui-input ui-input--inline" value={timeframe} onChange={(e) => setTimeframe(Number(e.target.value))}>
-            {[15, 60, 240, 1440].map((t) => (
+            {(s.timeframe < 15 ? [1, 2, 5] : [15, 60, 240, 1440]).map((t) => (
               <option key={t} value={t}>
                 {timeframeLabel(t)}
               </option>
             ))}
           </select>
         </label>
-        {o.accounts.length > 1 && (
+        {o.accounts.length > 1 && s.timeframe >= 15 && (
           <label className="small">
             Markten van{' '}
             <select className="ui-input ui-input--inline" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
@@ -622,7 +633,7 @@ function StrategyCard({ s, o, refresh }: { s: StrategyView; o: TradingBotOvervie
             </select>
           </label>
         )}
-        <Button small variant={b ? 'default' : 'primary'} disabled={test.busy || o.source.state === 'off'} onClick={async () => (await test.run(s.id, { accountId, timeframe: timeframe as 15 | 60 | 240 | 1440 })) && refresh()}>
+        <Button small variant={b ? 'default' : 'primary'} disabled={test.busy || o.source.state === 'off'} onClick={async () => (await test.run(s.id, { accountId, timeframe })) && refresh()}>
           {test.busy ? 'Bezig met testen' : 'Backtest doen (gratis)'}
         </Button>
         {o.source.state === 'off' && <span className="muted small">Zet eerst de koersen aan bij Overzicht.</span>}

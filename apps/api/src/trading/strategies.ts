@@ -1,6 +1,6 @@
 import type { SetupCondition } from '@sbos/types';
 import { isWild, range, type Indicators } from './analysis';
-import { ictConditions, ictLevels } from './ict';
+import { fastConditions, fastLevels, ictConditions, ictLevels } from './ict';
 
 export type Params = Record<string, number>;
 
@@ -11,6 +11,10 @@ export interface Strategy {
   goal: string;
   /** Candle length in minutes. */
   timeframe: number;
+  /** Longer candles the rules also look at. */
+  higher?: number[];
+  /** Only for these markets; empty means all of your account. */
+  markets?: string[];
   version: string;
   changedAt: string;
   params: Params;
@@ -31,7 +35,33 @@ const c = (label: string, met: boolean): SetupCondition => ({ label, met });
 const byAtr = (x: Indicators, i: number, p: Params) => ({ stop: x.close[i] - p.stopAtr * x.atr[i], target: x.close[i] + p.targetAtr * x.atr[i] });
 const COMMON = ['Geen trade bij extreem grote bewegingen', 'Alleen kopen (long): zonder hefboom kun je niet op een daling inzetten'];
 
+export const ICT_MARKETS = ['NAS100USD', 'XAUUSD'];
+/** ICT from big to small: direction on 4 hours and 1 hour, liquidity on 15 minutes, entry on 1 or 2 minutes. */
+const fastIct = (timeframe: 1 | 2): Strategy => ({
+  id: `ict-${timeframe}m`,
+  name: `ICT met instap op ${timeframe} ${timeframe === 1 ? 'minuut' : 'minuten'}`,
+  goal: 'Richting op 4 uur en 1 uur, liquiditeit op 15 minuten, en dan instappen op de kleine chart.',
+  timeframe,
+  higher: [15, 60, 240],
+  markets: ICT_MARKETS,
+  version: '1.0.0',
+  changedAt: '2026-12-22',
+  params: { rr: 2 },
+  grid: { rr: [1.5, 2, 3] },
+  maxBars: 120 / timeframe,
+  entry: 'Instappen op de volgende candle als alle negen voorwaarden kloppen.',
+  exit: 'Uitstappen op stop, doel of na 2 uur.',
+  stop: 'Net onder de bodem waar de liquiditeit is gepakt',
+  target: '2× het risico boven de instap',
+  exclusions: [...COMMON, 'Niet in het weekend en niet buiten de kill zones', 'ICT heeft geen officiële vaste regels: dit is een meetbare versie ervan', 'SMT wordt hier niet gemeten; dat zit alleen in het TradingView-script'],
+  conditions: (x, i, p) => (void p, [...fastConditions(x, i), c('De markt beweegt niet extreem', !isWild(x, i))]),
+  levels: (x, i, p) => fastLevels(x, i, p.rr),
+  leave: () => false,
+});
+
 export const STRATEGIES: Strategy[] = [
+  fastIct(1),
+  fastIct(2),
   {
     id: 'trend-volgen',
     name: 'Trend volgen',
@@ -112,7 +142,7 @@ export const STRATEGIES: Strategy[] = [
   },
   {
     id: 'ict',
-    name: 'ICT: sweep, MSS en FVG',
+    name: 'ICT op uurcandles',
     goal: 'Instappen nadat stops onder een oude bodem zijn gepakt, de koers draait en daarna terugkomt in een gat.',
     timeframe: 60,
     version: '1.0.0',

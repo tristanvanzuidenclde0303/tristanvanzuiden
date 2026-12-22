@@ -178,6 +178,103 @@ export class KrakenMarketData implements MarketDataProvider {
   }
 }
 
+/** Follow the Nasdaq 100 and the gold price all day. Kraken's tokens stand still most minutes, so they are no use below 15 minutes. */
+const HYPERLIQUID: Record<string, string> = { NAS100USD: 'xyz:XYZ100', XAUUSD: 'xyz:GOLD' };
+
+/** Nasdaq 100 and gold from Hyperliquid's public info endpoint: no key, no account, and this class can only read. */
+export class HyperliquidMarketData implements MarketDataProvider {
+  readonly id = 'hyperliquid';
+  readonly label = 'Hyperliquid (publiek)';
+  readonly configured = true;
+  private readonly fetchImpl: Fetch;
+  private readonly now: () => Date;
+  private readonly kept = new Map<string, Candle[]>();
+  constructor(options: Options = {}) {
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.now = options.now ?? (() => new Date());
+  }
+  static knows = (symbol: string) => pairOf(symbol) in HYPERLIQUID;
+  async check(): Promise<ProviderCheck> {
+    return { state: 'connected', id: this.id, detail: 'Hyperliquid publieke koersen voor Nasdaq 100 en goud (alleen lezen, geen account of sleutel).' };
+  }
+  private async post<T>(body: object): Promise<T> {
+    try {
+      const res = await this.fetchImpl('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new MarketDataError(`Hyperliquid gaf HTTP ${res.status}.`);
+      return (await res.json()) as T;
+    } catch (err) {
+      if (err instanceof MarketDataError) throw err;
+      throw new MarketDataError('Hyperliquid is niet bereikbaar.');
+    }
+  }
+  private coin(symbol: string): string {
+    const coin = HYPERLIQUID[pairOf(symbol)];
+    if (!coin) throw new MarketDataError(`Hyperliquid wordt hier niet gebruikt voor "${symbol}".`, 404);
+    return coin;
+  }
+  async quote(symbol: string): Promise<MarketQuote> {
+    const { bid: _bid, ask: _ask, volume24h: _volume, changePct: _change, ...quote } = await this.snapshot(symbol);
+    return quote;
+  }
+  async snapshot(symbol: string): Promise<MarketSnapshot> {
+    const coin = this.coin(symbol);
+    const [meta, book] = await Promise.all([
+      this.post<[{ universe: { name: string }[] }, { markPx?: string; prevDayPx?: string; dayNtlVlm?: string }[]]>({ type: 'metaAndAssetCtxs', dex: 'xyz' }),
+      this.post<{ time: number; levels: { px: string }[][] }>({ type: 'l2Book', coin }),
+    ]);
+    const t = meta?.[1]?.[meta[0].universe.findIndex((u) => u.name === coin)];
+    const [bid, ask] = [Number(book?.levels?.[0]?.[0]?.px), Number(book?.levels?.[1]?.[0]?.px)];
+    if (!t || !(bid > 0) || !(ask > 0)) throw new MarketDataError(`Geen koers gevonden voor "${symbol}" bij Hyperliquid.`, 404);
+    const price = Number(t.markPx) || (bid + ask) / 2;
+    const before = Number(t.prevDayPx);
+    return { symbol: pairOf(symbol), price, bid, ask, volume24h: Number(t.dayNtlVlm) || 0, changePct: before > 0 ? (price / before - 1) * 100 : undefined, currency: 'USD', asOf: new Date(book.time).toISOString(), source: 'Hyperliquid (orderboek)', delayed: false, origin: 'external', fetchedAt: this.now().toISOString() };
+  }
+  async candles(symbol: string, minutes: number): Promise<Candle[]> {
+    // Two minutes does not exist there, so it is made from pairs of one minute.
+    if (minutes === 2) return pairs(await this.candles(symbol, 1));
+    const coin = this.coin(symbol);
+    const interval = { 1: '1m', 5: '5m', 15: '15m', 60: '1h', 240: '4h', 1440: '1d' }[minutes];
+    if (!interval) throw new MarketDataError(`Candles van ${minutes} minuten zijn er niet.`, 404);
+    const key = `${coin}:${minutes}`;
+    const had = this.kept.get(key) ?? [];
+    const end = this.now().getTime();
+    // All it keeps (5000) the first time, after that only what is new.
+    const startTime = had.length ? Date.parse(had.at(-1)!.time) + 1 : end - 5000 * minutes * 60_000;
+    const rows = await this.post<{ t: number; o: string; h: string; l: string; c: string; v: string }[]>({ type: 'candleSnapshot', req: { coin, interval, startTime, endTime: end } });
+    if (!Array.isArray(rows)) throw new MarketDataError(`Geen historie gevonden voor "${symbol}" bij Hyperliquid.`, 404);
+    const last = had.length ? Date.parse(had.at(-1)!.time) : 0;
+    const fresh = finished(rows.filter((r) => r.t > last).map((r) => ({ time: new Date(r.t).toISOString(), open: +r.o, high: +r.h, low: +r.l, close: +r.c, volume: +r.v })), minutes, this.now());
+    const list = [...had, ...fresh].slice(-5000);
+    this.kept.set(key, list);
+    return list;
+  }
+}
+const pairs = (list: Candle[]): Candle[] =>
+  list.flatMap((b, i) => {
+    const a = list[i - 1];
+    const at = Date.parse(b.time);
+    if (!a || (at / 60_000) % 2 !== 1 || at - Date.parse(a.time) !== 60_000) return [];
+    return [{ time: a.time, open: a.open, high: Math.max(a.high, b.high), low: Math.min(a.low, b.low), close: b.close, volume: a.volume + b.volume }];
+  });
+
+/** The free sources together: Nasdaq and gold from Hyperliquid, the rest from Kraken. */
+export class FreeMarketData implements MarketDataProvider {
+  readonly id = 'kraken';
+  readonly label = 'Kraken en Hyperliquid (publiek)';
+  readonly configured = true;
+  private readonly kraken: KrakenMarketData;
+  private readonly hyperliquid: HyperliquidMarketData;
+  constructor(options: Options = {}) {
+    this.kraken = new KrakenMarketData(options);
+    this.hyperliquid = new HyperliquidMarketData(options);
+  }
+  private for = (symbol: string) => (HyperliquidMarketData.knows(symbol) ? this.hyperliquid : this.kraken);
+  check = () => this.kraken.check();
+  quote = (symbol: string) => this.for(symbol).quote(symbol);
+  snapshot = (symbol: string) => this.for(symbol).snapshot(symbol);
+  candles = (symbol: string, minutes: number) => this.for(symbol).candles(symbol, minutes);
+}
+
 /** Kraken keeps tokens that follow a fund in their own class, with a lower-case x in the name. */
 const TOKENIZED: Record<string, string> = { QQQXUSD: 'QQQxUSD' };
 const pairOf = (symbol: string) => symbol.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -224,7 +321,7 @@ export class DemoMarketData implements MarketDataProvider {
   }
 }
 
-/** Your source from .env, or Kraken's free public prices once you switch them on in Trading Lab. */
+/** Your source from .env, or the free public prices once you switch them on in Trading Lab. */
 export class SwitchableMarketData implements MarketDataProvider {
   constructor(private readonly main: MarketDataProvider, private readonly free: MarketDataProvider, private readonly on: () => boolean) {}
   private get active(): MarketDataProvider {
@@ -258,7 +355,7 @@ export function createMarketData(env: Record<string, string | undefined>, mode: 
     case 'alphavantage':
       return env.MARKET_DATA_API_KEY ? new AlphaVantageMarketData(env.MARKET_DATA_API_KEY, { now }) : new NoMarketData();
     case 'kraken':
-      return new KrakenMarketData({ now });
+      return new FreeMarketData({ now });
     case 'none':
       return new NoMarketData();
     default:

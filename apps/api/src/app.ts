@@ -26,7 +26,7 @@ import { TradingService } from './services/trading';
 import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ReportsPort, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
-import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, KrakenMarketData, SwitchableMarketData, createMarketData, createProviders, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
+import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -335,7 +335,7 @@ export function createApp(options: AppOptions) {
   const work = new WorkService({ store, model: providers.model, now, demo: mode === 'demo' });
   const trading = new TradingService({ store, model: providers.model, now, demo: mode === 'demo', guard: () => tradingGuard });
   // Free public prices only after you switch them on in Trading Lab.
-  const market = new SwitchableMarketData(options.market ?? createMarketData(options.env, mode, now), new KrakenMarketData({ now }), () => tradingBot.publicPrices);
+  const market = new SwitchableMarketData(options.market ?? createMarketData(options.env, mode, now), new FreeMarketData({ now }), () => tradingBot.publicPrices);
   const tradingGuard = new TradingGuard({
     store,
     market,

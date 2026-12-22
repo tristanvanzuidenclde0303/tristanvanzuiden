@@ -1,7 +1,8 @@
 //@version=6
 // ICT: liquidity sweep, MSS, FVG of iFVG, eerste terugkeer, kill zone. ICT heeft geen officiële regels; dit is een meetbare versie.
 // Geen voorspelling. Handelen kan verlies geven.
-// Open een grafiek van 5 minuten: OANDA:NAS100USD (Nasdaq) of OANDA:XAUUSD (goud), gratis en live.
+// Richting op 4 uur en 1 uur, liquiditeit op 15 minuten, instap op de grafiek zelf.
+// Open een grafiek van 1 of 2 minuten: OANDA:NAS100USD (Nasdaq) of OANDA:XAUUSD (goud), gratis en live.
 // Met een CME-abonnement kan het ook op CME_MINI:MNQ1! en COMEX:MGC1!.
 // Kosten zijn een aanname: 0,004% per kant, plus 2 ticks slippage.
 strategy("Second Brain: ICT", shorttitle = "SB ICT", overlay = true, initial_capital = 50000, currency = currency.USD, default_qty_type = strategy.fixed, default_qty_value = 1, commission_type = strategy.commission.percent, commission_value = 0.004, slippage = 2, pyramiding = 0, margin_long = 5, margin_short = 5, max_labels_count = 300)
@@ -12,8 +13,8 @@ maxContracts = input.int(40, "Maximaal aantal contracten (bij OANDA: eenheden)",
 maxTrades = input.int(3, "Maximaal trades per dag", minval = 1, maxval = 10, group = gRisk)
 dayLossPct = input.float(1.0, "Stop voor vandaag na verlies van (%)", minval = 0.1, maxval = 2, step = 0.1, group = gRisk)
 gPlan = "Regels"
-liq = input.int(24, "Liquiditeit: oude bodem of top van zoveel candles", minval = 5, maxval = 200, group = gPlan)
-window = input.int(16, "Sweep blijft geldig (candles)", minval = 4, maxval = 60, group = gPlan)
+window = input.int(60, "Sweep blijft geldig (minuten)", minval = 5, maxval = 240, group = gPlan)
+smtLen = input.int(24, "SMT: vergelijk met zoveel candles", minval = 5, maxval = 200, group = gPlan)
 rr = input.float(2.0, "Doel: aantal keer het risico", minval = 1, step = 0.25, group = gPlan)
 tradeHours = input.string("0200-0500,0700-1100,1400-1500", "Kill zones (New York)", group = gPlan)
 flatHours = input.session("1555-1700", "Alles dicht vanaf (New York)", group = gPlan)
@@ -31,12 +32,65 @@ avgAtr = ta.sma(atr, 100)
 calm = atr < 2 * avgAtr
 inHours = not na(time(timeframe.period, tradeHours, "America/New_York"))
 flatNow = not na(time(timeframe.period, flatHours, "America/New_York"))
-[otherLow, otherLowest, otherHigh, otherHighest] = request.security(smtSymbol, timeframe.period, [low, ta.lowest(low, liq)[1], high, ta.highest(high, liq)[1]])
+[otherLow, otherLowest, otherHigh, otherHighest] = request.security(smtSymbol, timeframe.period, [low, ta.lowest(low, smtLen)[1], high, ta.highest(high, smtLen)[1]])
+
+// ---- de grote grafieken: alleen gesloten candles, dus achteraf verandert er niets ----
+// Up after a close above the last swing high, down after a close below the last swing low.
+structure() =>
+    var float top = na
+    var float bottom = na
+    var int d = 0
+    ph = ta.pivothigh(high, 2, 2)
+    pl = ta.pivotlow(low, 2, 2)
+    if not na(ph)
+        top := ph
+    if not na(pl)
+        bottom := pl
+    if close > top
+        d := 1
+    else if close < bottom
+        d := -1
+    d[1]
+// Nearest low and high of the last day that were not taken yet.
+liquidity() =>
+    var array<float> lows = array.new<float>()
+    var array<int> lowBars = array.new<int>()
+    var array<float> highs = array.new<float>()
+    var array<int> highBars = array.new<int>()
+    pl = ta.pivotlow(low, 2, 2)
+    ph = ta.pivothigh(high, 2, 2)
+    if not na(pl)
+        lows.push(pl)
+        lowBars.push(bar_index - 2)
+    if not na(ph)
+        highs.push(ph)
+        highBars.push(bar_index - 2)
+    while lows.size() > 0 and low < lows.last()
+        lows.pop()
+        lowBars.pop()
+    while highs.size() > 0 and high > highs.last()
+        highs.pop()
+        highBars.pop()
+    if lows.size() > 0 and bar_index - lowBars.first() > 96
+        lows.shift()
+        lowBars.shift()
+    if highs.size() > 0 and bar_index - highBars.first() > 96
+        highs.shift()
+        highBars.shift()
+    nearLow = lows.size() > 0 ? lows.last() : na
+    nearHigh = highs.size() > 0 ? highs.last() : na
+    [nearLow[1], nearHigh[1]]
+trend240 = request.security(syminfo.tickerid, "240", structure(), lookahead = barmerge.lookahead_on)
+trend60 = request.security(syminfo.tickerid, "60", structure(), lookahead = barmerge.lookahead_on)
+[openLow, openHigh] = request.security(syminfo.tickerid, "15", liquidity(), lookahead = barmerge.lookahead_on)
+if timeframe.in_seconds() > 300
+    runtime.error("Kies een grafiek van 1, 2 of 5 minuten.")
 
 // Written for a rise. A fall is the same thing with all prices upside down.
-ict(float o, float h, float l, float c, bool smt) =>
+ict(float o, float h, float l, float c, bool smt, float stops) =>
     var float swept = na
     var int sweptBar = na
+    var int sweptTime = na
     var float level = na
     var float top = na
     var int shiftBar = na
@@ -46,23 +100,38 @@ ict(float o, float h, float l, float c, bool smt) =>
     var float oldLow = na
     var float oldHigh = na
     var int oldBar = na
-    oldBottom = ta.lowest(l, liq)[1]
+    // A dip under the level, not back above it yet.
+    var float dipLevel = na
+    var float dipLow = na
+    var float dipTop = na
+    var int dipBar = na
+    var int dipTime = na
     lastTop = ta.highest(h, 5)
     bool hit = false
     if h < l[2]
         oldLow := h
         oldHigh := l[2]
         oldBar := bar_index
-    if not na(swept) and (l < swept or bar_index - sweptBar > window)
+    if not na(swept) and (l < swept or time - sweptTime > window * 60000)
         swept := na
-    if l < oldBottom and c > oldBottom
-        swept := useSmt and not smt ? na : l
-        sweptBar := bar_index
-        level := lastTop
+    if na(swept) and l < stops and (na(dipLevel) or l < dipLow)
+        dipLevel := stops
+        dipLow := l
+        dipTop := lastTop
+        dipBar := bar_index
+        dipTime := time
+    if not na(dipLevel) and time - dipTime > 15 * 60000
+        dipLevel := na
+    if c > dipLevel
+        swept := useSmt and not smt ? na : dipLow
+        sweptBar := dipBar
+        sweptTime := dipTime
+        level := dipTop
         top := h
         shiftBar := na
         gapLow := na
-    else if not na(swept)
+        dipLevel := na
+    if not na(swept) and bar_index > sweptBar
         top := math.max(top, h)
         if not na(gapLow) and c < gapLow
             gapLow := na
@@ -82,10 +151,10 @@ ict(float o, float h, float l, float c, bool smt) =>
             gapBar := bar_index
     [hit, swept]
 
-[longHit, sweptLow] = ict(open, high, low, close, otherLow >= otherLowest)
-[shortHit, sweptHighNeg] = ict(-open, -low, -high, -close, otherHigh <= otherHighest)
-longSetup = longHit and calm
-shortSetup = allowShort and shortHit and calm
+[longHit, sweptLow] = ict(open, high, low, close, otherLow >= otherLowest, openLow)
+[shortHit, sweptHighNeg] = ict(-open, -low, -high, -close, otherHigh <= otherHighest, -openHigh)
+longSetup = longHit and calm and trend240 == 1 and trend60 == 1
+shortSetup = allowShort and shortHit and calm and trend240 == -1 and trend60 == -1
 
 // ---- oefenexamen en limieten ----
 newDay = timeframe.change("1D")
@@ -151,7 +220,7 @@ bgcolor(inHours ? color.new(color.purple, 93) : na, title = "Kill zone")
 plot(inTrade ? stopPrice : na, "Stop-loss", color.red, 2, plot.style_linebr)
 plot(inTrade ? targetPrice : na, "Take-profit", color.green, 2, plot.style_linebr)
 
-var table t = table.new(position.top_right, 2, 6, bgcolor = color.new(#0a0d12, 10), border_width = 1)
+var table t = table.new(position.top_right, 2, 7, bgcolor = color.new(#0a0d12, 10), border_width = 1)
 row(int i, string a, string b, color c) =>
     table.cell(t, 0, i, a, text_color = color.gray, text_halign = text.align_left, text_size = size.small)
     table.cell(t, 1, i, b, text_color = c, text_halign = text.align_right, text_size = size.small)
@@ -161,4 +230,5 @@ if barstate.islast
     row(2, "Examens gehaald", str.tostring(passed), color.aqua)
     row(3, "Examens mislukt", str.tostring(failed), color.red)
     row(4, "Huidig examen", "$" + str.tostring(realised - examStart, "#"), color.white)
+    row(6, "4 uur en 1 uur", trend240 == 1 and trend60 == 1 ? "omhoog" : trend240 == -1 and trend60 == -1 ? "omlaag" : "niet eens", color.white)
     row(5, "Resultaat na kosten", "$" + str.tostring(strategy.netprofit, "#"), color.white)

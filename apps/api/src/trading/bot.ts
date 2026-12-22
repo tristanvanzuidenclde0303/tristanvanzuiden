@@ -41,10 +41,10 @@ import { newId, type TradingChange } from '@sbos/agent-core';
 import type { BrainStore } from '../store/BrainStore';
 import { KILL_OFF_CONFIRM, TradingGuardError, type TradingGuard } from '../services/tradingGuard';
 import { conditionOf, confidenceOf, correlation, factors, indicators, nl, spreadPct, type Indicators } from './analysis';
-import { runBacktest } from './backtest';
+import { runBacktest, withHigher } from './backtest';
 import { checkRisk, executionGuard } from './riskEngine';
-import { ictConditions, ictSetup, killZone } from './ict';
-import { STRATEGIES, strategyById, type Strategy } from './strategies';
+import { closesAt, direction, fastSetup, killZone, lastBefore } from './ict';
+import { ICT_MARKETS, STRATEGIES, strategyById, type Strategy } from './strategies';
 
 const C = { settings: 'trading_bot', accounts: 'trading_bot_accounts', trades: 'trading_bot_trades', signals: 'trading_bot_signals', stops: 'trading_bot_stops', notices: 'trading_bot_notices', events: 'trading_bot_events', backtests: 'trading_bot_backtests', agents: 'trading_bot_agents' } as const;
 
@@ -313,7 +313,7 @@ export class TradingBot {
 
   setSource(on: boolean): Settings {
     const s = this.set({ publicPrices: on, lastError: undefined, ...(on ? {} : { monitor: false }) });
-    this.deps.guard().log('monitor', on ? 'Gratis openbare koersen van Kraken aangezet (alleen lezen, geen account of sleutel).' : 'Openbare koersen uitgezet. Monitoring staat ook uit.', ['jij']);
+    this.deps.guard().log('monitor', on ? 'Gratis openbare koersen van Kraken en Hyperliquid aangezet (alleen lezen, geen account of sleutel).' : 'Openbare koersen uitgezet. Monitoring staat ook uit.', ['jij']);
     return s;
   }
   setMonitor(input: { on: boolean; night?: boolean }): Settings {
@@ -334,7 +334,7 @@ export class TradingBot {
   async due(): Promise<void> {
     const s = this.settings();
     const now = this.deps.now();
-    if (!s.monitor || (s.lastRunAt && now.getTime() - Date.parse(s.lastRunAt) < TICK_MINUTES * MIN - 5000)) return;
+    if (!s.monitor || (s.lastRunAt && now.getTime() - Date.parse(s.lastRunAt) < this.every() * MIN - (this.every() === 1 ? 30_000 : 5000))) return;
     if (!s.night && nightHour(now) && !this.trades().some((t) => t.status === 'open')) return;
     await this.tick().catch((err: Error) => {
       this.set({ lastRunAt: this.iso(), lastError: err.message });
@@ -342,6 +342,13 @@ export class TradingBot {
     });
   }
 
+  /** Every minute while a strategy with small candles practises, otherwise every five. */
+  private every(): number {
+    return this.accounts().some((a) => a.strategies.some((id) => (strategyById(id)?.timeframe ?? 60) < 5)) ? 1 : TICK_MINUTES;
+  }
+  private async higher(st: Strategy, inst: string): Promise<Record<number, Candle[]> | undefined> {
+    return st.higher && Object.fromEntries(await Promise.all(st.higher.map(async (m) => [m, await this.candles(inst, m)] as const)));
+  }
   private async candles(inst: string, minutes: number): Promise<Candle[]> {
     const key = `${inst}:${minutes}`;
     const have = this.cache.get(key);
@@ -388,7 +395,7 @@ export class TradingBot {
 
     for (const [i, s] of snaps) {
       if (!accounts.some((a) => a.instruments.includes(i))) continue;
-      for (const strategy of STRATEGIES) {
+      for (const strategy of STRATEGIES.filter((x) => !x.markets || x.markets.includes(i))) {
         try {
           await this.look(strategy, i, s, snaps, accounts);
         } catch (err) {
@@ -437,7 +444,8 @@ export class TradingBot {
     const now = this.deps.now();
     const since = Date.parse(t.lastCheckedAt);
     const gap = (now.getTime() - since) / MIN;
-    const minutes = gap < 55 * 60 ? 5 : gap < 700 * 60 ? 60 : 1440;
+    const small = (strategyById(t.strategyId)?.timeframe ?? 60) < 5;
+    const minutes = small && gap < 11 * 60 ? 1 : gap < 55 * 60 ? 5 : gap < 700 * 60 ? 60 : 1440;
     // Only candles that began after the last look: earlier prices were before you were in.
     const bars = gap > minutes ? (await this.live!.candles!(t.instrument, minutes)).filter((c) => Date.parse(c.time) >= since) : [];
     let worst = t.worst;
@@ -610,7 +618,7 @@ export class TradingBot {
   private async look(st: Strategy, inst: string, s: MarketSnapshot, snaps: Map<string, MarketSnapshot>, accounts: BotAccount[]): Promise<void> {
     const candles = await this.candles(inst, st.timeframe);
     if (candles.length < 210) throw new Error('te weinig koershistorie');
-    const x: Indicators = indicators(candles);
+    const x: Indicators = withHigher(candles, await this.higher(st, inst));
     const i = candles.length - 1;
     const conditions = st.conditions(x, i, st.params);
     const met = conditions.filter((c) => c.met).length;
@@ -619,7 +627,7 @@ export class TradingBot {
       for (const d of old.decisions) if (d.action === 'approval' && d.approvalId) await this.deps.withdraw(d.approvalId, 'De situatie is voorbij: er is een nieuwe candle.').catch(() => undefined);
       this.putSignal({ ...old, status: 'done' });
     }
-    if (this.deps.store.getDocument(C.signals, id) || met < conditions.length - 2) return;
+    if (this.deps.store.getDocument(C.signals, id) || met < conditions.length - (st.timeframe < 15 ? 0 : 2)) return; // a nearly complete setup every minute would only be noise
 
     const complete = met === conditions.length;
     const others = [...snaps].filter(([k, v]) => k !== inst && v.changePct !== undefined).map(([, v]) => v.changePct!);
@@ -732,7 +740,7 @@ export class TradingBot {
       candidate: { instrument: inst, ...t },
       market: s,
       signalAgeMin: (now.getTime() - Date.parse(candleTime)) / MIN - st.timeframe,
-      maxSignalAgeMin: Math.min(60, st.timeframe / 4),
+      maxSignalAgeMin: Math.min(60, Math.max(1.5, st.timeframe / 4)),
       correlations,
       event: this.eventNow(),
       brokerOk: true,
@@ -753,7 +761,7 @@ export class TradingBot {
     const lock = executionGuard({ signalId: '-', instrument: '-', quantity: 0 }, { riskOk: false, killed: this.deps.guard().kill().on, alreadySent: [] });
     this.agent('execution', 'bezwaar', lock.reasons[0], { recommendation: 'Geen echte orders.' });
     this.agent('compliance', 'akkoord', 'Echte orders staan uit. Alles is virtueel.');
-    this.agent('orchestrator', 'uitgevoerd', `Ronde klaar: ${seen.length} instrumenten en ${STRATEGIES.length} strategieën bekeken.`, { next: `Volgende ronde over ${TICK_MINUTES} minuten, als monitoring aanstaat.` });
+    this.agent('orchestrator', 'uitgevoerd', `Ronde klaar: ${seen.length} instrumenten en ${STRATEGIES.length} strategieën bekeken.`, { next: `Volgende ronde over ${this.every()} min, als monitoring aanstaat.` });
   }
 
   // ---- strategies and backtests ----
@@ -780,7 +788,7 @@ export class TradingBot {
         version: s.version,
         changedAt: s.changedAt,
         agent: 'Strategy Agent',
-        instruments: 'Alles wat op je rekening is toegestaan',
+        instruments: s.markets ? `Alleen ${s.markets.map(instrumentName).join(' en ')}` : 'Alles wat op je rekening is toegestaan',
         conditions: s.conditions(EMPTY, 0, s.params).map((c) => c.label),
         entry: s.entry,
         exit: s.exit,
@@ -807,8 +815,8 @@ export class TradingBot {
     try {
       const data = [];
       const spreads: number[] = [];
-      for (const i of a.instruments) {
-        data.push({ instrument: i, candles: await this.candles(i, timeframe) });
+      for (const i of s.markets ?? a.instruments) {
+        data.push({ instrument: i, candles: await this.candles(i, timeframe), higher: await this.higher(s, i) });
         spreads.push(spreadPct(await live.snapshot(i)));
       }
       const r = runBacktest(s, data, { feePct: a.feePct, slippagePct: a.slippagePct, spreadPct: Math.max(...spreads) }, timeframe);
@@ -823,18 +831,25 @@ export class TradingBot {
     }
   }
 
-  /** The ICT checklist per market. Only looks: it stores nothing and opens nothing. */
+  /** The ICT checklist for Nasdaq and gold, from 4 hours down to the entry chart. Only looks: it stores nothing and opens nothing. */
   async ict(): Promise<IctView> {
-    const st = strategyById('ict')!;
-    const list = this.live?.candles ? [...new Set(this.accounts().flatMap((a) => a.instruments))].slice(0, 8) : [];
+    const small = STRATEGIES.filter((s) => s.markets && s.higher);
     const markets = await Promise.all(
-      list.map(async (instrument): Promise<IctView['markets'][number]> => {
+      (this.live?.candles ? ICT_MARKETS : []).map(async (instrument): Promise<IctView['markets'][number]> => {
         try {
-          const x = indicators(await this.candles(instrument, st.timeframe));
-          const i = x.c.length - 1;
-          if (i < st.params.liquidity) throw new Error('Te weinig koershistorie.');
-          const s = ictSetup(x, i, st.params.liquidity);
-          return { instrument, price: x.close[i], at: x.c[i].time, steps: ictConditions(x, i, st.params.liquidity), swept: s.swept?.level, shift: s.shift?.level, gap: s.gap && { low: s.gap.low, high: s.gap.high, kind: s.gap.kind }, plan: s.retest ? { entry: x.close[i], ...st.levels(x, i, st.params) } : undefined };
+          const views = await Promise.all(
+            small.map(async (st) => {
+              const x = withHigher(await this.candles(instrument, st.timeframe), await this.higher(st, instrument));
+              const i = x.c.length - 1;
+              if (i < 200) throw new Error('Te weinig koershistorie.');
+              const s = fastSetup(x, i);
+              const at = closesAt(x, i);
+              const trends = [...st.higher!].reverse().map((m) => ({ timeframe: m, direction: direction(x.up![m], lastBefore(x.up![m], m, at)) }));
+              return { instrument, timeframe: st.timeframe, trends, price: x.close[i], at: x.c[i].time, steps: st.conditions(x, i, st.params), swept: s.swept?.level, shift: s.shift?.level, gap: s.gap && { low: s.gap.low, high: s.gap.high, kind: s.gap.kind }, plan: s.retest ? { entry: x.close[i], ...st.levels(x, i, st.params) } : undefined };
+            }),
+          );
+          const met = (v: (typeof views)[number]) => v.steps.filter((k) => k.met).length;
+          return views.sort((a, b) => met(b) - met(a))[0];
         } catch (err) {
           return { instrument, price: 0, at: this.iso(), steps: [], error: (err as Error).message };
         }
@@ -948,11 +963,11 @@ export class TradingBot {
           : { level: 'safe', label: 'SAFE', text: 'Er gebeurt niets met echt geld.' };
     const todo: BotAction[] = [];
     if (kill.on) todo.push({ text: 'Kill switch bekijken', why: 'Alles staat stil tot jij hem uitzet.' });
-    if (!on) todo.push({ text: 'Gratis koersen aanzetten', why: 'Openbare koersen van Kraken. Geen account, geen kosten.', do: 'source' });
+    if (!on) todo.push({ text: 'Gratis koersen aanzetten', why: 'Openbare koersen van Kraken en Hyperliquid. Geen account, geen kosten.', do: 'source' });
     if (waiting) todo.push({ text: `${waiting} ${waiting === 1 ? 'verzoek' : 'verzoeken'} beoordelen`, why: 'De bot wacht op jouw beslissing.', href: '#/approvals' });
     if (on && !strategies.some((x) => x.backtest)) todo.push({ text: 'Een strategie testen', why: 'Kijk eerst hoe de regels het deden op oude koersen. Gratis.', tab: 'strategies' });
     else if (on && !waiting && !accounts.some((a) => a.strategies.length)) todo.push({ text: 'Een strategie laten oefenen', why: 'Tot die tijd geeft de bot alleen signalen.', tab: 'strategies' });
-    if (on && !s.monitor) todo.push({ text: 'Monitoring aanzetten', why: `De bot kijkt dan elke ${TICK_MINUTES} minuten.`, do: 'monitor' });
+    if (on && !s.monitor) todo.push({ text: 'Monitoring aanzetten', why: 'De bot kijkt dan vanzelf naar de markt.', do: 'monitor' });
     const busy: string[] = [];
     if (this.running) busy.push('Het team is nu bezig met een ronde.');
     if (s.monitor && on) {
@@ -967,7 +982,7 @@ export class TradingBot {
       realOrders: false,
       system,
       source: { state: this.deps.demo ? 'demo' : !on ? 'off' : s.lastError?.startsWith('Koersbron') ? 'error' : 'on', label: this.live?.label ?? 'Geen koersen', canSwitch: !this.deps.demo && (!on || s.publicPrices), lastOk: s.lastOk, error },
-      monitor: { on: s.monitor, night: s.night, lastRunAt: s.lastRunAt, intervalMin: TICK_MINUTES, asleep },
+      monitor: { on: s.monitor, night: s.night, lastRunAt: s.lastRunAt, intervalMin: this.every(), asleep },
       prices: (s.prices ?? []).map((p) => ({ ...p, name: instrumentName(p.instrument) })),
       now: busy.slice(0, 3),
       signals: live.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)).slice(0, 3),

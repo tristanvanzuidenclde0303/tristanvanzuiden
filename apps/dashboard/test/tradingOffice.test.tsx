@@ -33,8 +33,8 @@ describe('trading office', () => {
     const calls = server();
     render(<StartPanel o={overview()} reload={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Testen en aanvragen' }));
-    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
-    expect(calls.map((c) => `${c.method} ${c.url.replace('/api/trading/bot', '')}`)).toEqual(['GET /strategies', 'POST /strategies/ict/backtest', 'POST /strategies/ict/active', 'PATCH /accounts/a1']);
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/active'))).toBe(true));
+    expect(calls.map((c) => `${c.method} ${c.url.replace('/api/trading/bot', '')}`)).toEqual(['PATCH /accounts/a1', 'GET /strategies', 'POST /strategies/ict/backtest', 'POST /strategies/ict/active']);
   });
 
   it('saves the budget and turns the bot off', async () => {

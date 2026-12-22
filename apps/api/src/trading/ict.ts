@@ -61,6 +61,110 @@ export function ictSetup(x: Indicators, i: number, liquidity: number): IctSetup 
   return best;
 }
 
+/** Last longer candle that was finished when candle i of x closed. */
+export function lastBefore(up: Indicators, minutes: number, at: number): number {
+  let lo = 0;
+  let hi = up.c.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (Date.parse(up.c[m].time) + minutes * 60_000 <= at) lo = m + 1;
+    else hi = m;
+  }
+  return lo - 1;
+}
+/** Two equal candles next to each other: the first one counts. */
+const isLow = (x: Indicators, k: number) => [1, 2].every((n) => x.c[k].low < x.c[k - n].low && x.c[k].low <= x.c[k + n].low);
+const isHigh = (x: Indicators, k: number) => [1, 2].every((n) => x.c[k].high > x.c[k - n].high && x.c[k].high >= x.c[k + n].high);
+
+const directions = new WeakMap<Indicators, (1 | -1 | 0)[]>();
+/** Market structure: up after a close above the last swing high, down after a close below the last swing low. A swing counts two candles later. */
+export function direction(x: Indicators, i: number): 1 | -1 | 0 {
+  let all = directions.get(x);
+  if (!all) {
+    let high = Infinity;
+    let low = -Infinity;
+    let now: 1 | -1 | 0 = 0;
+    all = x.c.map((_, k) => {
+      if (k >= 4 && isHigh(x, k - 2)) high = x.c[k - 2].high;
+      if (k >= 4 && isLow(x, k - 2)) low = x.c[k - 2].low;
+      if (x.close[k] > high) now = 1;
+      else if (x.close[k] < low) now = -1;
+      return now;
+    });
+    directions.set(x, all);
+  }
+  return all[i] ?? 0;
+}
+
+/** Lows on the 15 minute chart of the last day that were not taken yet: that is where stops lie. */
+function openLows(m15: Indicators, j: number): number[] {
+  const out: number[] = [];
+  let lowest = Infinity;
+  for (let k = j; k >= Math.max(2, j - 96); k--) {
+    if (k <= j - 2 && isLow(m15, k) && m15.c[k].low < lowest) out.push(m15.c[k].low);
+    lowest = Math.min(lowest, m15.c[k].low);
+  }
+  return out;
+}
+
+/** The entry may take this long after the sweep, in minutes. */
+const FAST_WINDOW = 60;
+const fastSetups = new WeakMap<Indicators, Map<number, IctSetup>>();
+/** The same model on 1 or 2 minutes, with the liquidity taken from the 15 minute chart. */
+export function fastSetup(x: Indicators, i: number): IctSetup {
+  const m15 = x.up?.[15];
+  const none: IctSetup = { retest: false, discount: false };
+  if (!m15 || i < 10) return none;
+  const seen = fastSetups.get(x) ?? new Map<number, IctSetup>();
+  fastSetups.set(x, seen);
+  const had = seen.get(i);
+  if (had) return had;
+  let best = none;
+  const from = closesAt(x, i) - FAST_WINDOW * 60_000;
+  for (let s = i; s >= 5 && closesAt(x, s) >= from; s--) {
+    // The deepest candle of the dip. On small candles a sweep takes more than one: it counts once a candle closes back above the level within 15 minutes.
+    const began = Date.parse(x.c[s].time);
+    const near = (k: number) => Math.abs(Date.parse(x.c[k].time) - began) <= 15 * 60_000;
+    let lowest = true;
+    for (let k = s - 1; k >= 0 && near(k) && lowest; k--) lowest = x.c[k].low >= x.c[s].low;
+    if (!lowest) continue;
+    let back = -Infinity;
+    for (let k = s; k <= i && near(k); k++) back = Math.max(back, x.close[k]);
+    // Only lows that existed before this candle began.
+    const level = openLows(m15, lastBefore(m15, 15, began)).find((l) => x.c[s].low < l && back > l);
+    if (level === undefined) continue;
+    const found = after(x, i, s, level);
+    if (steps(found) > steps(best)) best = found;
+  }
+  seen.set(i, best);
+  return best;
+}
+
+const nyDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
+export function fastConditions(x: Indicators, i: number): SetupCondition[] {
+  const at = x.c.length ? closesAt(x, i) : 0;
+  const up = (minutes: number) => {
+    const h = x.up?.[minutes];
+    return !!h && direction(h, lastBefore(h, minutes, at)) === 1;
+  };
+  const zone = !!killZone(at) && !/^S/.test(nyDay.format(at));
+  const s = fastSetup(x, i);
+  return [
+    { label: '4 uur: de structuur loopt omhoog', met: up(240) },
+    { label: '1 uur: de structuur loopt omhoog', met: up(60) },
+    { label: '15 minuten: liquiditeit onder een oude bodem is gepakt', met: !!s.swept },
+    { label: 'Instap-chart: structuur gedraaid met een sterke candle (MSS)', met: !!s.shift },
+    { label: 'Instap-chart: er bleef een gat achter (FVG of iFVG)', met: !!s.gap },
+    { label: 'De koers komt voor het eerst terug in dat gat en houdt stand', met: s.retest },
+    { label: 'De prijs kwam in de goedkope helft van de beweging (discount)', met: s.discount },
+    { label: 'Het is een kill zone op een beursdag: Londen of New York', met: zone },
+  ];
+}
+export function fastLevels(x: Indicators, i: number, rr: number): { stop: number; target: number } {
+  const stop = (fastSetup(x, i).swept?.low ?? Math.min(...x.c.slice(Math.max(0, i - 12), i + 1).map((k) => k.low))) - 0.1 * x.atr[i];
+  return { stop, target: x.close[i] + rr * (x.close[i] - stop) };
+}
+
 const ny = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' });
 export const KILL_ZONES = [
   { name: 'Londen', from: 2, to: 5 },

@@ -1456,7 +1456,7 @@ export function buildRouter(app: App): Router {
   r.delete('/api/trading/bot/accounts/:id', ({ params }) => bot.removeAccount(params.id));
   r.get('/api/trading/bot/ict', () => bot.ict());
   r.get('/api/trading/bot/strategies', async () => bot.strategies(await pendingTrading()));
-  r.post('/api/trading/bot/strategies/:id/backtest', ({ params, body }) => bot.backtest(params.id, z.object({ accountId: z.string().max(60).optional(), timeframe: z.union([z.literal(15), z.literal(60), z.literal(240), z.literal(1440)]).optional() }).strict().parse(body ?? {})));
+  r.post('/api/trading/bot/strategies/:id/backtest', ({ params, body }) => bot.backtest(params.id, z.object({ accountId: z.string().max(60).optional(), timeframe: z.union([z.literal(1), z.literal(2), z.literal(5), z.literal(15), z.literal(60), z.literal(240), z.literal(1440)]).optional() }).strict().parse(body ?? {})));
   r.post('/api/trading/bot/strategies/:id/active', ({ params, body }) => bot.setStrategy(params.id, onOff.extend({ accountId: z.string().max(60) }).parse(body)));
   r.post('/api/trading/bot/events', ({ body }) => bot.addEvent(body));
   r.delete('/api/trading/bot/events/:id', ({ params }) => bot.removeEvent(params.id));

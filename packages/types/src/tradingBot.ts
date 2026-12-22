@@ -348,6 +348,9 @@ export interface IctView {
     instrument: string;
     price: number;
     at: string;
+    /** Entry chart in minutes, and which way the longer charts point. */
+    timeframe?: number;
+    trends?: { timeframe: number; direction: 1 | -1 | 0 }[];
     steps: SetupCondition[];
     swept?: number;
     shift?: number;
@@ -533,7 +536,7 @@ export interface TradingBotOverview {
   approvals: number;
 }
 
-const COINS: Record<string, string> = { XBT: 'Bitcoin', BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', DOT: 'Polkadot', LTC: 'Litecoin', LINK: 'Chainlink', PAXG: 'Goud (PAXG)', QQQX: 'Nasdaq 100 (QQQx)' };
+const COINS: Record<string, string> = { XBT: 'Bitcoin', BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', DOT: 'Polkadot', LTC: 'Litecoin', LINK: 'Chainlink', PAXG: 'Goud (PAXG)', QQQX: 'Nasdaq 100 (QQQx)', NAS100: 'Nasdaq 100', XAU: 'Goud' };
 /** "XBTEUR" → "Bitcoin / EUR". */
 export function instrumentName(symbol: string): string {
   const m = /^([A-Z0-9]{2,8})(EUR|USD|GBP)$/.exec(symbol.toUpperCase());

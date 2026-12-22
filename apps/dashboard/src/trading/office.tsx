@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { PAPER_MIN_DAYS, PAPER_MIN_TRADES, TRADING_AGENTS, TRADING_AGENT_GROUPS, type AgentStatus, type BotTrade, type TradingAgentId, type TradingAgentView, type TradingBotOverview } from '@sbos/types';
+import { BOT_LIMIT_DEFAULTS, PAPER_MIN_DAYS, PAPER_MIN_TRADES, TRADING_AGENTS, TRADING_AGENT_GROUPS, type AgentStatus, type BotTrade, type TradingAgentId, type TradingAgentView, type TradingBotOverview } from '@sbos/types';
 import { Button, Chip, ErrorState, Field, Panel } from '@sbos/ui';
 import { api } from '../api';
 import { useAction, useApi } from '../useApi';
@@ -8,10 +8,10 @@ import '../company/team.css';
 import { ICT_ACCOUNT, SIMPLE } from './bot';
 import { money } from './panels';
 
-/** Low enough for the Nasdaq and gold tokens on Kraken, which trade far less than the futures they follow. */
-const TOKEN_VOLUME = 25_000;
 const isOn = (o: TradingBotOverview) => o.monitor.on && o.source.state !== 'off';
-const mainAccount = (o: TradingBotOverview) => o.accounts.find((a) => ICT_ACCOUNT.instruments.every((i) => a.instruments.includes(i)));
+const follows = (a: TradingBotOverview['accounts'][number]) => ICT_ACCOUNT.instruments.every((i) => a.instruments.includes(i));
+/** By name too: an account made earlier still has the old markets until you approve the change. */
+export const mainAccount = (o: TradingBotOverview) => o.accounts.find(follows) ?? o.accounts.find((a) => a.name === ICT_ACCOUNT.name);
 
 /** The bot in one panel: is it on, how much may it practise with, and what is the one thing left to do. */
 export function StartPanel({ o, reload }: { o: TradingBotOverview; reload: () => void }) {
@@ -19,13 +19,14 @@ export function StartPanel({ o, reload }: { o: TradingBotOverview; reload: () =>
   const monitor = useAction(api.setBotMonitor);
   const make = useAction(api.createBotAccount);
   const update = useAction(api.updateBotAccount);
-  const ask = useAction(async (id: string, minVolume24h: number) => {
+  const ask = useAction(async (id: string, switchMarkets: boolean) => {
+    // Real futures cost far less than crypto, and with these markets the normal volume limit fits again.
+    if (switchMarkets) await api.updateBotAccount(id, { instruments: ICT_ACCOUNT.instruments, feePct: ICT_ACCOUNT.feePct, slippagePct: ICT_ACCOUNT.slippagePct, limits: { minVolume24h: BOT_LIMIT_DEFAULTS.minVolume24h } });
     for (const s of await api.botStrategies()) {
       if ([...s.activeOn, ...s.pendingOn].includes(id)) continue;
       await api.runBotBacktest(s.id, { accountId: id });
       await api.setBotStrategy(s.id, { accountId: id, on: true });
     }
-    if (minVolume24h > TOKEN_VOLUME) await api.updateBotAccount(id, { limits: { minVolume24h: TOKEN_VOLUME } });
     return true;
   });
   const main = mainAccount(o);
@@ -90,13 +91,13 @@ export function StartPanel({ o, reload }: { o: TradingBotOverview; reload: () =>
         main &&
         on &&
         !stopped &&
-        (!practising || main.limits.minVolume24h > TOKEN_VOLUME) && (
+        (!follows(main) || !main.strategies.some((s) => s.startsWith('ict-'))) && (
           <div className="tstart__next">
             <span>
-              <strong>Laat de bot oefenen</strong>
-              <span className="muted small">Test alle strategieën op oude koersen en zet de verzoeken klaar. Ook de grens voor hoeveel er per dag gehandeld wordt gaat omlaag, anders blijven Nasdaq en goud geblokkeerd.</span>
+              <strong>{practising ? 'Zet ICT op de kleine chart aan' : 'Laat de bot oefenen'}</strong>
+              <span className="muted small">Test de strategieën op oude koersen en zet de verzoeken klaar: richting op 4 uur en 1 uur, instap op 1 en 2 minuten.{!follows(main) && ' De rekening stapt over op betere koersen van Nasdaq en goud.'}</span>
             </span>
-            <Button variant="primary" disabled={ask.busy} onClick={async () => (await ask.run(main.id, main.limits.minVolume24h), reload())}>
+            <Button variant="primary" disabled={ask.busy} onClick={async () => (await ask.run(main.id, !follows(main)), reload())}>
               {ask.busy ? 'Bezig met testen' : 'Testen en aanvragen'}
             </Button>
           </div>

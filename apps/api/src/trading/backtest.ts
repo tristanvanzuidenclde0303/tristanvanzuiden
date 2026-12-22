@@ -16,6 +16,9 @@ interface SimTrade {
   tags: string[];
 }
 
+/** Indicators with the longer candles of the same market next to them. */
+export const withHigher = (candles: Candle[], higher?: Record<number, Candle[]>): Indicators => ({ ...indicators(candles), ...(higher ? { up: Object.fromEntries(Object.entries(higher).map(([m, c]) => [m, indicators(c)])) } : {}) });
+
 /** Indicators need history before the first trade is fair. */
 export const WARMUP = 200;
 const START = 10_000;
@@ -120,8 +123,8 @@ const combos = (s: Strategy): Params[] => Object.entries(s.grid).reduce<Params[]
 const show = (s: Strategy, p: Params) => Object.keys(s.grid).map((k) => `${{ stopAtr: 'stop', targetAtr: 'doel', lookback: 'terugkijken', liquidity: 'liquiditeit', rr: 'doel' }[k] ?? k} ${String(p[k]).replace('.', ',')}`).join(', ');
 
 /** The full test: train, validation and test apart, walk-forward, other settings, and an honest verdict. */
-export function runBacktest(s: Strategy, data: { instrument: string; candles: Candle[] }[], costs: BacktestCosts, timeframe = s.timeframe): Omit<StrategyBacktest, 'id' | 'origin' | 'source' | 'createdAt'> {
-  const xs = data.map((d) => indicators(d.candles));
+export function runBacktest(s: Strategy, data: { instrument: string; candles: Candle[]; higher?: Record<number, Candle[]> }[], costs: BacktestCosts, timeframe = s.timeframe): Omit<StrategyBacktest, 'id' | 'origin' | 'source' | 'createdAt'> {
+  const xs = data.map((d) => withHigher(d.candles, d.higher));
   const n = Math.min(...xs.map((x) => x.c.length));
   if (!(n >= WARMUP + 100)) throw new Error(`Te weinig historie: ${Number.isFinite(n) ? n : 0} candles, minimaal ${WARMUP + 100} nodig.`);
   const usable = n - WARMUP;

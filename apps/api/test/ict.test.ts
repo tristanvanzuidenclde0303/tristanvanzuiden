@@ -1,7 +1,8 @@
 import type { Candle } from '@sbos/types';
-import { KrakenMarketData } from '@sbos/providers';
+import { FreeMarketData, HyperliquidMarketData, KrakenMarketData } from '@sbos/providers';
 import { indicators } from '../src/trading/analysis';
-import { ictConditions, ictLevels, ictSetup, killZone } from '../src/trading/ict';
+import { direction, fastConditions, fastLevels, fastSetup, ictConditions, ictLevels, ictSetup, killZone, lastBefore } from '../src/trading/ict';
+import { withHigher } from '../src/trading/backtest';
 
 const H = 3600_000;
 /** Ends at 13:00 UTC in winter: 8 o'clock in New York, inside the morning kill zone. */
@@ -65,5 +66,92 @@ describe('ICT rules', () => {
     await k.snapshot('PAXGUSD');
     expect(urls[0]).toMatch(/pair=QQQxUSD&asset_class=tokenized_asset$/);
     expect(urls[1]).toMatch(/pair=PAXGUSD$/);
+  });
+});
+
+const M = 60_000;
+/** Zigzag that keeps making higher (or lower) tops and bottoms. */
+const waves = (minutes: number, end: number, step: number): Candle[] =>
+  Array.from({ length: 60 }, (_, i) => {
+    const at = (n: number) => 100 + n * step + [0, 2, 4, 2, 0, -1][((n % 6) + 6) % 6];
+    const [open, close] = [at(i - 1), at(i)];
+    return { time: new Date(end - (60 - i) * minutes * M).toISOString(), open, close, high: Math.max(open, close) + 0.1, low: Math.min(open, close) - 0.1, volume: 100 };
+  });
+/** 15 minutes: flat with one clear low at 99, long enough ago. */
+const quarter = (end: number): Candle[] =>
+  Array.from({ length: 40 }, (_, i) => {
+    const low = i === 25 ? 99 : 99.6 + Math.abs(i - 25) * 0.001;
+    return { time: new Date(end - (40 - i) * 15 * M).toISOString(), open: 100, close: 100, high: 101, low, volume: 100 };
+  });
+/** One minute: a dip under 99 that takes three candles, then the turn, the gap and the first return. */
+const small = (tail: Bar[]): Candle[] => {
+  const flat: Bar[] = Array.from({ length: 60 }, (_, i) => (i % 2 ? [99.8, 100, 99.7, 99.9] : [99.9, 100, 99.7, 99.8]));
+  const all = [...flat, ...tail];
+  return all.map(([open, high, low, close], i) => ({ time: new Date(END - (all.length - i) * M).toISOString(), open, high, low, close, volume: 100 }));
+};
+const DIP: Bar[] = [[99.8, 99.8, 98.8, 98.9], [98.9, 98.95, 98.5, 98.7], [98.7, 99.3, 98.6, 99.2]];
+const TURN: Bar[] = [[99.2, 99.5, 99.1, 99.4], [99.4, 101, 99.4, 100.9], [100.9, 101.2, 99.9, 101]];
+const BACK: Bar = [101, 101, 99.7, 100];
+const world = (tail: Bar[], step = 0.5) => withHigher(small(tail), { 15: quarter(END - 15 * M), 60: waves(60, END, step), 240: waves(240, END, step) });
+
+describe('ICT from 4 hours down to 1 minute', () => {
+  it('reads direction from closed structure', () => {
+    for (const [step, d] of [[0.5, 1], [-0.5, -1]] as const) {
+      const x = indicators(waves(60, END, step));
+      expect(direction(x, x.c.length - 1)).toBe(d);
+    }
+  });
+
+  it('needs the long charts, the sweep on 15 minutes and the entry on the small one together', () => {
+    const x = world([...DIP, ...TURN, BACK]);
+    const i = x.c.length - 1;
+    expect(fastSetup(x, i)).toMatchObject({ swept: { low: 98.5, level: 99 }, retest: true });
+    expect(fastConditions(x, i).filter((k) => !k.met)).toEqual([]);
+    const { stop, target } = fastLevels(x, i, 2);
+    expect(stop).toBeLessThan(98.5);
+    expect(target - 100).toBeCloseTo(2 * (100 - stop));
+    const against = fastConditions(world([...DIP, ...TURN, BACK], -0.5), i).filter((k) => !k.met);
+    expect(against.map((k) => k.label.slice(0, 5))).toEqual(['4 uur', '1 uur']);
+    expect(fastConditions({ ...x, up: undefined }, i).filter((k) => k.met)).toHaveLength(1);
+  });
+
+  it('only uses longer candles that were already closed', () => {
+    const up = indicators(waves(60, END, 0.5));
+    expect(lastBefore(up, 60, END)).toBe(59);
+    expect(lastBefore(up, 60, END - 1)).toBe(58);
+    const x = world([...DIP, ...TURN, BACK]);
+    const later = world([...DIP, ...TURN, BACK]);
+    later.up![60].c.push({ ...later.up![60].c.at(-1)!, time: new Date(END).toISOString(), close: 1, low: 1 });
+    expect(fastConditions(later, x.c.length - 1)).toEqual(fastConditions(x, x.c.length - 1));
+  });
+});
+
+describe('free prices for Nasdaq and gold', () => {
+  const fake = (calls: { url: string; body?: { type: string; req?: { startTime: number } } }[], rows: number[]) =>
+    (async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url, body });
+      if (body?.type === 'metaAndAssetCtxs') return new Response(JSON.stringify([{ universe: [{ name: 'xyz:OTHER' }, { name: 'xyz:XYZ100' }] }, [{ markPx: '1' }, { markPx: '200', prevDayPx: '100', dayNtlVlm: '5000000' }]]));
+      if (body?.type === 'l2Book') return new Response(JSON.stringify({ time: END, levels: [[{ px: '199.9' }], [{ px: '200.1' }]] }));
+      if (body) return new Response(JSON.stringify(rows.filter((t) => t >= body.req.startTime).map((t) => ({ t, o: '1', h: String(2 + (t / M) % 2), l: '0.5', c: '1.5', v: '3' }))));
+      return new Response(JSON.stringify({ error: [], result: { X: { c: ['669', '1'] } } }));
+    }) as unknown as typeof fetch;
+
+  it('reads bid, ask and volume, and sends other markets to Kraken', async () => {
+    const calls: { url: string }[] = [];
+    const f = new FreeMarketData({ fetchImpl: fake(calls, []) });
+    expect(await f.snapshot('NAS100USD')).toMatchObject({ price: 200, bid: 199.9, ask: 200.1, volume24h: 5e6, changePct: 100, currency: 'USD' });
+    await f.snapshot('XBTEUR');
+    expect(calls.at(-1)!.url).toContain('api.kraken.com');
+  });
+
+  it('makes two minutes from pairs, leaves out the running candle, and later asks only for what is new', async () => {
+    const calls: { url: string; body?: { type: string; req?: { startTime: number } } }[] = [];
+    const h = new HyperliquidMarketData({ fetchImpl: fake(calls, [-5, -4, -3, -2, -1, 0].map((n) => END + n * M)), now: () => new Date(END + 30_000) });
+    const two = await h.candles('NAS100USD', 2);
+    expect(two.map((c) => c.time)).toEqual([-4, -2].map((n) => new Date(END + n * M).toISOString()));
+    expect(two[0]).toMatchObject({ high: 3, volume: 6 });
+    await h.candles('NAS100USD', 1);
+    expect(calls[1].body!.req!.startTime).toBe(END - M + 1);
   });
 });

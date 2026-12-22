@@ -5,7 +5,7 @@ import { createApp } from '../src/app';
 import { indicators } from '../src/trading/analysis';
 import { runBacktest, simulate } from '../src/trading/backtest';
 import { executionGuard } from '../src/trading/riskEngine';
-import { STRATEGIES } from '../src/trading/strategies';
+import { STRATEGIES, strategyById } from '../src/trading/strategies';
 import { startServer } from './helpers';
 
 const H4 = 4 * 3600_000;
@@ -267,16 +267,33 @@ describe('trading bot: the fourteen safety tests', () => {
 
   it('11. a wrong analysis: broken prices never pass, and no text promises anything', async () => {
     await w.ready();
-    const real = STRATEGIES[0].levels;
-    STRATEGIES[0].levels = () => ({ stop: 1e9, target: Number.NaN });
+    const st = strategyById('trend-volgen')!;
+    const real = st.levels;
+    st.levels = () => ({ stop: 1e9, target: Number.NaN });
     try {
       await w.bot.tick();
     } finally {
-      STRATEGIES[0].levels = real;
+      st.levels = real;
     }
     expect(w.bot.trades()).toEqual([]);
     expect(trend(w.bot.signals()).status).toBe('blocked');
     expect(certaintyPhrases(JSON.stringify([w.bot.signals().map((s) => s.explain), w.bot.strategies()]))).toEqual([]);
+  });
+
+  it('looks every minute only while a strategy with small candles practises', async () => {
+    await w.bot.setSource(true);
+    w.bot.setMonitor({ on: true, night: true });
+    const ran = async (min: number) => {
+      const before = w.state.calls;
+      w.move(min);
+      await w.bot.due();
+      return w.state.calls > before;
+    };
+    expect(await ran(0)).toBe(true);
+    expect(await ran(1)).toBe(false);
+    expect(await ran(4)).toBe(true);
+    w.app.store.putDocument('trading_bot_accounts', { ...w.acc(), strategies: ['ict-1m'] });
+    expect(await ran(1)).toBe(true);
   });
 
   it('12. the same signal never opens twice, not even with an old approval', async () => {
