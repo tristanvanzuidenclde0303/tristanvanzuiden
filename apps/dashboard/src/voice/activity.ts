@@ -15,6 +15,8 @@ export function setMicOpen(open: boolean): void {
   for (const l of listeners) l();
 }
 
+export const isMicOpen = (): boolean => micOpen;
+
 export function useMicOpen(): boolean {
   return useSyncExternalStore(
     (l) => (listeners.add(l), () => void listeners.delete(l)),

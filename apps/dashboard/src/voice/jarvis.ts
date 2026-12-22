@@ -56,14 +56,16 @@ async function audioFor(text: string): Promise<string> {
 
 let ctx: AudioContext | undefined;
 let meter: AnalyserNode | undefined;
+const wave = new Float32Array(1024);
 /** How loud the voice is now, 0 to 1. */
 export function voiceLevel(): number {
   if (!meter) return 0;
-  const wave = new Float32Array(meter.fftSize);
   meter.getFloatTimeDomainData(wave);
   return Math.min(1, Math.sqrt(wave.reduce((n, v) => n + v * v, 0) / wave.length) * 2.6);
 }
 const context = () => (ctx ??= new AudioContext());
+/** The one sound context of the app, if there is one yet. */
+export const soundContext = (): AudioContext | undefined => ctx;
 /** Browsers allow sound only after a click or key: call this while one is being handled. */
 export function unlockSound(): void {
   if (typeof AudioContext !== 'undefined') void context().resume().catch(() => undefined);

@@ -1,5 +1,6 @@
 import { JarvisButton } from '../voice/JarvisButton';
-import { setJarvis, useJarvis } from '../voice/jarvis';
+import { setJarvis, unlockSound, useJarvis } from '../voice/jarvis';
+import { playSound, setSoundsOn, soundsOn } from '../voice/sounds';
 import { useState } from 'react';
 import type { AppMode, ConnectionStatus } from '@sbos/types';
 import { Button, Chip, ConnectionBadge, ErrorState, LoadingState, Panel, StaleNotice } from '@sbos/ui';
@@ -19,6 +20,7 @@ export function Settings({ mode, status }: SectionProps) {
   const [lang, setLang] = useState(getVoiceLang);
   const [token, setToken] = useState('');
   const jarvis = useJarvis();
+  const [effects, setEffects] = useState(soundsOn);
   const [saved, setSaved] = useState('');
   const browser = new BrowserVoiceProvider();
   const mock = new MockVoiceProvider();
@@ -157,6 +159,19 @@ export function Settings({ mode, status }: SectionProps) {
                 </div>
               )}
             </div>
+            <label className="ptt__toggle">
+              <input
+                type="checkbox"
+                checked={effects}
+                onChange={(e) => {
+                  setSoundsOn(e.target.checked);
+                  setEffects(e.target.checked);
+                  unlockSound();
+                  playSound('dive');
+                }}
+              />{' '}
+              Zachte geluiden bij het openen en als je door het brein vliegt
+            </label>
             <p className="muted small">
               Altijd-luisteren is bewust niet ingebouwd. De microfoon is alleen actief zolang je de knop ingedrukt houdt; Esc of “Stop” breekt direct af.
             </p>

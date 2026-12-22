@@ -42,7 +42,7 @@ describe('App shell', () => {
     render(<App />);
     const nav = screen.getByRole('navigation', { name: 'Hoofdnavigatie' });
     const links = nav.querySelectorAll('a');
-    expect([...links].map((a) => a.textContent?.replace(/\d+$/, '').trim().slice(1))).toEqual([
+    expect([...links].map((a) => a.textContent?.replace(/\d+$/, '').trim())).toEqual([
       'Brain View',
       'Overview',
       'Agents',

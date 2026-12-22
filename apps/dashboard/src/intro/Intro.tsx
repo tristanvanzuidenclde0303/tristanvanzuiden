@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { greet, jarvisIsOn, soundAllowed, stopVoice } from '../voice/jarvis';
+import { playSound } from '../voice/sounds';
 import { HeadCanvas } from './HeadCanvas';
 import './intro.css';
 
@@ -54,6 +55,7 @@ export function Intro() {
 
   useEffect(() => {
     if (phase !== 'awake') return;
+    playSound('wake');
     const show = () => setSpeaks(true);
     // Without sound, or when it fails, the words come anyway.
     const t = setTimeout(() => (jarvisIsOn() ? void greet(show).then(show, show) : show()), WAKING_MS);
@@ -79,6 +81,7 @@ export function Intro() {
     if (phase !== 'awake' || Date.now() - wokeAt.current < 500) return;
     sessionStorage.setItem(SEEN_KEY, '1');
     stopVoice();
+    playSound('flow');
     setPhase('opening');
   };
   return (

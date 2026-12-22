@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { BRAIN_REGIONS, REGION_COLOR, buildBrain, type BrainRegion, type RegionId, type Vec3 } from './brainModel';
 import type { AgentState } from '@sbos/types';
+import { isMicOpen } from '../voice/activity';
+import { voiceLevel } from '../voice/jarvis';
 import type { BrainState } from './BrainCore';
 
 /** What an area shows while its agents work: emerald = working, amber = waits for you, coral = error. */
@@ -179,6 +181,9 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
     let dpr = 1;
     let raf = 0;
     let last = performance.now();
+    /** Jarvis speaking (loudness) and you speaking (microphone open), both eased. */
+    let talk = 0;
+    let listen = 0;
     const still = reducedMotion();
 
     const resize = () => {
@@ -242,6 +247,8 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
       }
       const busy = stateRef.current === 'busy';
       if (!still) {
+        talk += (voiceLevel() - talk) * Math.min(1, dt * 16);
+        listen += ((isMicOpen() ? 1 : 0) - listen) * Math.min(1, dt * 5);
         for (const p of pulses) {
           p.t += dt * (busy ? 1.6 : 0.55);
           if (p.t >= 1) {
@@ -271,8 +278,13 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
       ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'lighter';
 
+      // Jarvis' voice runs through the brain as a wave from the core outwards
+      const beat = performance.now() / 1000;
+      const swell = ([x, y, z]: Vec3) => (talk < 0.01 ? 0 : talk * Math.max(0, Math.sin(Math.hypot(x, y - 0.06, z) * 7 - beat * 9)));
       for (let i = 0; i < nodes.length; i++) {
-        const [x, y, z, f] = project(nodes[i].p, cy, sy_, cp, sp, scale);
+        const p = nodes[i].p;
+        const push = 1 + swell(p) * 0.07;
+        const [x, y, z, f] = project([p[0] * push, p[1] * push, p[2] * push], cy, sy_, cp, sp, scale);
         sx[i] = x;
         sy[i] = y;
         sz[i] = z;
@@ -305,10 +317,10 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
       // soft volumetric glow inside the glass
       {
         const [gx, gy, , gf] = project([0, 0.05, 0], cy, sy_, cp, sp, scale);
-        const rad = gf * 0.82;
+        const rad = gf * (0.82 + talk * 0.25);
         const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad);
-        g.addColorStop(0, 'rgba(240,234,255,0.22)');
-        g.addColorStop(0.22, 'rgba(124,92,255,0.12)');
+        g.addColorStop(0, `rgba(240,234,255,${0.22 + talk * 0.4})`);
+        g.addColorStop(0.22, `rgba(124,92,255,${0.12 + talk * 0.18})`);
         g.addColorStop(0.55, 'rgba(90,60,200,0.035)');
         g.addColorStop(1, 'rgba(20,10,45,0)');
         ctx.fillStyle = g;
@@ -325,10 +337,12 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
           ctx.beginPath();
           let zSum = 0;
           let rim = 0;
+          const wave = swell(st.pts[k]);
+          const push = 1 + wave * 0.07;
           let cnt = 0;
           for (let i = k; i <= Math.min(st.pts.length - 1, k + seg); i++) {
             const pt = st.pts[i];
-            const [x, y, z] = project(pt, cy, sy_, cp, sp, scale);
+            const [x, y, z] = project([pt[0] * push, pt[1] * push, pt[2] * push], cy, sy_, cp, sp, scale);
             // surface normal of the hemisphere, turned like the brain: its depth part says how much it faces you
             const nx = (pt[0] - st.c[0]) / st.r[0];
             const ny = (pt[1] - st.c[1]) / st.r[1];
@@ -345,8 +359,8 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
           const depth = (zSum / cnt + 1.2) / 2.4;
           const r = Math.pow(rim / cnt, 2.2);
           if (isLit) ctx.strokeStyle = `rgba(${REGION_COLOR[st.region]},${0.3 + depth * 0.5 + r * 0.2})`;
-          else if (r > 0.42) ctx.strokeStyle = `rgba(150,236,255,${0.06 + depth * 0.22 + r * 0.5})`;
-          else ctx.strokeStyle = `rgba(178,156,255,${0.04 + depth * 0.26 + r * 0.25})`;
+          else if (r > 0.42) ctx.strokeStyle = `rgba(150,236,255,${0.06 + depth * 0.22 + r * 0.5 + wave * 0.3})`;
+          else ctx.strokeStyle = `rgba(178,156,255,${0.04 + depth * 0.26 + r * 0.25 + wave * 0.45})`;
           ctx.stroke();
         }
       }
@@ -386,7 +400,7 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
         const img = isLit ? areaGlow[n.region] : act ? actGlow[act] : n.part === 'core' ? (i % 4 === 0 ? glow.violet : glow.core) : n.spark ? (i % 3 === 0 ? glow.magenta : glow.spark) : glow.body;
         if (!img) continue;
         const size = (isLit ? 13 : n.spark ? 10 : act ? 11 : 4.6) * base * (0.5 + depth * 0.65) * (n.part === 'core' ? 1.3 : 1);
-        ctx.globalAlpha = Math.max(0.06, Math.min(1, 0.12 + depth * 0.9)) * (isLit ? 1 : act ? 0.9 * breath : n.spark ? 0.8 : n.part === 'core' ? 0.85 : 0.38);
+        ctx.globalAlpha = Math.max(0.06, Math.min(1, 0.12 + depth * 0.9)) * (isLit ? 1 : act ? 0.9 * breath : n.spark ? 0.8 : n.part === 'core' ? 0.85 : 0.38) * (1 + swell(n.p) * 1.6);
         ctx.drawImage(img, sx[i] - size / 2, sy[i] - size / 2, size, size);
       }
 
@@ -406,6 +420,17 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
             ctx.globalAlpha = (p.flow ? 0.95 : busy ? 0.85 : 0.4) * (1 - k * 0.35);
             ctx.drawImage(pg, x - size / 2, y - size / 2, size, size);
           }
+        }
+      }
+      // while you speak, light runs from the outside to the core
+      if (listen > 0.02 && glow.teal) {
+        const [mx, my] = project([0, 0.06, 0.06], cy, sy_, cp, sp, scale);
+        for (let i = 0; i < nodes.length; i += 9) {
+          if (nodes[i].part === 'core') continue;
+          const t = (beat * 0.75 + ((i * 0.618) % 1)) % 1;
+          const size = 9 * (ss[i] / CAMERA / 60) * (1.15 - t * 0.6);
+          ctx.globalAlpha = listen * Math.sin(t * Math.PI) * 0.9;
+          ctx.drawImage(glow.teal, sx[i] + (mx - sx[i]) * t * t - size / 2, sy[i] + (my - sy[i]) * t * t - size / 2, size, size);
         }
       }
       ctx.globalAlpha = 1;

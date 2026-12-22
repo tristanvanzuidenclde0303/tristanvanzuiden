@@ -1,6 +1,6 @@
 import { CostLayer } from './costs/CostLayer';
 import { setRate } from './company/labels';
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import type { AppMode, SystemStatus as SystemStatusData } from '@sbos/types';
 import { Button, DemoBanner } from '@sbos/ui';
 import { LiveState, SystemStatus } from './components/SystemStatus';
@@ -8,6 +8,9 @@ import { api, type Health } from './api';
 import { useApi, type ApiState } from './useApi';
 import { useOnline, useUpdateAvailable } from './updates';
 import { useMicOpen } from './voice/activity';
+import { NavIcon } from './components/NavIcon';
+import { fly } from './home/flight';
+import { REGION_COLOR, SECTION_REGION } from './home/brainModel';
 import { hashParts } from './hashItem';
 import { ShortcutHelp, useShortcuts } from './shortcuts';
 import { CommandCenter } from './sections/CommandCenter';
@@ -48,85 +51,85 @@ export interface SectionProps {
 }
 
 const SECTIONS = [
-  { id: 'command', label: 'Brain View', glyph: '◎', Component: CommandCenter },
-  { id: 'company', label: 'Overview', glyph: '▦', Component: CompanyOverview },
-  { id: 'agents', label: 'Agents', glyph: '◉', Component: AgentsPage },
-  { id: 'queue', label: 'Task Queue', glyph: '☰', Component: TaskQueue },
-  { id: 'marketing', label: 'Marketing', glyph: '◈', Component: MarketingStudio },
-  { id: 'content', label: 'Content', glyph: '✎', Component: ContentStudio },
-  { id: 'video', label: 'Video', glyph: '▷', Component: VideoStudio },
-  { id: 'youtube', label: 'YouTube', glyph: '▶', Component: YouTubeStudio },
-  { id: 'faceless', label: 'Faceless Studio', glyph: '◐', Component: FacelessStudio },
-  { id: 'shorts', label: 'Short Factory', glyph: '▮', Component: ShortFactory },
-  { id: 'social', label: 'Social Media', glyph: '❖', Component: SocialStudio },
-  { id: 'trading', label: 'Trading', glyph: '◬', Component: TradingLab },
-  { id: 'code', label: 'Code', glyph: '⌥', Component: CodeLab },
-  { id: 'research', label: 'Research', glyph: '⌕', Component: Research },
-  { id: 'memory', label: 'Memory', glyph: '⛁', Component: Memory },
-  { id: 'assets', label: 'Asset Library', glyph: '◫', Component: AssetLibrary },
-  { id: 'skills', label: 'Skills', glyph: '✦', Component: Skills },
-  { id: 'automations', label: 'Automations', glyph: '↻', Component: Automations },
-  { id: 'nightshift', label: 'Night Shift', glyph: '☾', Component: NightShift },
-  { id: 'approvals', label: 'Approvals', glyph: '✓', Component: ApprovalCenter },
-  { id: 'settings', label: 'Settings', glyph: '⚙', Component: Settings },
-  { id: 'brain', label: 'Second Brain', glyph: '◇', Component: SecondBrain },
-  { id: 'projects', label: 'Projects', glyph: '▤', Component: Projects },
-  { id: 'tools', label: 'Tools', glyph: '⚒', Component: ToolRegistry },
-  { id: 'costs', label: 'Kosten', glyph: '¤', Component: Costs },
-] as const satisfies readonly { id: string; label: string; glyph: string; Component: ComponentType<SectionProps> }[];
+  { id: 'command', label: 'Brain View', Component: CommandCenter },
+  { id: 'company', label: 'Overview', Component: CompanyOverview },
+  { id: 'agents', label: 'Agents', Component: AgentsPage },
+  { id: 'queue', label: 'Task Queue', Component: TaskQueue },
+  { id: 'marketing', label: 'Marketing', Component: MarketingStudio },
+  { id: 'content', label: 'Content', Component: ContentStudio },
+  { id: 'video', label: 'Video', Component: VideoStudio },
+  { id: 'youtube', label: 'YouTube', Component: YouTubeStudio },
+  { id: 'faceless', label: 'Faceless Studio', Component: FacelessStudio },
+  { id: 'shorts', label: 'Short Factory', Component: ShortFactory },
+  { id: 'social', label: 'Social Media', Component: SocialStudio },
+  { id: 'trading', label: 'Trading', Component: TradingLab },
+  { id: 'code', label: 'Code', Component: CodeLab },
+  { id: 'research', label: 'Research', Component: Research },
+  { id: 'memory', label: 'Memory', Component: Memory },
+  { id: 'assets', label: 'Asset Library', Component: AssetLibrary },
+  { id: 'skills', label: 'Skills', Component: Skills },
+  { id: 'automations', label: 'Automations', Component: Automations },
+  { id: 'nightshift', label: 'Night Shift', Component: NightShift },
+  { id: 'approvals', label: 'Approvals', Component: ApprovalCenter },
+  { id: 'settings', label: 'Settings', Component: Settings },
+  { id: 'brain', label: 'Second Brain', Component: SecondBrain },
+  { id: 'projects', label: 'Projects', Component: Projects },
+  { id: 'tools', label: 'Tools', Component: ToolRegistry },
+  { id: 'costs', label: 'Kosten', Component: Costs },
+] as const satisfies readonly { id: string; label: string; Component: ComponentType<SectionProps> }[];
 
 /** The sidebar, in five named groups. "Files" is the files tab of Memory. */
-type NavItem = { label: string; glyph: string; href: string; section: string; tab?: string };
+type NavItem = { label: string; href: string; section: SectionId; tab?: string };
 const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: 'Company',
     items: [
-      { label: 'Brain View', glyph: '◎', href: '#/command', section: 'command' },
-      { label: 'Overview', glyph: '▦', href: '#/company', section: 'company' },
-      { label: 'Agents', glyph: '◉', href: '#/agents', section: 'agents' },
-      { label: 'Task Queue', glyph: '☰', href: '#/queue', section: 'queue' },
+      { label: 'Brain View', href: '#/command', section: 'command' },
+      { label: 'Overview', href: '#/company', section: 'company' },
+      { label: 'Agents', href: '#/agents', section: 'agents' },
+      { label: 'Task Queue', href: '#/queue', section: 'queue' },
     ],
   },
   {
     title: 'Studios',
     items: [
-      { label: 'Marketing', glyph: '◈', href: '#/marketing', section: 'marketing' },
-      { label: 'Content', glyph: '✎', href: '#/content', section: 'content' },
-      { label: 'Video', glyph: '▷', href: '#/video', section: 'video' },
-      { label: 'YouTube', glyph: '▶', href: '#/youtube', section: 'youtube' },
-      { label: 'Faceless Studio', glyph: '◐', href: '#/faceless', section: 'faceless' },
-      { label: 'Short Factory', glyph: '▮', href: '#/shorts', section: 'shorts' },
-      { label: 'Social Media', glyph: '❖', href: '#/social', section: 'social' },
+      { label: 'Marketing', href: '#/marketing', section: 'marketing' },
+      { label: 'Content', href: '#/content', section: 'content' },
+      { label: 'Video', href: '#/video', section: 'video' },
+      { label: 'YouTube', href: '#/youtube', section: 'youtube' },
+      { label: 'Faceless Studio', href: '#/faceless', section: 'faceless' },
+      { label: 'Short Factory', href: '#/shorts', section: 'shorts' },
+      { label: 'Social Media', href: '#/social', section: 'social' },
     ],
   },
   {
     title: 'Labs',
     items: [
-      { label: 'Trading', glyph: '◬', href: '#/trading', section: 'trading' },
-      { label: 'Code', glyph: '⌥', href: '#/code', section: 'code' },
-      { label: 'Research', glyph: '⌕', href: '#/research', section: 'research' },
+      { label: 'Trading', href: '#/trading', section: 'trading' },
+      { label: 'Code', href: '#/code', section: 'code' },
+      { label: 'Research', href: '#/research', section: 'research' },
     ],
   },
   {
     title: 'Knowledge',
     items: [
-      { label: 'Memory', glyph: '⛁', href: '#/memory/memories', section: 'memory', tab: 'memories' },
-      { label: 'Files', glyph: '▣', href: '#/memory/files', section: 'memory', tab: 'files' },
-      { label: 'Asset Library', glyph: '◫', href: '#/assets', section: 'assets' },
-      { label: 'Skills', glyph: '✦', href: '#/skills', section: 'skills' },
-      { label: 'Tools', glyph: '⚒', href: '#/tools', section: 'tools' },
-      { label: 'Second Brain', glyph: '◇', href: '#/brain', section: 'brain' },
-      { label: 'Projects', glyph: '▤', href: '#/projects', section: 'projects' },
+      { label: 'Memory', href: '#/memory/memories', section: 'memory', tab: 'memories' },
+      { label: 'Files', href: '#/memory/files', section: 'memory', tab: 'files' },
+      { label: 'Asset Library', href: '#/assets', section: 'assets' },
+      { label: 'Skills', href: '#/skills', section: 'skills' },
+      { label: 'Tools', href: '#/tools', section: 'tools' },
+      { label: 'Second Brain', href: '#/brain', section: 'brain' },
+      { label: 'Projects', href: '#/projects', section: 'projects' },
     ],
   },
   {
     title: 'System',
     items: [
-      { label: 'Automations', glyph: '↻', href: '#/automations', section: 'automations' },
-      { label: 'Night Shift', glyph: '☾', href: '#/nightshift', section: 'nightshift' },
-      { label: 'Approvals', glyph: '✓', href: '#/approvals', section: 'approvals' },
-      { label: 'Kosten', glyph: '¤', href: '#/costs', section: 'costs' },
-      { label: 'Settings', glyph: '⚙', href: '#/settings', section: 'settings' },
+      { label: 'Automations', href: '#/automations', section: 'automations' },
+      { label: 'Night Shift', href: '#/nightshift', section: 'nightshift' },
+      { label: 'Approvals', href: '#/approvals', section: 'approvals' },
+      { label: 'Kosten', href: '#/costs', section: 'costs' },
+      { label: 'Settings', href: '#/settings', section: 'settings' },
     ],
   },
 ];
@@ -141,6 +144,7 @@ function readHash(): SectionId {
 
 export function App() {
   const [current, setCurrent] = useState<SectionId>(readHash);
+  const shown = useRef(current);
   // While the API cannot be reached (e.g. still starting after the Mac booted), check every 3 s instead of 15 s.
   const [apiDown, setApiDown] = useState(false);
   const health = useApi(() => api.health(), [], apiDown ? 3_000 : 15_000);
@@ -229,10 +233,14 @@ export function App() {
 
   useEffect(() => {
     const onHash = () => {
-      setCurrent(readHash());
-      setHashTick((n) => n + 1);
-      setDrawerOpen(false);
-      setRailExpanded(false);
+      const next = readHash();
+      fly(shown.current, next, () => {
+        setCurrent(next);
+        setHashTick((n) => n + 1);
+        setDrawerOpen(false);
+        setRailExpanded(false);
+      });
+      shown.current = next;
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -292,7 +300,7 @@ export function App() {
             navigate={navigate}
           />
           <a className="statusbar__icon" href="#/settings" aria-label="Settings" title="Settings">
-            ⚙
+            <NavIcon name="settings" />
           </a>
         </div>
       </header>
@@ -319,8 +327,8 @@ export function App() {
               return (
                 <li key={n.label}>
                   <a href={n.href} aria-current={here ? 'page' : undefined} className="rail__link" title={railExpanded || drawerOpen ? undefined : n.label}>
-                    <span className="rail__glyph" aria-hidden="true">
-                      {n.glyph}
+                    <span className="rail__glyph" style={{ '--area': `rgb(${REGION_COLOR[SECTION_REGION[n.section] ?? 'core']})` } as CSSProperties}>
+                      <NavIcon name={n.tab === 'files' ? 'files' : n.section} />
                     </span>
                     <span className="rail__label">{n.label}</span>
                     {n.section === 'approvals' && pendingCount > 0 && <span className="rail__badge">{pendingCount}</span>}

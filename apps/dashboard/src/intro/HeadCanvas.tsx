@@ -110,6 +110,8 @@ export function HeadCanvas({ phase, look }: { phase: HeadPhase; look: RefObject<
         const on = 0.2 + 0.8 * smooth(p[1] - 0.25, p[1] + 0.05, -1.7 + wake * 3.2);
         return [(0.05 + 0.75 * left + 0.65 * right + 0.3 * top + 0.4 * rim + extra) * seen * neck * on, 0.5 + 0.5 * ((right - left) / (right + left + 0.12))];
       };
+      // before it wakes the head is a cloud of loose light; waking pulls it together, from the bottom up
+      const loose = (y: number) => 1 - smooth(0, 0.6, wake - 0.32 * smooth(-1.6, 1.24, y));
       const flow = (order: number) => (openedAt && !still ? smooth(0, 1, (open - 120 - order * 420) / (FLOW_MS - 540)) : 0);
       const toBrain = brainOnScreen.place?.();
       // no brain on this page: the light spreads out over the screen
@@ -147,6 +149,7 @@ export function HeadCanvas({ phase, look }: { phase: HeadPhase; look: RefObject<
       strands.forEach((line, s) => {
         const t = flow(1 - s / strands.length);
         const target = brainStrands[Math.floor(((strands.length - 1 - s) * 29) % brainStrands.length)];
+        const drift = loose(-1.6 + (2.84 * s) / strands.length);
         const wave = 0.86 + 0.14 * Math.sin(time * 1.4 - s * 0.16) + talk * 0.35;
         let prev: [number, number, number, number] | undefined;
         line.forEach((pt, i) => {
@@ -157,6 +160,11 @@ export function HeadCanvas({ phase, look }: { phase: HeadPhase; look: RefObject<
           const [hx, hy] = inHead(pt.p);
           let [x, y] = [hx, hy];
           let [bright, hue] = shade(pt);
+          if (drift > 0) {
+            x += Math.sin(s * 1.7 + i * 0.05 + time * 0.5) * drift * unit * 0.42;
+            y += Math.sin(i * 0.09 + s * 2.3 + time * 0.4) * drift * unit * 0.3;
+            bright *= 1 - drift * 0.55;
+          }
           bright *= wave;
           if (t > 0) {
             const at = (i / (line.length - 1)) * (target.pts.length - 1);
@@ -195,11 +203,12 @@ export function HeadCanvas({ phase, look }: { phase: HeadPhase; look: RefObject<
       nodes.forEach((n, i) => {
         const [x, y] = inHead(n.p);
         const t = flow(i / nodes.length);
+        const drift = loose(n.p[1]) * unit * (0.35 + ((i * 0.618) % 1) * 1.1);
         const to = t > 0 ? inBrain(brainNodes[goal[i]].p) : undefined;
         const arc = Math.sin(t * Math.PI) * unit * 0.5;
-        nx[i] = to ? mix(x, to[0], t) + Math.sin(i * 2.4) * arc : x;
-        ny[i] = to ? mix(y, to[1], t) + Math.cos(i * 1.7) * arc : y;
-        na[i] = mix(shade(n)[0], 0.4, t);
+        nx[i] = to ? mix(x, to[0], t) + Math.sin(i * 2.4) * arc : x + Math.sin(i * 2.4 + time * 0.25) * drift;
+        ny[i] = to ? mix(y, to[1], t) + Math.cos(i * 1.7) * arc : y + Math.cos(i * 1.7 + time * 0.3) * drift;
+        na[i] = mix(Math.max(shade(n)[0], 0.2 * loose(n.p[1])), 0.4, t);
       });
       const between = flow(0.5);
       const links = (list: [number, number][], of: (i: number) => number, alpha: number) => {
@@ -216,7 +225,7 @@ export function HeadCanvas({ phase, look }: { phase: HeadPhase; look: RefObject<
         ctx.strokeStyle = `rgba(128,150,255,${alpha})`;
         ctx.stroke(near);
       };
-      links(edges, (i) => i, 0.13 * (0.3 + 0.7 * wake) * (1 - smooth(0, 0.35, between)) * leave);
+      links(edges, (i) => i, 0.13 * smooth(0.5, 1, wake) * (1 - smooth(0, 0.35, between)) * leave);
       if (between > 0.65) links(brainEdges, (i) => back[i], 0.13 * smooth(0.65, 1, between) * leave);
       nodes.forEach((_, i) => {
         const spark = i % 9 === 0;

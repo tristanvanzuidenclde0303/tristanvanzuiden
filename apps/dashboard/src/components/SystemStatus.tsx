@@ -1,3 +1,4 @@
+import { NavIcon } from './NavIcon';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SystemStatus as SystemStatusData } from '@sbos/types';
 import { Clock, ModeBadge, StatusDot, connectionLabel, connectionTone } from '@sbos/ui';
@@ -72,7 +73,7 @@ export function SystemStatus({
   return (
     <div ref={box} className="sysstatus">
       <button ref={button} type="button" className="statusbar__icon sysstatus__btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} title="Systeemstatus">
-        <span aria-hidden="true">◫</span>
+        <NavIcon name="status" />
         <span className="sr-only">Systeemstatus{signal ? ' (let op)' : ''}</span>
         {signal && <span className={`sysstatus__flag sysstatus__flag--${signal}`} aria-hidden="true" />}
       </button>

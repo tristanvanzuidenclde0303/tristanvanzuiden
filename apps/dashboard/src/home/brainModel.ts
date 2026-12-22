@@ -134,6 +134,18 @@ export const REGION_COLOR: Record<RegionId, string> = {
   bottom: '46,229,157', // emerald
 };
 
+/** The area of the brain each page belongs to: its icon has that colour, and you fly in there. */
+export const SECTION_REGION: Record<string, RegionId> = {
+  command: 'core', company: 'core', agents: 'core', settings: 'core',
+  trading: 'trading',
+  video: 'video', shorts: 'video', faceless: 'video',
+  projects: 'work', queue: 'work', code: 'work',
+  marketing: 'marketing', social: 'marketing',
+  youtube: 'top', content: 'top',
+  memory: 'back', brain: 'back', assets: 'back', research: 'back',
+  automations: 'bottom', nightshift: 'bottom', approvals: 'bottom', costs: 'bottom', skills: 'bottom', tools: 'bottom',
+};
+
 export type Part = 'cortex' | 'temporal' | 'cerebellum' | 'stem' | 'core';
 
 export interface BrainNode {

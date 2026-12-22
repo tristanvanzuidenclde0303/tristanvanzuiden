@@ -636,3 +636,41 @@
   .fl-steps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .fl-card__nav { margin-left: 0; }
 }
+
+/* ---------- menu icons: thin lines of light, in the colour of their brain area ---------- */
+.nav-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rail__glyph {
+  width: 20px;
+  margin-left: -1px;
+  color: #a9b8cc;
+  transition: color 0.2s, filter 0.2s;
+}
+.rail__link:is(:hover, :focus-visible, [aria-current='page']) .rail__glyph {
+  color: var(--area);
+  filter: drop-shadow(0 0 5px var(--area));
+}
+
+/* ---------- flying through the brain: only between the brain and a page ---------- */
+/* the page itself is part of the root picture: that is only what you see, so a long page stays fast */
+[data-fly]::view-transition { background: var(--void); }
+[data-fly] .brain3d__canvas { view-transition-name: brain; }
+[data-fly] .rail { view-transition-name: rail; }
+[data-fly] .statusbar { view-transition-name: bar; }
+[data-fly]::view-transition-group(brain) { animation: none; overflow: clip; }
+[data-fly]::view-transition-group(rail) { z-index: 1; }
+[data-fly]::view-transition-group(bar) { z-index: 1; }
+[data-fly]::view-transition-old(root) { animation: fly-fade 0.22s ease-out both; }
+[data-fly]::view-transition-new(root) { animation: fly-fade 0.38s 0.27s ease-out reverse both; }
+[data-fly]::view-transition-old(brain) { transform-origin: var(--fly-x, 50%) var(--fly-y, 50%); animation: fly-zoom 0.62s cubic-bezier(0.5, 0, 0.6, 1) both; }
+[data-fly]::view-transition-new(brain) { transform-origin: var(--fly-x, 50%) var(--fly-y, 50%); animation: fly-zoom 0.65s cubic-bezier(0.4, 0, 0.5, 1) reverse both; }
+@keyframes fly-fade { to { opacity: 0; } }
+@keyframes fly-zoom { 55% { opacity: 0.9; } to { transform: scale(4.2); opacity: 0; } }
