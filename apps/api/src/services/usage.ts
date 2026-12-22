@@ -45,11 +45,24 @@ export function tierFor(mode: ProductionMode, tier: ModelTier, allowDeep = true)
 }
 const CHEAPER: Partial<Record<ModelTier, ModelTier>> = { deep: 'standard', standard: 'fast' };
 const TIER_NAME: Record<ModelTier, string> = { fast: 'het goedkoopste model', standard: 'het gewone model', deep: 'het zwaarste model' };
+/** The most a web research reads per search and writes in its answer. */
+export const RESEARCH_TOKENS = { perSearch: 25_000, answer: 6000 };
 /** About 3.5 characters in a token. */
 export const tokensOf = (chars: number): number => Math.ceil(chars / 3.5);
 
 export class BudgetError extends Error {
   readonly status = 402;
+}
+
+/** What a paid call may cost at most. It is held until the call is booked, so calls at the same time cannot pass the budget together. */
+export interface CostClaim {
+  /** Infinity when the price is not known: then it runs on its own. */
+  usd: number;
+  searches?: number;
+  searchesLeft?: number;
+  /** A paid service with its own daily limit. */
+  service?: string;
+  serviceLeft?: number;
 }
 
 /** The app is on global pause; nothing that costs money may start. */
@@ -87,6 +100,43 @@ export class UsageService {
   constructor(
     private readonly deps: { store: BrainStore; now: () => Date; env: Record<string, string | undefined> },
   ) {}
+
+  private readonly held = new Set<CostClaim & { jobId?: string }>();
+  private waiting: (() => void)[] = [];
+
+  /**
+   * Holds the highest price of a paid call. When it does not fit next to the calls that run now, it waits until one
+   * is done and checks again. `prepare` runs before every try and throws when nothing may start at all.
+   * Always call `release` after booking, also when the call failed.
+   */
+  async hold<T extends CostClaim>(prepare: () => T): Promise<{ claim: T; release: () => void }> {
+    const jobId = context.getStore()?.jobId;
+    for (;;) {
+      const claim = prepare();
+      if (!this.held.size || this.fits(claim, jobId)) {
+        const entry = { ...claim, jobId };
+        this.held.add(entry);
+        const release = () => {
+          if (!this.held.delete(entry)) return;
+          const wake = this.waiting;
+          this.waiting = [];
+          for (const go of wake) go();
+        };
+        return { claim, release };
+      }
+      await new Promise<void>((go) => this.waiting.push(go));
+    }
+  }
+
+  private fits(c: CostClaim, jobId: string | undefined): boolean {
+    const held = [...this.held];
+    const sum = (list: CostClaim[], key: 'usd' | 'searches') => list.reduce((n, h) => n + (h[key] ?? 0), 0);
+    const room = (left: number | undefined, list: CostClaim[]) => left === undefined || sum(list, 'usd') + c.usd <= left;
+    if (!room(this.leftToday(), held)) return false;
+    if (jobId && !room(this.leftFor(jobId), held.filter((h) => h.jobId === jobId))) return false;
+    if (c.service && !room(c.serviceLeft, held.filter((h) => h.service === c.service))) return false;
+    return !c.searches || c.searchesLeft === undefined || sum(held, 'searches') + c.searches <= c.searchesLeft;
+  }
 
   /** Your cost controls: what you set in the app, else the values from .env, else the defaults. */
   settings(): CostSettings {
@@ -392,28 +442,65 @@ export class MeteredModelProvider implements ModelProvider {
   /** Web research: same pause and budget rules, plus the daily search cap and the cap per research. */
   async research(request: ResearchRequest): Promise<ResearchResult> {
     if (!this.inner.research) throw new BudgetError('Dit taalmodel kan niet op internet zoeken.');
-    const settings = this.usage.settings();
-    if (settings.paused) throw new PausedError();
-    if (!this.inner.demo) this.usage.assertWithinBudget();
-    if (!this.inner.demo) this.usage.assertJobCost(context.getStore()?.jobId);
-    if (!this.inner.demo && this.usage.mode() === 'free') return freeResearch(request, (r) => this.generate({ ...r, tier: 'fast' }), this.fetchImpl);
-    const left = settings.maxWebSearchesPerDay - this.usage.searchesToday();
-    if (!this.inner.demo && left <= 0)
-      throw new BudgetError(
-        settings.maxWebSearchesPerDay === 0
-          ? 'Zoeken op internet staat uit (0 zoekopdrachten per dag). Zet het aan onder Kosten.'
-          : `Het maximum van ${settings.maxWebSearchesPerDay} webzoekopdrachten per dag is bereikt. Er is niets verstuurd. Verhoog het onder Kosten of probeer het morgen.`,
-      );
-    const maxSearches = Math.max(1, Math.min(request.maxSearches, settings.maxSearchesPerResearch, this.usage.mode() === 'budget' && !this.inner.demo ? 3 : 10, this.inner.demo ? request.maxSearches : left));
-    const result = await this.inner.research({ ...request, maxSearches });
-    if (result.usage && !result.demo) this.usage.record(result.model, result.usage.inputTokens, result.usage.outputTokens, result.searches);
-    return result;
+    if (!this.inner.demo && this.usage.mode() === 'free') {
+      this.assertMayStart();
+      return freeResearch(request, (r) => this.generate({ ...r, tier: 'fast' }), this.fetchImpl);
+    }
+    if (this.inner.demo) {
+      const settings = this.usage.settings();
+      if (settings.paused) throw new PausedError();
+      return this.inner.research({ ...request, maxSearches: Math.max(1, Math.min(request.maxSearches, settings.maxSearchesPerResearch)) });
+    }
+    const { claim, release } = await this.usage.hold(() => {
+      this.assertMayStart();
+      const settings = this.usage.settings();
+      const searchesLeft = settings.maxWebSearchesPerDay - this.usage.searchesToday();
+      if (searchesLeft <= 0)
+        throw new BudgetError(
+          settings.maxWebSearchesPerDay === 0
+            ? 'Zoeken op internet staat uit (0 zoekopdrachten per dag). Zet het aan onder Kosten.'
+            : `Het maximum van ${settings.maxWebSearchesPerDay} webzoekopdrachten per dag is bereikt. Er is niets verstuurd. Verhoog het onder Kosten of probeer het morgen.`,
+        );
+      const searches = Math.max(1, Math.min(request.maxSearches, settings.maxSearchesPerResearch, this.usage.mode() === 'budget' ? 3 : 10, searchesLeft));
+      const model = this.inner.models?.standard;
+      const tokens = model ? this.usage.price(model, RESEARCH_TOKENS.perSearch * searches, RESEARCH_TOKENS.answer) : undefined;
+      return { usd: tokens === undefined ? Infinity : tokens + searches * WEB_SEARCH_USD, searches, searchesLeft };
+    });
+    try {
+      const result = await this.inner.research({ ...request, maxSearches: claim.searches });
+      if (result.usage && !result.demo) this.usage.record(result.model, result.usage.inputTokens, result.usage.outputTokens, result.searches);
+      return result;
+    } finally {
+      release();
+    }
   }
 
   async generate(request: GenerateRequest): Promise<GenerateResult> {
+    if (this.inner.demo) return this.inner.generate(this.withinTask(request));
+    const { claim, release } = await this.usage.hold(() => this.affordable(this.withinTask(request)));
+    try {
+      if (claim.note) this.usage.fallback(claim.note);
+      const result = await this.inner.generate(claim.req);
+      if (result.usage && !result.demo) this.usage.record(result.model, result.usage.inputTokens, result.usage.outputTokens);
+      return result;
+    } finally {
+      release();
+    }
+  }
+
+  /** Pause, the day, week and month budget, and the limit of this task. */
+  private assertMayStart(): void {
+    if (this.usage.paused) throw new PausedError();
+    this.usage.assertWithinBudget();
+    this.usage.assertJobCost(context.getStore()?.jobId);
+  }
+
+  /** The request as the cost mode and the token limit per task allow it. Throws when nothing may start. */
+  private withinTask(request: GenerateRequest): GenerateRequest {
     const settings = this.usage.settings();
-    if (settings.paused) throw new PausedError();
-    if (!this.inner.demo) this.usage.assertWithinBudget();
+    if (this.inner.demo) {
+      if (settings.paused) throw new PausedError();
+    } else this.assertMayStart();
     let req = request;
     // The cost mode decides how heavy a model may be; Opus switched off counts too.
     if (!this.inner.demo) req = { ...req, tier: tierFor(this.usage.mode(), req.tier ?? 'standard', settings.allowDeepModel) };
@@ -421,29 +508,23 @@ export class MeteredModelProvider implements ModelProvider {
     // Inside a job: stop at the token limit per task, and never ask for more than what is left.
     const ctx = context.getStore();
     if (ctx?.jobId) {
-      if (!this.inner.demo) this.usage.assertJobCost(ctx.jobId);
       const used = this.usage.totalsForJob(ctx.jobId);
       const left = settings.maxTokensPerJob - used.inputTokens - used.outputTokens;
       if (left < 500) throw new BudgetError(`Deze opdracht heeft de tokenlimiet per taak bereikt (${settings.maxTokensPerJob.toLocaleString('nl-NL')} tokens). Verhoog de limiet onder Kosten of deel de opdracht op.`);
       req = { ...req, maxTokens: Math.min(req.maxTokens ?? 16000, left) };
     }
-    if (!this.inner.demo) req = this.affordable(req);
-    const result = await this.inner.generate(req);
-    if (result.usage && !result.demo) this.usage.record(result.model, result.usage.inputTokens, result.usage.outputTokens);
-    return result;
+    return req;
   }
 
-  /** When this call could go past what is left, a cheaper model does it. That is written in the log of the task. */
-  private affordable(req: GenerateRequest): GenerateRequest {
+  /** When this call could go past what is left, a cheaper model does it. The note goes in the log of the task. */
+  private affordable(req: GenerateRequest): CostClaim & { req: GenerateRequest; note?: string } {
     const models = this.inner.models;
-    const ctx = context.getStore();
-    const left = this.usage.leftFor(ctx?.jobId);
-    if (!models || left === undefined) return req;
-    const worst = (tier: ModelTier) => this.usage.price(models[tier], tokensOf((req.system?.length ?? 0) + req.prompt.length), req.maxTokens ?? 16_000);
-    let tier = req.tier ?? 'standard';
-    const wanted = tier;
-    while ((worst(tier) ?? 0) > left && CHEAPER[tier]) tier = CHEAPER[tier]!;
-    if (tier !== wanted) this.usage.fallback(`Terugval: ${TIER_NAME[tier]} in plaats van ${TIER_NAME[wanted]}, omdat de kostenlimiet dichtbij is.`);
-    return { ...req, tier };
+    const left = this.usage.leftFor(context.getStore()?.jobId);
+    const worst = (tier: ModelTier) => (models ? this.usage.price(models[tier], tokensOf((req.system?.length ?? 0) + req.prompt.length), req.maxTokens ?? 16_000) : undefined);
+    const wanted = req.tier ?? 'standard';
+    let tier = wanted;
+    if (models && left !== undefined) while ((worst(tier) ?? 0) > left && CHEAPER[tier]) tier = CHEAPER[tier]!;
+    const note = tier !== wanted ? `Terugval: ${TIER_NAME[tier]} in plaats van ${TIER_NAME[wanted]}, omdat de kostenlimiet dichtbij is.` : undefined;
+    return { req: { ...req, tier }, usd: worst(tier) ?? Infinity, note };
   }
 }

@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { BrainCore } from '../src/home/BrainCore';
+import { zoomed } from '../src/home/BrainCanvas';
 import { BRAIN_REGIONS, buildBrain, regionOf } from '../src/home/brainModel';
 
 describe('brain model', () => {
@@ -114,5 +115,14 @@ describe('interactive brain', () => {
     const sections = ['brain', 'trading', 'video', 'projects', 'marketing', 'social', 'youtube', 'content', 'memory', 'automations', 'agents'];
     expect(hrefs.every((h) => sections.includes(h.slice(2).split(/[?/]/)[0]))).toBe(true);
     expect(hrefs).toContain('#/brain?kind=goal');
+  });
+});
+
+describe('zoom buttons', () => {
+  it('let a turn that still runs finish, and otherwise keep the current view', () => {
+    const now = { yaw: 0.2, pitch: 0, zoom: 1 };
+    expect(zoomed(now, { yaw: 1.5, pitch: 0.4, zoom: 1.12 }, 1.2)).toEqual({ yaw: 1.5, pitch: 0.4, zoom: 1.12 * 1.2 });
+    expect(zoomed(now, null, 1.2)).toEqual({ yaw: 0.2, pitch: 0, zoom: 1.2 });
+    expect(zoomed(now, null, 100).zoom).toBe(2.6);
   });
 });

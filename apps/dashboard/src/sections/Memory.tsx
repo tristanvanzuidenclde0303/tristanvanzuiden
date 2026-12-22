@@ -64,6 +64,7 @@ function Manage() {
   const remove = useAction(api.deleteEntity);
   const wipe = useAction(api.wipeAll);
   const [confirmText, setConfirmText] = useState('');
+  const [notes, setNotes] = useState<string[]>([]);
   const filtered = all.data?.filter((e) => !origin || e.source.origin === origin) ?? [];
   const counts = ORIGINS.map((o) => [o, all.data?.filter((e) => e.source.origin === o).length ?? 0] as const);
 
@@ -128,17 +129,24 @@ function Manage() {
       </Panel>
       <Panel label="gevarenzone" title="Alles wissen">
         <div className="stack-s">
-          <p>Verwijdert alle items, concepten, transcripties, goedkeuringen en logs uit de lokale database. Dit kan niet ongedaan worden gemaakt. Exporteer eerst als je een kopie wilt.</p>
+          <p>Verwijdert alle items, concepten, transcripties, goedkeuringen, logs en bestanden van deze computer, en koppelt Graphify en YouTube los. Dit kan niet ongedaan worden gemaakt. Exporteer eerst als je een kopie wilt.</p>
           <label className="ui-field">
             <span className="ui-field__label">Typ WISSEN om te bevestigen</span>
             <input className="ui-input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
           </label>
           {wipe.error && <ErrorState error={wipe.error} />}
+          {notes.map((n) => (
+            <p key={n} role="status">
+              {n}
+            </p>
+          ))}
           <Button
             variant="danger"
             disabled={confirmText !== 'WISSEN' || wipe.busy}
             onClick={async () => {
-              if (await wipe.run()) {
+              const res = await wipe.run();
+              if (res) {
+                setNotes(res.notes ?? []);
                 setConfirmText('');
                 all.reload();
                 logs.reload();

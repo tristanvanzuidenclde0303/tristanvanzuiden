@@ -85,11 +85,15 @@ export class JobService {
   // ---- creating and changing jobs ----
 
   async create(input: CreateJobInput): Promise<Job> {
+    return this.fromRun(await this.planFor(input), input);
+  }
+
+  /** Checks the order and makes its plan. Stores no job. */
+  private async planFor(input: CreateJobInput): Promise<CommandRun> {
     const text = input.text.trim();
     if (text.length < 2) throw new JobError('Beschrijf de opdracht in een paar woorden.');
     if (input.agentId && !this.deps.agents.has(input.agentId)) throw new JobError(`Onbekende agent: ${input.agentId}`);
-    const run = await this.deps.commands.plan(text, { contextId: input.contextId, source: input.source === 'voice' ? 'voice' : 'command_bar', speech: input.speech });
-    return this.fromRun(run, input);
+    return this.deps.commands.plan(text, { contextId: input.contextId, source: input.source === 'voice' ? 'voice' : 'command_bar', speech: input.speech });
   }
 
   /** Turns a plan you already saw in the Command Center into a job (no second plan is made). */
@@ -176,18 +180,21 @@ export class JobService {
     if (parts.length < 2) throw new JobError('Geef minstens twee delen.');
     const maxSteps = this.deps.usage.settings().maxStepsPerJob;
     if (parts.length > maxSteps) throw new JobError(`Maximaal ${maxSteps} delen per opdracht (instelling onder Kosten).`);
+    // Plan every part first, so nothing is stored when the parts together turn out too long.
+    const planned: { input: CreateJobInput; run: CommandRun }[] = [];
+    for (const part of parts) {
+      const input: CreateJobInput = { text: part.text, agentId: part.agentId, priority: job.priority, source: 'jarvis' };
+      planned.push({ input, run: await this.planFor(input) });
+    }
+    const total = planned.reduce((n, p) => n + p.run.steps.length, 0);
+    if (total > maxSteps) throw new JobError(`Samen hebben deze delen ${total} stappen; het maximum per opdracht is ${maxSteps}. Verhoog het onder Kosten of maak minder delen.`);
     let previous: Job | undefined;
     const children: Job[] = [];
-    for (const [i, part] of parts.entries()) {
-      const child = await this.create({ text: part.text, agentId: part.agentId, priority: job.priority, source: 'jarvis' });
+    for (const [i, { input, run }] of planned.entries()) {
+      const child = this.fromRun(run, input);
       const patched = this.patch(child.id, (c) => ({ ...c, parentId: job.id, dependsOn: previous?.id, title: `${i + 1}. ${c.title}` }));
       children.push(patched);
       previous = patched;
-    }
-    const total = children.reduce((n, c) => n + c.steps.length, 0);
-    if (total > maxSteps) {
-      for (const c of children) this.patch(c.id, (x) => ({ ...x, status: 'cancelled', finishedAt: this.iso() }));
-      throw new JobError(`Samen hebben deze delen ${total} stappen; het maximum per opdracht is ${maxSteps}. Verhoog het onder Kosten of maak minder delen.`);
     }
     const blocked = children.find((c) => c.status === 'blocked');
     return this.patch(id, (j) => {

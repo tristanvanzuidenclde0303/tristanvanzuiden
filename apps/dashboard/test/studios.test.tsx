@@ -15,7 +15,7 @@ const draft = (id: string, format: string, platform: string | undefined, status:
   ...extra,
 });
 
-function setup(drafts: unknown[], brand = [{ id: 'b1', kind: 'source', title: 'tone-of-voice.md' }]) {
+function setup(drafts: unknown[], brand = [{ id: 'b1', kind: 'source', title: 'tone-of-voice.md' }], failed: { platform: string; error: string }[] = []) {
   const calls: { url: string; method: string; body?: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -26,7 +26,7 @@ function setup(drafts: unknown[], brand = [{ id: 'b1', kind: 'source', title: 't
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
       if (url === '/api/marketing/brand') return json({ sources: brand, chars: 120, sends: 'Een stuk van je Brand-bestanden gaat mee.' });
       if (url === '/api/content/drafts') return json(drafts);
-      if (url === '/api/marketing/generate') return json([draft('new', body.format, body.platforms[0], 'draft')]);
+      if (url === '/api/marketing/generate') return json({ drafts: [draft('new', body.format, body.platforms[0], 'draft')], failed: failed.filter((f) => body.platforms.includes(f.platform)) });
       if (url.endsWith('/submit')) return json({});
       if (url.endsWith('/schedule')) return json({});
       if (url.endsWith('/export')) return new Response('# export', { status: 200, headers: { 'content-disposition': 'attachment; filename="post-x.md"' } });
@@ -47,6 +47,18 @@ describe('Marketing Studio', () => {
     fireEvent.click(screen.getByLabelText('Facebook'));
     fireEvent.click(screen.getByRole('button', { name: 'Maak 2 concepten' }));
     await waitFor(() => expect(calls.find((c) => c.url === '/api/marketing/generate')).toMatchObject({ body: { format: 'ad', platforms: ['instagram', 'facebook'], idea: 'Gratis proefles' } }));
+  });
+
+  it('names the platform that failed and leaves only that one ticked', async () => {
+    const calls = setup([], undefined, [{ platform: 'facebook', error: 'Te druk' }]);
+    render(<MarketingStudio navigate={vi.fn()} health={undefined} mode="live" status={{} as never} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Advertenties' }));
+    fireEvent.change(screen.getByLabelText('Wat bied je aan, en aan wie?'), { target: { value: 'Gratis proefles' } });
+    fireEvent.click(screen.getByLabelText('Facebook'));
+    fireEvent.click(screen.getByRole('button', { name: 'Maak 2 concepten' }));
+    expect(await screen.findByText(/Niet gelukt: Facebook \(Te druk\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Maak concept' }));
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/marketing/generate').at(-1)).toMatchObject({ body: { platforms: ['facebook'], idea: 'Gratis proefles' } }));
   });
 
   it('says so when there are no Brand files yet', async () => {

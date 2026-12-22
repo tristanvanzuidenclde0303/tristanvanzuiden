@@ -15,8 +15,8 @@ const STYLE: Record<VoiceStyle, { stability: number; similarity_boost: number; s
 export interface ElevenLabsOptions {
   apiKey: string;
   settings: () => VoiceSettings;
-  /** Called before a paid call with its price; throws when a limit would be passed. */
-  before?: (usd: number) => void;
+  /** Called before a paid call with its price; throws when a limit would be passed. What it returns is called when the call is over. */
+  before?: (usd: number) => void | Promise<() => void>;
   /** Called after a paid call that succeeded. */
   booked?: (model: string, usd: number) => void;
   fetchImpl?: typeof fetch;
@@ -89,16 +89,21 @@ export class ElevenLabsVoice implements VoiceProvider {
     if (!s.voiceId) throw new Error('Kies eerst een ElevenLabs-stem in Settings.');
     const spoken = sayAs(text, s.say);
     const usd = voiceUsd(spoken.length, s.model);
-    this.opts.before?.(usd);
-    const res = await this.call(`/v1/text-to-speech/${encodeURIComponent(s.voiceId)}?output_format=pcm_${RATE}`, {
-      text: spoken,
-      model_id: s.model,
-      // The older multilingual model works out the language itself.
-      ...(s.model === 'eleven_multilingual_v2' ? {} : { language_code: language }),
-      voice_settings: { ...STYLE[s.style], speed: s.speed },
-    });
-    // Paid as soon as they answered, also when the sound turns out to be unusable.
-    this.opts.booked?.(s.model, usd);
+    const release = await this.opts.before?.(usd);
+    let res: Response;
+    try {
+      res = await this.call(`/v1/text-to-speech/${encodeURIComponent(s.voiceId)}?output_format=pcm_${RATE}`, {
+        text: spoken,
+        model_id: s.model,
+        // The older multilingual model works out the language itself.
+        ...(s.model === 'eleven_multilingual_v2' ? {} : { language_code: language }),
+        voice_settings: { ...STYLE[s.style], speed: s.speed },
+      });
+      // Paid as soon as they answered, also when the sound turns out to be unusable.
+      this.opts.booked?.(s.model, usd);
+    } finally {
+      release?.();
+    }
     const pcm = Buffer.from(await res.arrayBuffer());
     if (pcm.length < RATE / 5) throw new Error('ElevenLabs gaf geen bruikbaar geluid terug.');
     const samples = new Float32Array(Math.floor(pcm.length / 2));

@@ -514,7 +514,7 @@ export class AutomationService {
 
   private marketingReport(all: BrainEntity[], now: Date, day: string): { drafts: AutomationDraftRef[]; summary: string } {
     const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
-    const in14 = new Date(now.getTime() + 14 * 86_400_000).toISOString().slice(0, 10);
+    const in14 = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14));
     const content = this.store.listDocuments<ContentDraft>(COLLECTIONS.content, 1000);
     const byStatus = new Map<string, number>();
     for (const c of content) byStatus.set(c.status, (byStatus.get(c.status) ?? 0) + 1);

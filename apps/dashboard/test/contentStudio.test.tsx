@@ -64,6 +64,15 @@ describe('Content Studio', () => {
     expect(sent.input).toMatchObject({ idea: 'Waarom', format: 'linkedin_post', audience: 'Makers', derivedFrom: 'cnt_cal', sourceIds: ['p1'] });
   });
 
+  it('makes a calendar row only once: the button stays off after the concept exists', async () => {
+    const { calls } = setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Maak een concept voor "Waarom"' }));
+    const done = await screen.findByRole('button', { name: 'Concept voor "Waarom" is gemaakt' });
+    expect(done).toBeDisabled();
+    fireEvent.click(done);
+    expect(calls.filter((c) => c.url === '/api/tools/content.draft')).toHaveLength(1);
+  });
+
   it('compares two versions line by line', async () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Vergelijk met v1' }));

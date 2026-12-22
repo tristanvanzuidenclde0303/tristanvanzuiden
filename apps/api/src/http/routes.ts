@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  isRealDate,
+  type Platform,
   LIBRARY_CATEGORIES,
   CHANNEL_LABELS,
   PLATFORMS,
@@ -60,6 +62,7 @@ import { SHORT_FACTORY } from '../services/shortFactory';
 import { connectorIdSchema, connectorSettingsSchema } from '../services/connectors';
 import { styleBibleSchema } from '../services/shortFactory';
 import { morningReport } from '../services/nightShift';
+import { localDay } from '../services/automations';
 
 const entityBody = z.object({
   kind: z.enum(ENTITY_KINDS),
@@ -458,6 +461,17 @@ export function buildRouter(app: App): Router {
     const status = approval.status === 'rejected' ? 'rejected' : 'draft';
     return app.docs.content.save({ ...draft, status, decisionNote: approval.decisionNote ?? approval.error, updatedAt: app.now().toISOString() });
   };
+  /** One approval request at a time per item: a double click must not create two. */
+  const requesting = new Set<string>();
+  const once = async <T>(id: string, fn: () => Promise<T>): Promise<T> => {
+    if (requesting.has(id)) throw new HttpError(409, 'De goedkeuring wordt al aangevraagd.');
+    requesting.add(id);
+    try {
+      return await fn();
+    } finally {
+      requesting.delete(id);
+    }
+  };
   const getDraft = async (id: string) => {
     const draft = await app.docs.content.get(id);
     if (!draft) throw new HttpError(404, 'Concept bestaat niet.');
@@ -484,7 +498,7 @@ export function buildRouter(app: App): Router {
     const next = await reviseDraft(draft, input, app.providers.model, app.now(), app.demoMode ? 'demo' : 'user', brand).catch(contentError);
     return app.docs.content.save(next);
   });
-  r.post('/api/content/drafts/:id/submit', async ({ params, body }) => {
+  r.post('/api/content/drafts/:id/submit', ({ params, body }) => once(params.id, async () => {
     const { versionId, rationale } = z.object({ versionId: z.string(), rationale: z.string().max(500).optional() }).parse(body);
     const draft = await getDraft(params.id);
     if (draft.status === 'awaiting_approval') throw new HttpError(409, 'Dit concept wacht al op goedkeuring.');
@@ -494,7 +508,7 @@ export function buildRouter(app: App): Router {
       { draftId: draft.id, versionId, label: `${CONTENT_FORMAT_LABELS[draft.brief.format]} v${draft.versions.findIndex((v) => v.id === versionId) + 1}, "${draft.brief.idea.split('\n')[0].slice(0, 80)}"` }, { rationale: rationale || 'Je bood dit concept aan ter goedkeuring in Content Studio.' });
     if (res.status !== 'pending_approval') throw new HttpError(500, res.status === 'error' ? res.error : 'Goedkeuring kon niet worden aangevraagd.');
     return app.docs.content.save({ ...draft, status: 'awaiting_approval', approvalId: res.approvalId, decisionNote: undefined, updatedAt: app.now().toISOString() });
-  });
+  }));
   r.patch('/api/content/drafts/:id', async ({ params, body }) => {
     const { status } = z.object({ status: z.enum(['draft', 'ready_for_review', 'published']) }).parse(body);
     const draft = await getDraft(params.id);
@@ -503,8 +517,10 @@ export function buildRouter(app: App): Router {
     const now = app.now().toISOString();
     return app.docs.content.save({ ...draft, status, publishedAt: status === 'published' ? now : undefined, updatedAt: now });
   });
-  r.delete('/api/content/drafts/:id', ({ params }) => {
-    if (!store.deleteDocument(COLLECTIONS.content, params.id)) throw new HttpError(404, 'Concept bestaat niet.');
+  r.delete('/api/content/drafts/:id', async ({ params }) => {
+    const draft = await getDraft(params.id);
+    if (draft.status === 'awaiting_approval' || draft.schedule?.status === 'awaiting_approval') throw new HttpError(409, 'Dit concept wacht op goedkeuring. Wijs het eerst af in het Approval Center.');
+    store.deleteDocument(COLLECTIONS.content, draft.id);
   });
   r.get('/api/content/formats', () => CONTENT_FORMATS);
 
@@ -533,16 +549,16 @@ export function buildRouter(app: App): Router {
   });
 
   /** Scheduling asks the Approval Center first; it only fills your own calendar. */
-  r.post('/api/content/drafts/:id/schedule', async ({ params, body }) => {
-    const { date, platform } = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Kies een datum.'), platform: z.enum(PLATFORMS) }).parse(body);
+  r.post('/api/content/drafts/:id/schedule', ({ params, body }) => once(params.id, async () => {
+    const { date, platform } = z.object({ date: z.string().refine(isRealDate, 'Kies een datum die bestaat.'), platform: z.enum(PLATFORMS) }).parse(body);
     const draft = await getDraft(params.id);
     if (draft.status !== 'approved' || !draft.approvedVersionId) throw new HttpError(409, 'Alleen een goedgekeurde versie kan worden ingepland. Bied het concept eerst aan ter goedkeuring.');
     if (draft.schedule?.status === 'awaiting_approval') throw new HttpError(409, 'Het inplannen wacht al op goedkeuring.');
-    if (date < app.now().toISOString().slice(0, 10)) throw new HttpError(400, 'Kies vandaag of een datum in de toekomst.');
+    if (date < localDay(app.now())) throw new HttpError(400, 'Kies vandaag of een datum in de toekomst.');
     const res = await app.registry.execute('content.schedule', { draftId: draft.id, versionId: draft.approvedVersionId, date, platform }, { rationale: 'Je wilt dit concept in je contentkalender zetten. Er wordt niets geplaatst.' });
     if (res.status !== 'pending_approval') throw new HttpError(500, res.status === 'error' ? res.error : 'Goedkeuring kon niet worden aangevraagd.');
     return app.docs.content.save({ ...draft, schedule: { date, platform, versionId: draft.approvedVersionId, status: 'awaiting_approval', approvalId: res.approvalId }, updatedAt: app.now().toISOString() });
-  });
+  }));
   r.delete('/api/content/drafts/:id/schedule', async ({ params }) => {
     const draft = await getDraft(params.id);
     if (draft.schedule?.status === 'awaiting_approval') throw new HttpError(409, 'Dit wacht op goedkeuring. Wijs het af in het Approval Center om het te annuleren.');
@@ -606,7 +622,7 @@ export function buildRouter(app: App): Router {
     return withUsage({ agentId: 'youtube', purpose: `Onderwerpen: ${input.theme.slice(0, 80)}` }, () => app.youtubePlan.topics(input));
   });
   r.delete('/api/youtube/topics/:id', ({ params }) => app.youtubePlan.deleteTopic(params.id));
-  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Datum als JJJJ-MM-DD');
+  const day = z.string().refine(isRealDate, 'Kies een datum die bestaat (JJJJ-MM-DD).');
   r.get('/api/youtube/plan', () => app.youtubePlan.plan());
   r.post('/api/youtube/plan', ({ body }) => {
     const input = z.object({ title: z.string().trim().min(1).max(200), date: day, format: z.enum(['long', 'short']).optional(), topicId: z.string().max(100).optional(), notes: z.string().max(2000).optional() }).strict().parse(body);
@@ -948,8 +964,15 @@ export function buildRouter(app: App): Router {
     };
     const targets = input.platforms.length ? input.platforms : [undefined];
     const drafts: ContentDraft[] = [];
-    for (const platform of targets) drafts.push(toolError(await app.registry.execute<ContentDraft>('content.draft', { ...base, platform })) as ContentDraft);
-    return drafts;
+    const failed: { platform?: Platform; error: string }[] = [];
+    for (const platform of targets) {
+      const res = await app.registry.execute<ContentDraft>('content.draft', { ...base, platform });
+      if (res.status === 'ok') drafts.push(res.data);
+      // Nothing made yet: a normal error, and the next platforms are not tried.
+      else if (!drafts.length) toolError(res);
+      else failed.push({ platform, error: res.status === 'error' ? res.error : 'Dit kon niet worden gemaakt.' });
+    }
+    return { drafts, failed };
   });
   r.post('/api/marketing/repurpose', async ({ body }) => {
     const input = z
@@ -1431,7 +1454,7 @@ export function buildRouter(app: App): Router {
 
   r.get('/api/code/overview', () => app.codelab.overview());
   r.get('/api/code/changes/:id/checks', async ({ params }) => app.codelab.checks(await getChange(params.id)));
-  r.post('/api/code/changes/:id/request', async ({ params, body }) => {
+  r.post('/api/code/changes/:id/request', ({ params, body }) => once(params.id, async () => {
     const { branch, base, confirmRemovals } = z
       .object({ branch: z.string().min(1).max(100), base: z.string().min(1).max(100).default('main'), confirmRemovals: z.boolean().default(false) })
       .parse(body);
@@ -1444,7 +1467,7 @@ export function buildRouter(app: App): Router {
     if (res.status === 'error') throw new HttpError(400, res.error);
     if (res.status !== 'pending_approval') throw new HttpError(500, 'Goedkeuring kon niet worden aangevraagd.');
     return app.docs.changes.save({ ...change, status: 'awaiting_approval', approvalId: res.approvalId, branch, base, decisionNote: undefined, updatedAt: app.now().toISOString() });
-  });
+  }));
   r.delete('/api/code/changes/:id', async ({ params }) => {
     const change = await getChange(params.id);
     if (change.status === 'awaiting_approval') throw new HttpError(409, 'Deze wijziging wacht op goedkeuring. Wijs hem eerst af in het Approval Center.');
@@ -1496,14 +1519,39 @@ export function buildRouter(app: App): Router {
   r.get('/api/export', () => store.exportAll());
   r.delete('/api/data', async ({ query }) => {
     if (query.get('confirm') !== 'DELETE-ALL') throw new HttpError(400, 'Bevestig met ?confirm=DELETE-ALL');
-    store.wipe();
-    await app.graphifyOAuth?.disconnect();
-    app.blobs.wipe();
-    app.video.wipe();
-    app.assets.wipe();
-    app.graphify.wipe();
-    app.skills.wipeLocal();
-    return { deleted: true };
+    // Every part runs, also when another one fails: a half wipe would leave data behind without telling you.
+    const parts: [string, () => unknown][] = [
+      ['de database', () => store.wipe()],
+      ['bestanden', () => app.blobs.wipe()],
+      ["video's", () => app.video.wipe()],
+      ['media', () => app.assets.wipe()],
+      ['Graphify-gegevens', () => app.graphify.wipe()],
+      ['eigen skills', () => app.skills.wipeLocal()],
+    ];
+    const failed: string[] = [];
+    for (const [name, wipe] of parts) {
+      try {
+        await wipe();
+      } catch {
+        failed.push(name);
+      }
+    }
+    // The sign-ins last. Your computer forgets them in any case; revoking them needs the other side to answer.
+    const notes: string[] = [];
+    const signIns: [string, { disconnect(): Promise<void>; status(): object } | undefined, () => boolean][] = [
+      ['Graphify', app.graphifyOAuth, () => !!app.graphifyOAuth?.status().connected],
+      ['YouTube', app.youtubeOAuth, () => !!app.youtubeOAuth?.status().signedIn],
+    ];
+    for (const [name, oauth, still] of signIns) {
+      try {
+        await oauth?.disconnect();
+      } catch {
+        if (still()) failed.push(`de ${name}-login`);
+        else notes.push(`De ${name}-login is van deze computer verwijderd, maar ${name} was niet bereikbaar om hem ook daar in te trekken. Dat kun je zelf doen in je ${name}-account.`);
+      }
+    }
+    if (failed.length) throw new HttpError(409, `Niet alles is verwijderd. Dit staat er nog: ${failed.join(', ')}. Probeer het opnieuw.`);
+    return { deleted: true, notes };
   });
 
   // Every route above passes here first: paid work shows its costs before anything starts.

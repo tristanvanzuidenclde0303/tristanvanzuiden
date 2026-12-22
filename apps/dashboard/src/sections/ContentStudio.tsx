@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   CHANNEL_LABELS,
   channelOf,
@@ -307,7 +307,7 @@ function DraftDetail({
               <Diff diff={textDiff(prev.text, v.text)} />
             </>
           ) : v.structure && !showRaw ? (
-            <StructureView structure={v.structure} draft={draft} onCreated={(d) => (onChange(), onOpen(d.id))} />
+            <StructureView structure={v.structure} draft={draft} all={all} onCreated={(d) => (onChange(), onOpen(d.id))} />
           ) : (
             <div className="draft-text">{v.text}</div>
           )}
@@ -467,7 +467,7 @@ function RepurposeForm({ draft, onDone }: { draft: ContentDraft; onDone: (firstI
   );
 }
 
-function StructureView({ structure, draft, onCreated }: { structure: ContentStructure; draft: ContentDraft; onCreated: (d: ContentDraft) => void }) {
+function StructureView({ structure, draft, all, onCreated }: { structure: ContentStructure; draft: ContentDraft; all: ContentDraft[]; onCreated: (d: ContentDraft) => void }) {
   switch (structure.type) {
     case 'slides':
       return (
@@ -520,15 +520,17 @@ function StructureView({ structure, draft, onCreated }: { structure: ContentStru
         </div>
       );
     case 'calendar':
-      return <CalendarTable items={structure.items} draft={draft} onCreated={onCreated} />;
+      return <CalendarTable items={structure.items} draft={draft} all={all} onCreated={onCreated} />;
   }
 }
 
-function CalendarTable({ items, draft, onCreated }: { items: CalendarItem[]; draft: ContentDraft; onCreated: (d: ContentDraft) => void }) {
+function CalendarTable({ items, draft, all, onCreated }: { items: CalendarItem[]; draft: ContentDraft; all: ContentDraft[]; onCreated: (d: ContentDraft) => void }) {
   const [busyRow, setBusyRow] = useState<number>();
   const make = useAction((input: unknown) => api.runTool<ContentDraft>('content.draft', input, 'Concept uit de contentkalender'));
   const error = make.error;
-  const made = useMemo(() => new Set<number>(), []);
+  // Made here and not reloaded yet, or already there as a concept of this calendar.
+  const [made, setMade] = useState<number[]>([]);
+  const isMade = (item: CalendarItem, i: number) => made.includes(i) || all.some((d) => d.derivedFrom === draft.id && d.brief.idea === item.topic && d.brief.format === item.format);
   return (
     <div className="stack-s">
       <div className="table-wrap">
@@ -557,8 +559,8 @@ function CalendarTable({ items, draft, onCreated }: { items: CalendarItem[]; dra
                 <td>
                   <Button
                     small
-                    disabled={!item.format || make.busy}
-                    aria-label={`Maak een concept voor "${item.topic}"`}
+                    disabled={!item.format || make.busy || isMade(item, i)}
+                    aria-label={isMade(item, i) ? `Concept voor "${item.topic}" is gemaakt` : `Maak een concept voor "${item.topic}"`}
                     onClick={async () => {
                       setBusyRow(i);
                       const res = await make.run({
@@ -572,12 +574,12 @@ function CalendarTable({ items, draft, onCreated }: { items: CalendarItem[]; dra
                       });
                       setBusyRow(undefined);
                       if (res?.status === 'ok') {
-                        made.add(i);
+                        setMade((m) => [...m, i]);
                         onCreated(res.data);
                       }
                     }}
                   >
-                    {busyRow === i ? 'Schrijven…' : 'Maak concept'}
+                    {busyRow === i ? 'Schrijven…' : isMade(item, i) ? 'Gemaakt' : 'Maak concept'}
                   </Button>
                 </td>
               </tr>

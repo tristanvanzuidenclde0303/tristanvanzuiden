@@ -53,6 +53,12 @@ interface View {
   zoom: number;
 }
 
+/** The next target after a zoom button: a turn that still runs keeps going to where it was heading. */
+export function zoomed(view: View, target: View | null | undefined, factor: number): View {
+  const from = target ?? view;
+  return { yaw: from.yaw, pitch: from.pitch, zoom: clamp(from.zoom * factor, ZOOM_MIN, ZOOM_MAX) };
+}
+
 export interface BrainCanvasProps {
   state: BrainState;
   /** Counts per area key (see buildAreas); undefined while unknown. */
@@ -517,10 +523,8 @@ export function BrainCanvas({ state, counts, agents, onCommand, onVoice }: Brain
 
   const zoomBy = (factor: number) => {
     auto.current = false;
-    const v = view.current;
-    const z = clamp((target.current?.zoom ?? v.zoom) * factor, ZOOM_MIN, ZOOM_MAX);
-    target.current = { yaw: v.yaw, pitch: v.pitch, zoom: z };
-    setZoomPct(Math.round(z * 100));
+    target.current = zoomed(view.current, target.current, factor);
+    setZoomPct(Math.round(target.current.zoom * 100));
   };
   const reset = () => {
     const v = view.current;

@@ -17,7 +17,7 @@ export interface MadeImage {
 export interface OpenAiImagesOptions {
   apiKey: string;
   model?: string;
-  before?: (usd: number) => void;
+  before?: (usd: number) => void | Promise<() => void>;
   booked?: (model: string, usd: number) => void;
   fetchImpl?: typeof fetch;
 }
@@ -44,7 +44,15 @@ export class OpenAiImages {
   }
 
   async generate(prompt: string, quality: ImageQuality): Promise<MadeImage> {
-    this.opts.before?.(imageUsd(quality));
+    const release = await this.opts.before?.(imageUsd(quality));
+    try {
+      return await this.make(prompt, quality);
+    } finally {
+      release?.();
+    }
+  }
+
+  private async make(prompt: string, quality: ImageQuality): Promise<MadeImage> {
     const res = await this.fetchImpl(`${API}/images/generations`, {
       method: 'POST',
       headers: this.headers(),

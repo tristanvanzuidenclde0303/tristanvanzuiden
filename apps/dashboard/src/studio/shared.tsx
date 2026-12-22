@@ -108,14 +108,17 @@ export function GenerateForm({
   const [style, setStyle] = useState('');
   const [count, setCount] = useState(1);
   const generate = useAction(api.marketingGenerate);
+  const [failed, setFailed] = useState<{ platform?: Platform; error: string }[]>([]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const drafts = await generate.run({ format, platforms: fixedPlatform ? [fixedPlatform] : platforms, idea, goal: goal || undefined, audience: audience || undefined, style: style || undefined, count: withCount && count > 1 ? count : undefined });
-    if (drafts) {
-      setIdea('');
-      onCreated(drafts);
-    }
+    const res = await generate.run({ format, platforms: fixedPlatform ? [fixedPlatform] : platforms, idea, goal: goal || undefined, audience: audience || undefined, style: style || undefined, count: withCount && count > 1 ? count : undefined });
+    if (!res) return;
+    setFailed(res.failed);
+    // Keep the idea when a platform is missing, so you can try only that one again.
+    if (res.failed.length) setPlatforms(res.failed.flatMap((f) => f.platform ?? []));
+    else setIdea('');
+    onCreated(res.drafts);
   };
 
   return (
@@ -166,6 +169,11 @@ export function GenerateForm({
         <span className="muted small">Je krijgt een concept met preview. Er wordt niets gepubliceerd.</span>
       </div>
       {generate.error && <ErrorState error={generate.error} />}
+      {failed.length > 0 && !generate.busy && !generate.error && (
+        <p className="studio-form__wide small" role="alert">
+          De andere concepten zijn bewaard. Niet gelukt: {failed.map((f) => `${f.platform ? platformLabel(f.platform) : 'concept'} (${f.error})`).join('; ')}. Alleen deze staan nog aangevinkt, zodat je het opnieuw kunt proberen.
+        </p>
+      )}
     </form>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CHANNEL_LABELS, CONTENT_FORMATS, CONTENT_FORMAT_LABELS, PLATFORMS, type ContentSource } from '@sbos/types';
+import { CHANNEL_LABELS, CONTENT_FORMATS, CONTENT_FORMAT_LABELS, PLATFORMS, isRealDate, type ContentSource } from '@sbos/types';
 import { defineTool } from '../defineTool';
 import type { ToolDeps } from '../ports';
 import { createDraft, repurposeDraft } from '../services/content';
@@ -113,7 +113,7 @@ export const contentSchedule = defineTool({
   policy: 'approval',
   external: false,
   requires: [],
-  input: z.object({ draftId: z.string(), versionId: z.string(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), platform: z.enum(PLATFORMS) }),
+  input: z.object({ draftId: z.string(), versionId: z.string(), date: z.string().refine(isRealDate, 'Kies een datum die bestaat.'), platform: z.enum(PLATFORMS) }),
   summarize: (input) => `Inplannen op ${input.date} voor ${CHANNEL_LABELS[input.platform]}`,
   async preview(input, deps) {
     const draft = await deps.content.get(input.draftId);

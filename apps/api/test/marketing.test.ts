@@ -30,7 +30,7 @@ describe('marketing & social media studios', () => {
     await upload(ctx, 'oud.md', 'Niet gebruiken', 'archive');
     expect((await ctx.call('GET', '/api/marketing/brand')).json.sources).toEqual([{ id: brand.entity.id, kind: 'source', title: 'tone-of-voice.md' }]);
 
-    const drafts = (await ctx.call('POST', '/api/marketing/generate', { format: 'social_post', platforms: ['instagram', 'tiktok', 'linkedin'], idea: 'Nieuwe cursus lanceren' })).json;
+    const drafts = (await ctx.call('POST', '/api/marketing/generate', { format: 'social_post', platforms: ['instagram', 'tiktok', 'linkedin'], idea: 'Nieuwe cursus lanceren' })).json.drafts;
     expect(drafts.map((d: { brief: { platform: string } }) => d.brief.platform)).toEqual(['instagram', 'tiktok', 'linkedin']);
     expect(drafts[0]).toMatchObject({ status: 'draft', brand: [{ title: 'tone-of-voice.md' }], brief: { audience: 'Zoals beschreven in de Brand-bestanden' } });
     expect(drafts[0].versions[0].rationale).toMatch(/Merk volgens: tone-of-voice\.md/);
@@ -43,7 +43,7 @@ describe('marketing & social media studios', () => {
 
   it('reuses a draft as variations per platform, and an existing file as new content', async () => {
     const ctx = await startServer({}, { mode: 'demo' });
-    const [campaign] = (await ctx.call('POST', '/api/marketing/generate', { format: 'campaign', idea: 'Zomeractie' })).json;
+    const [campaign] = (await ctx.call('POST', '/api/marketing/generate', { format: 'campaign', idea: 'Zomeractie' })).json.drafts;
     const variants = (await ctx.call('POST', '/api/marketing/repurpose', { draftId: campaign.id, targets: [{ format: 'social_post', platform: 'facebook' }, { format: 'newsletter', platform: 'newsletter' }] })).json;
     expect(variants).toHaveLength(2);
     expect(variants[0]).toMatchObject({ derivedFrom: campaign.id, brief: { format: 'social_post', platform: 'facebook' } });
@@ -58,7 +58,7 @@ describe('marketing & social media studios', () => {
 
   it('export and scheduling need approval first; scheduling goes through the Approval Center and posts nothing', async () => {
     const ctx = await startServer({}, { mode: 'demo' });
-    const [ad] = (await ctx.call('POST', '/api/marketing/generate', { format: 'ad', platforms: ['facebook'], idea: 'Gratis proefles' })).json;
+    const [ad] = (await ctx.call('POST', '/api/marketing/generate', { format: 'ad', platforms: ['facebook'], idea: 'Gratis proefles' })).json.drafts;
     expect((await fetch(`${ctx.base}/api/content/drafts/${ad.id}/export`)).status).toBe(409);
     expect((await ctx.call('POST', `/api/content/drafts/${ad.id}/schedule`, { date: '2026-12-20', platform: 'facebook' })).status).toBe(409);
 

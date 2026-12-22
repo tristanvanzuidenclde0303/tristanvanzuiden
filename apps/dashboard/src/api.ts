@@ -460,7 +460,7 @@ export const api = {
   // ---- marketing & social media studios ----
   marketingBrand: () => request<{ sources: ContentSource[]; chars: number; sends: string }>('GET', '/api/marketing/brand'),
   marketingGenerate: (input: { format: ContentFormat; platforms: Platform[]; idea: string; goal?: string; audience?: string; style?: string; count?: number }) =>
-    request<ContentDraft[]>('POST', '/api/marketing/generate', input),
+    request<{ drafts: ContentDraft[]; failed: { platform?: Platform; error: string }[] }>('POST', '/api/marketing/generate', input),
   marketingRepurpose: (input: { draftId?: string; fileId?: string; targets: { format: ContentFormat; platform?: Platform }[] }) => request<ContentDraft[]>('POST', '/api/marketing/repurpose', input),
 
   sfRuns: () => request<SfRun[]>('GET', '/api/short-factory'),
@@ -591,7 +591,7 @@ export const api = {
   clearVoiceTurns: () => request<{ deleted: number }>('DELETE', '/api/voice/turns'),
 
   exportUrl: '/api/export',
-  wipeAll: () => request<{ deleted: boolean }>('DELETE', '/api/data?confirm=DELETE-ALL'),
+  wipeAll: () => request<{ deleted: boolean; notes?: string[] }>('DELETE', '/api/data?confirm=DELETE-ALL'),
 };
 
 /** A price from the read-only market-data source, always with its source and time. */

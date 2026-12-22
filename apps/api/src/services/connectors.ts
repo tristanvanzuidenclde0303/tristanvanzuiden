@@ -139,7 +139,7 @@ export class ConnectorService {
     // Demo Mode never touches your accounts, also when the keys are there.
     const key = (name: string) => (demo ? undefined : env[name]?.trim() || undefined);
     const paid = (id: PaidId) => ({
-      before: (usd: number) => this.assertMaySpend(id, usd),
+      before: async (usd: number) => (await deps.usage.hold(() => ({ usd, service: id, serviceLeft: this.assertMaySpend(id, usd) }))).release,
       booked: (model: string, usd: number) => void deps.usage.recordService(`${id}:${model}`, usd, id === 'elevenlabs' ? 'Voice-over' : 'AI-beeld'),
     });
     const el = key('ELEVENLABS_API_KEY');
@@ -183,12 +183,13 @@ export class ConnectorService {
     return this.saved().limits[id] ?? DAY_LIMIT_USD;
   }
 
-  /** Checked right before every paid call. */
-  private assertMaySpend(id: PaidId, usd: number): void {
+  /** Checked right before every paid call. Returns what is left of the daily limit of this service. */
+  private assertMaySpend(id: PaidId, usd: number): number {
     if (!this.isOn(id)) throw new BudgetError('Deze betaalde dienst staat uit in Settings. Er is niets uitgegeven.');
     this.deps.usage.assertRoomFor(usd);
     const spent = this.deps.usage.serviceToday(id);
     if (spent + usd > this.limit(id)) throw new BudgetError(`De daglimiet van deze dienst (${eur(this.limit(id), this.settings().eurPerUsd)}) is bereikt. Er is niets uitgegeven. Verhoog hem in Settings of ga morgen verder.`);
+    return this.limit(id) - spent;
   }
 
   // ---- what the Short Factory uses ----

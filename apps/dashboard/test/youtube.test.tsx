@@ -22,7 +22,7 @@ function setup(routes: Record<string, Route | unknown> = {}, drafts: unknown[] =
     '/api/youtube/connection': NOT_CONNECTED,
     '/api/youtube/shorts': { drafts: [draft('s1', 'short_script'), draft('s2', 'short_script')], dropped: 0, fixedTimes: 1, timestamps: true, source: 'Sparen' },
     '/api/youtube/subtitles': { draft: draft('sub', 'subtitles'), cues: 12, estimated: true, how: 'script' },
-    '/api/marketing/generate': (_m: string, body: { format: string }) => [draft('new', body.format)],
+    '/api/marketing/generate': (_m: string, body: { format: string }) => ({ drafts: [draft('new', body.format)], failed: [] }),
     ...routes,
   };
   vi.stubGlobal(

@@ -1,7 +1,7 @@
 import { WEB_SEARCH_USD, type ModelTier } from '@sbos/providers';
 import { COST_UNKNOWN, eur, type AgentId, type ContentDraft, type CostLine, type CostPlan, type Job, type ProductionMode } from '@sbos/types';
 import type { App } from '../app';
-import { tierFor } from './usage';
+import { RESEARCH_TOKENS, tierFor } from './usage';
 
 /** One call to the language model: tokens in (least, most) and the most tokens it may write. */
 interface Call {
@@ -60,7 +60,7 @@ export function toolLoad(tool: string, input: unknown, mode: ProductionMode, max
     case 'web.search': {
       if (mode === 'free') return { calls: [call('Zoekwoorden kiezen', 'fast', [100, 400], 600), call('Bronnen samenvatten', 'fast', [2000, 14_000], 6000)], connectors: ['Wikipedia (gratis)'] };
       const n = Math.min(Number(i.maxSearches ?? 3) || 3, maxSearches, mode === 'budget' ? 3 : 10);
-      return { calls: [call('Bronnen lezen en samenvatten', 'standard', [10_000, 25_000 * n], 6000)], searches: [1, n], connectors: ['Webzoeken (Anthropic)'] };
+      return { calls: [call('Bronnen lezen en samenvatten', 'standard', [10_000, RESEARCH_TOKENS.perSearch * n], RESEARCH_TOKENS.answer)], searches: [1, n], connectors: ['Webzoeken (Anthropic)'] };
     }
     default:
       return {};

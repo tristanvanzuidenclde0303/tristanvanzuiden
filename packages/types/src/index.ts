@@ -25,3 +25,4 @@ export * from './shortFactory';
 export * from './connectors';
 export * from './growth';
 export * from './costs';
+export * from './dates';
