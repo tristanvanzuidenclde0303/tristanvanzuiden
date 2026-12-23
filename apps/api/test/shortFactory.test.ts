@@ -4,7 +4,7 @@ import { cartoonArgs, mixTrack, readWav, speedUp, trimSilence, writeWav, type Ca
 import { SF_CRITERIA, SF_MAX_SEC, SF_MIN_SEC, SF_TOPICS, captionsFor, shortDuration, shortReport, tempoFor, type SfRun, type SfSetting } from '@sbos/types';
 import { createApp } from '../src/app';
 import { ownScriptSchema, ideaProblem, ideaTotal, jsonIn, readOrder, sourceStrength } from '../src/services/shortFactory';
-import { derivedChecks, dutchWords, historyShorts, isWeak, openingProblem, studyOf, whatWorks } from '../src/services/shortFactoryRules';
+import { derivedChecks, dutchWords, historyShorts, isWeak, lostAt, openingProblem, seriesScores, studyOf, whatWorks } from '../src/services/shortFactoryRules';
 import { NOW, startServer } from './helpers';
 import { approved, dir, draw, engine, judged, liveApp, scriptFor, scripted, voice } from './shortFactoryHelpers';
 
@@ -630,6 +630,12 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(asked.find((r) => /MAKE THIS SHORT/.test(r.prompt))!.prompt).toMatch(/THE FIRST SECOND DECIDES/);
     expect(asked.find((r) => /Come up with 12/.test(r.prompt))!.prompt).toMatch(/50 times the usual views/);
     const before = read;
+    const short = (series: 'history' | 'myth', stayed: number, avgSec = 29) => ({ title: series, views: 1, publishedAt: '', seconds: 42, stayed, avgSec, series });
+    expect([short('history', 19), short('history', 54, 19), short('history', 52)].map(lostAt)).toEqual(['opening', 'middle', 'nowhere']);
+    const four = (series: 'history' | 'myth', stayed: number) => Array.from({ length: 4 }, () => short(series, stayed));
+    expect(seriesScores(four('history', 50)).map((s) => s.verdict)).toEqual(['testing', 'testing', 'testing']);
+    expect(seriesScores([...four('history', 50), ...four('myth', 34)]).map((s) => s.verdict)).toEqual(['best', 'pause', 'testing']);
+    expect(seriesScores([...four('history', 50), ...four('myth', 40)])[1].verdict).toBe('go_on');
     app.shortFactory.setStayed('abc123', { stayed: 51.6 });
     expect((await app.shortFactory.lessons()).study?.channels).toBe(before);
     expect(read).toBe(before);

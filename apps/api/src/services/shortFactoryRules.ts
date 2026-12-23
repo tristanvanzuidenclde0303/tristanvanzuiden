@@ -8,6 +8,7 @@ import {
   SF_MIN_SEC,
   SF_MIN_SOURCES,
   SF_RISKS,
+  SF_SERIES,
   SF_WIDTH,
   commercialUse,
   type Asset,
@@ -15,6 +16,9 @@ import {
   type SfGrip,
   type SfMarket,
   type SfOutlier,
+  type SfOwnVideo,
+  type SfSeries,
+  type SfSeriesScore,
   type SfStudy,
   type SfTempo,
   type SfConfirm,
@@ -119,8 +123,43 @@ export function studyOf(perChannel: SfMarket['videos'][], now: number): SfStudy 
   return { best: few(all.filter((v) => v.times >= 2)), worst: few(all.filter((v) => v.times <= 0.5).reverse()), channels, shorts: all.length, at: new Date(now).toISOString() };
 }
 
+/** Own yardsticks, not YouTube's: Caesar kept 52% and was watched for 69%, the bucket 19% and 39%. */
+const STAYED_LOW = 45;
+const WATCHED_LOW = 55;
+export const SERIES_TRIES = 4;
+const SERIES_GAP = 15;
+
+const watchedPart = (v: Pick<SfOwnVideo, 'avgSec' | 'seconds'>): number | undefined => (v.avgSec !== undefined && v.seconds ? Math.round((v.avgSec / v.seconds) * 100) : undefined);
+
+/** The opening decides who stays, the middle decides how long. */
+export function lostAt(v: SfOwnVideo): SfOwnVideo['lost'] {
+  if (v.stayed === undefined) return undefined;
+  if (v.stayed < STAYED_LOW) return 'opening';
+  const part = watchedPart(v);
+  return part === undefined ? undefined : part < WATCHED_LOW ? 'middle' : 'nowhere';
+}
+
+const middle = (list: number[]): number | undefined => {
+  const s = [...list].sort((a, b) => a - b);
+  const half = s.length >> 1;
+  return s.length ? (s.length % 2 ? s[half] : (s[half - 1] + s[half]) / 2) : undefined;
+};
+
+/** Four tries show a clear loser, not a sure winner: only a big gap pauses a series. */
+export function seriesScores(own: SfOwnVideo[]): SfSeriesScore[] {
+  const rows = (Object.keys(SF_SERIES) as SfSeries[]).map((series) => {
+    const list = own.filter((v) => v.series === series && v.stayed !== undefined);
+    return { series, count: list.length, stayed: middle(list.map((v) => v.stayed!)), watched: middle(list.flatMap((v) => watchedPart(v) ?? [])) };
+  });
+  const ready = rows.filter((r) => r.count >= SERIES_TRIES);
+  const top = Math.max(...ready.map((r) => r.stayed!));
+  return rows.map((r) => ({ ...r, verdict: !ready.includes(r) || ready.length < 2 ? 'testing' : r.stayed === top ? 'best' : top - r.stayed! >= SERIES_GAP ? 'pause' : 'go_on' }));
+}
+
 const DAY = 86_400_000;
 const perDay = (v: { views: number; publishedAt: string }, now: number) => Math.round(v.views / Math.max(1, (now - Date.parse(v.publishedAt)) / DAY));
+
+const SERIES_EN: Record<SfSeries, string> = { history: 'True history', myth: 'Myths', survival: 'Survival stories' };
 
 /** What the numbers say, for the model that thinks up and writes. Views per day, or an old video always wins. */
 export function whatWorks(trends: SfMarket | undefined, own: SfRun['own'], now: number, study?: SfStudy): string {
@@ -141,7 +180,9 @@ export function whatWorks(trends: SfMarket | undefined, own: SfRun['own'], now: 
     parts.push(`OWN SHORTS (measured)\n${settled.slice(0, 15).map((v) => `- ${v.title}: ${v.views} views, ${perDay(v, now)} a day, ${v.likes ?? '?'} likes, ${v.comments ?? '?'} comments`).join('\n')}\n${settled.length < 5 ? 'Too few to draw conclusions: a hint at most.' : 'Do more of what the best ones promise and less of what the weakest ones promise.'}`);
   const watched = (own?.videos ?? []).filter((v) => v.stayed !== undefined).sort((a, b) => b.stayed! - a.stayed!);
   if (watched.length)
-    parts.push(`HOW MANY PEOPLE KEPT WATCHING THE OWN SHORTS (the rest swiped away in the first seconds)\n${watched.slice(0, 15).map((v) => `- ${v.stayed}% stayed: ${v.title}${v.hook ? `. First sentence: "${v.hook}"` : ''}${v.avgSec && v.seconds ? `. Watched ${v.avgSec} of ${v.seconds} seconds` : ''}`).join('\n')}\nMake the opening like the ones on top, and unlike the ones at the bottom.`);
+    parts.push(`HOW MANY PEOPLE KEPT WATCHING THE OWN SHORTS (the rest swiped away in the first seconds)\n${watched.slice(0, 15).map((v) => `- ${v.stayed}% stayed: ${v.title}${v.hook ? `. First sentence: "${v.hook}"` : ''}${v.avgSec && v.seconds ? `. Watched ${v.avgSec} of ${v.seconds} seconds` : ''}${lostAt(v) === 'middle' ? '. Good opening, but they left halfway: the middle was too weak' : ''}`).join('\n')}\nMake the opening like the ones on top, and unlike the ones at the bottom.`);
+  const judged = seriesScores(own?.videos ?? []).filter((r) => r.verdict !== 'testing');
+  if (judged.length) parts.push(`SERIES OF THE OWN CHANNEL (half of the Shorts did better)\n${judged.map((r) => `- ${SERIES_EN[r.series]}: ${r.stayed}% stayed${r.verdict === 'pause' ? '. Paused: choose this only when the order asks for it' : ''}`).join('\n')}`);
   return parts.join('\n\n');
 }
 

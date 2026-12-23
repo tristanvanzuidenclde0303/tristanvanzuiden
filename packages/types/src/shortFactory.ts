@@ -208,6 +208,18 @@ export interface SfStudy {
   shorts: number;
   at: string;
 }
+/** The three series that are tested against each other, all under one promise: unbelievable old stories, told as comedy. */
+export const SF_SERIES = { history: 'Echt gebeurd', myth: 'Mythen', survival: 'Overleven' } as const;
+export type SfSeries = keyof typeof SF_SERIES;
+export interface SfSeriesScore {
+  series: SfSeries;
+  /** Shorts with a number from YouTube Studio. */
+  count: number;
+  stayed?: number;
+  /** Average part of the Short that was watched, in percent. */
+  watched?: number;
+  verdict: 'testing' | 'best' | 'go_on' | 'pause';
+}
 /** One of your own Shorts. stayed and avgSec are read by you in YouTube Studio: the public numbers do not have them. */
 export interface SfOwnVideo {
   id?: string;
@@ -220,12 +232,16 @@ export interface SfOwnVideo {
   /** Percentage that kept watching instead of swiping away. */
   stayed?: number;
   avgSec?: number;
+  series?: SfSeries;
+  /** Where viewers are lost, worked out from the two numbers. */
+  lost?: 'opening' | 'middle' | 'nowhere';
   /** The first sentence, when this app made the Short. */
   hook?: string;
 }
 export interface SfLessons {
   study?: SfStudy;
   own: SfOwnVideo[];
+  series: SfSeriesScore[];
   rules: { rule: string; proof: string }[];
   /** False without a YouTube key or in Demo Mode. */
   canRead: boolean;

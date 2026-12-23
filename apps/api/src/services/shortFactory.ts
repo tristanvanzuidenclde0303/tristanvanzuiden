@@ -73,7 +73,7 @@ import { BudgetError, PausedError, currentMode, tierFor, withUsage, type UsageSe
 import type { Load } from './costPlan';
 import type { VideoService } from './video';
 import { overlap } from './youtubeFactory';
-import { GRIP_GOOD, OPENING_RULES, STUDY_CHANNELS, studyOf, derivedChecks, gripTotal, hookTotal, historyShorts, ideaProblem, ideaTotal, isWeak, mayUse, measuredChecks, policyChecks, rightsOf, whatWorks } from './shortFactoryRules';
+import { GRIP_GOOD, OPENING_RULES, STUDY_CHANNELS, studyOf, lostAt, seriesScores, derivedChecks, gripTotal, hookTotal, historyShorts, ideaProblem, ideaTotal, isWeak, mayUse, measuredChecks, policyChecks, rightsOf, whatWorks } from './shortFactoryRules';
 import { DEMO_IDEAS, DEMO_SHORTS, DEMO_SOURCES } from './shortFactoryDemo';
 
 export { ideaProblem, ideaTotal } from './shortFactoryRules';
@@ -249,12 +249,15 @@ const LANG: Record<SfLanguage, string> = {
   nl: 'Write everything viewers see or hear in Dutch.',
 };
 const NOTES = 'Write "why", "scoreWhy", "issues", "summary" and claim texts in Dutch: only the maker reads those.';
+type StudioNumbers = Pick<SfOwnVideo, 'avgSec' | 'series'> & { stayed: number };
 const STYLE = [
   'You write for the YouTube channel ChronoMischief TV: funny animated history Shorts with cartoon characters, for viewers all over the world.',
   'Tone: a stand-up comedian telling friends an unbelievable true story, never a teacher. Fast, dry, warm, clear for everyone from 12 years old. Never joke about victims.',
   'Story first: people stay for a story, not for facts. Follow one person from the first scene to the last. Something real is at stake for them, every scene causes the next one, and the viewer keeps waiting for one answer that comes only near the end.',
   'Comedy comes from that story: one running joke that returns changed and funnier, characters who react wrongly to serious trouble, and a deadpan comment after a serious line. A joke that stops the story goes out.',
   'Big history with a small secret: prefer events, people and places everybody has heard of, such as the World Wars, the Vikings, Rome, ancient Greece, Egypt, Napoleon or the Titanic, and then the true part almost nobody knows. Name the famous part in the first two sentences. At the end the viewer has learned one thing worth telling somebody else, without ever feeling taught.',
+  'A myth may be the subject when the order asks for one. Then say in the first two sentences who told it (the Greeks, the Vikings), follow the oldest written version in the sources, and never present it as something that happened.',
+  'Halfway the story turns: a new and worse problem, never a repeat of the first joke and never an explanation. A Short that kept most viewers at the start still lost them after half of it.',
   'With wars the joke is about plans, bosses, bureaucracy, weather, animals and absurd situations, never about victims, crimes or suffering, and never in favour of a side that committed them. Never show symbols of the Nazis.',
   'Clear before funny: the viewer knows nothing about this time or place. Say who everybody is, what they want and why they do it, in plain words, before it matters. A viewer who misses the why is gone. One storyline, at most three people, only the hero has a name unless another name is the joke.',
   'Sound like someone talking: full sentences that flow into each other with but, so, because and then a very short one. Never a list of loose statements.',
@@ -928,12 +931,12 @@ export class ShortFactoryService {
     return made.channels ? this.deps.store.putDocument('settings', { id: 'short_study', ...made }) : saved;
   }
 
-  private stayedNumbers(): Record<string, { stayed: number; avgSec?: number }> {
-    return this.deps.store.getDocument<{ id: string; videos: Record<string, { stayed: number; avgSec?: number }> }>('settings', 'short_stayed')?.videos ?? {};
+  private stayedNumbers(): Record<string, StudioNumbers> {
+    return this.deps.store.getDocument<{ id: string; videos: Record<string, StudioNumbers> }>('settings', 'short_stayed')?.videos ?? {};
   }
 
   /** What only YouTube Studio shows: how many people did not swipe away. */
-  setStayed(videoId: string, numbers: { stayed: number; avgSec?: number }): void {
+  setStayed(videoId: string, numbers: StudioNumbers): void {
     this.deps.store.putDocument('settings', { id: 'short_stayed', videos: { ...this.stayedNumbers(), [videoId]: numbers } });
   }
 
@@ -941,12 +944,15 @@ export class ShortFactoryService {
   private async ownShorts(): Promise<SfOwnVideo[]> {
     const stayed = this.stayedNumbers();
     const made = this.deps.store.listDocuments<SfRun>(SHORT_FACTORY, 500).flatMap((r) => (r.test ? [] : r.shorts));
-    return (await this.deps.ownVideos()).map((v) => ({ ...v, ...(v.id ? stayed[v.id] : {}), hook: made.find((s) => s.titles.includes(v.title))?.scenes[0]?.line }));
+    return (await this.deps.ownVideos()).map((v) => {
+      const own = { ...v, ...(v.id ? stayed[v.id] : {}), hook: made.find((s) => s.titles.includes(v.title))?.scenes[0]?.line };
+      return { ...own, lost: lostAt(own) };
+    });
   }
 
   async lessons(again = false): Promise<SfLessons> {
     const [study, own] = await Promise.all([this.study(again), this.ownShorts().catch(() => [])]);
-    return { study, own, rules: OPENING_RULES.map(({ rule, proof }) => ({ rule, proof })), canRead: !!this.deps.channelShorts() };
+    return { study, own, series: seriesScores(own), rules: OPENING_RULES.map(({ rule, proof }) => ({ rule, proof })), canRead: !!this.deps.channelShorts() };
   }
 
   /** An extra that may fail; only a limit or a pause stops the order. */

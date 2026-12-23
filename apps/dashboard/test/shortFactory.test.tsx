@@ -64,7 +64,7 @@ function show(path: string, r?: SfRun, mode: 'live' | 'demo' = 'live') {
   vi.spyOn(api, 'assets').mockResolvedValue([]);
   vi.spyOn(api, 'sfGate').mockResolvedValue({ open: false, detail: 'Doe eerst een proef met één Short.' });
   vi.spyOn(api, 'youtubeStats').mockResolvedValue({ connected: true, stats: { title: 'Chrono Mischief TV', subscribers: 0, views: 0, videoCount: 0, origin: 'external', fetchedAt: '' } } as never);
-  vi.spyOn(api, 'sfLessons').mockResolvedValue({ canRead: true, rules: [{ rule: 'Toon iets vreemds.', proof: 'Bewijs.' }], own: [{ id: 'abc123', title: 'Caesar', views: 600, publishedAt: '', seconds: 42 }] });
+  vi.spyOn(api, 'sfLessons').mockResolvedValue({ canRead: true, series: [{ series: 'myth', count: 4, stayed: 30, verdict: 'pause' }], rules: [{ rule: 'Toon iets vreemds.', proof: 'Bewijs.' }], own: [{ id: 'abc123', title: 'Caesar', views: 600, publishedAt: '', seconds: 42 }] });
   vi.spyOn(api, 'videoAssetUrl').mockResolvedValue('blob:x');
   if (r) vi.spyOn(api, 'sfRun').mockResolvedValue(r);
   const navigate = vi.fn();
@@ -83,13 +83,15 @@ describe('Short Factory page', () => {
 
   it('shows what works and saves how many people kept watching', async () => {
     show('#/shorts');
-    const save = vi.spyOn(api, 'sfStayed').mockResolvedValue({ canRead: true, rules: [], own: [{ id: 'abc123', title: 'Caesar', views: 600, publishedAt: '', seconds: 42, stayed: 51.6, avgSec: 29 }] });
+    const save = vi.spyOn(api, 'sfStayed').mockResolvedValue({ canRead: true, rules: [], series: [], own: [{ id: 'abc123', title: 'Caesar', views: 600, publishedAt: '', seconds: 42, stayed: 51.6, avgSec: 29 }] });
     fireEvent.click(await screen.findByRole('button', { name: 'Cijfer invullen voor Caesar' }));
     fireEvent.change(screen.getByLabelText('Bleef kijken (%)'), { target: { value: '51.6' } });
+    expect(screen.getByText(/Even stoppen/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Serie'), { target: { value: 'myth' } });
     fireEvent.change(screen.getByLabelText('Gemiddeld gekeken (seconden)'), { target: { value: '29' } });
     fireEvent.click(screen.getByRole('button', { name: 'Opslaan' }));
     expect(await screen.findByText('51,6%')).toBeTruthy();
-    expect(save).toHaveBeenCalledWith({ videoId: 'abc123', stayed: 51.6, avgSec: 29 });
+    expect(save).toHaveBeenCalledWith({ videoId: 'abc123', stayed: 51.6, avgSec: 29, series: 'myth' });
   });
 
   it('takes one order, shows real channel numbers as LIVE DATA and names the missing connector', async () => {

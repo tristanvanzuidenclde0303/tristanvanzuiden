@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { SfLessons, SfOutlier, SfOwnVideo } from '@sbos/types';
+import { SF_SERIES, type SfLessons, type SfOutlier, type SfOwnVideo, type SfSeries, type SfSeriesScore } from '@sbos/types';
 import { Button, Chip, ErrorState, Field, LoadingState, Panel } from '@sbos/ui';
 import { api } from '../api';
 import { formatDate } from '../components/common';
@@ -28,14 +28,24 @@ function Outliers({ title, list }: { title: string; list: SfOutlier[] }) {
   );
 }
 
+const LOST: Record<NonNullable<SfOwnVideo['lost']>, string> = { opening: 'Veel mensen vegen meteen weg: maak het begin sterker.', middle: 'Het begin werkt, maar halverwege haken ze af: maak het midden spannender.', nowhere: 'Begin en midden werken allebei.' };
+
+const VERDICT: Record<SfSeriesScore['verdict'], (s: SfSeriesScore) => string> = {
+  testing: (s) => (s.count < 4 ? `Nog testen: ${s.count} van 4 Shorts` : 'Genoeg Shorts, wacht op een andere serie'),
+  best: () => 'Beste tot nu toe',
+  go_on: () => 'Doorgaan',
+  pause: () => 'Even stoppen: blijft ver achter',
+};
+
 /** Two numbers only YouTube Studio shows. */
 function Stayed({ video: v, onSaved }: { video: SfOwnVideo & { id: string }; onSaved: (l: SfLessons) => void }) {
   const [stayed, setStayed] = useState(v.stayed?.toString() ?? '');
   const [avg, setAvg] = useState(v.avgSec?.toString() ?? '');
+  const [series, setSeries] = useState<SfSeries>(v.series ?? 'history');
   const save = useAction(api.sfStayed);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const made = await save.run({ videoId: v.id, stayed: Number(stayed), avgSec: avg ? Number(avg) : undefined });
+    const made = await save.run({ videoId: v.id, stayed: Number(stayed), avgSec: avg ? Number(avg) : undefined, series });
     if (made) onSaved(made);
   };
   return (
@@ -45,6 +55,17 @@ function Stayed({ video: v, onSaved }: { video: SfOwnVideo & { id: string }; onS
       </Field>
       <Field label="Gemiddeld gekeken (seconden)">
         {(id) => <input id={id} type="number" min={0} max={180} value={avg} onChange={(e) => setAvg(e.target.value)} />}
+      </Field>
+      <Field label="Serie">
+        {(id) => (
+          <select id={id} value={series} onChange={(e) => setSeries(e.target.value as SfSeries)}>
+            {Object.entries(SF_SERIES).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        )}
       </Field>
       <Button small type="submit" disabled={save.busy}>
         Opslaan
@@ -98,6 +119,7 @@ export function Lessons() {
                       <span className="muted small">
                         {nl(v.views)} weergaven{v.avgSec !== undefined && v.seconds ? `, gemiddeld ${nl(v.avgSec)} van ${v.seconds} seconden gekeken` : ''}
                       </span>
+                      {v.lost && <span className="small"> {LOST[v.lost]}</span>}
                     </span>
                     {v.id && (
                       <Button small aria-expanded={open === v.id} aria-label={`Cijfer invullen voor ${v.title}`} onClick={() => setOpen(open === v.id ? undefined : v.id)}>
@@ -109,6 +131,17 @@ export function Lessons() {
                 ))}
               </ul>
               <p className="small muted">“Bleef kijken” staat alleen in YouTube Studio, bij Betrokkenheid.</p>
+              {/* Absent while an older API still runs behind a newer page. */}
+              {l.series && <h4>Welke serie wint?</h4>}
+              <ul className="plain-list">
+                {l.series?.map((x) => (
+                  <li key={x.series}>
+                    <strong>{SF_SERIES[x.series]}</strong> {VERDICT[x.verdict](x)}
+                    {x.stayed !== undefined && <span className="muted small"> {nl(x.stayed)}% bleef kijken{x.watched !== undefined ? `, ${nl(x.watched, 0)}% van de video gezien` : ''}</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="small muted">Na 4 Shorts per serie zie je welke duidelijk achterblijft. Het is een aanwijzing, geen zekerheid.</p>
             </>
           )}
           <details className="sf-ideas">

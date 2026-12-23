@@ -1300,8 +1300,8 @@ export function buildRouter(app: App): Router {
   r.get('/api/short-factory/lessons', () => sf.lessons());
   r.post('/api/short-factory/lessons', () => sf.lessons(true));
   r.post('/api/short-factory/stayed', ({ body }) => {
-    const b = z.object({ videoId: z.string().regex(/^[\w-]{6,20}$/), stayed: z.number().min(0).max(100), avgSec: z.number().min(0).max(180).optional() }).strict().parse(body);
-    sf.setStayed(b.videoId, { stayed: b.stayed, avgSec: b.avgSec });
+    const b = z.object({ videoId: z.string().regex(/^[\w-]{6,20}$/), stayed: z.number().min(0).max(100), avgSec: z.number().min(0).max(180).optional(), series: z.enum(['history', 'myth', 'survival']).optional() }).strict().parse(body);
+    sf.setStayed(b.videoId, { stayed: b.stayed, avgSec: b.avgSec, series: b.series });
     return sf.lessons();
   });
   r.get('/api/short-factory/gate', () => sf.gate());
