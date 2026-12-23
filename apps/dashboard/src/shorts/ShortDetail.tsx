@@ -6,6 +6,7 @@ import { Tabs } from '../components/Tabs';
 import { useAction, useApi } from '../useApi';
 import { drawScene } from './cartoon';
 import { CostQuestion, useCostly } from './costly';
+import { loadStage } from './stage';
 import { loadPicture } from './draw';
 
 const TABS = [
@@ -36,9 +37,8 @@ function SceneThumb({ scene, demo, style, look }: { scene: SfScene; demo: boolea
     if (!c || !out) return;
     let on = true;
     // Without the picture the drawn background shows; making the video does report a missing one.
-    void loadPicture(scene.picture)
-      .catch(() => undefined)
-      .then((picture) => {
+    void Promise.all([loadPicture(scene.picture).catch(() => undefined), look === 'depth' && loadStage()])
+      .then(([picture]) => {
         if (!on) return;
         drawScene(c, scene, 0.9, { demo, style, picture, look });
         out.drawImage(big, 0, 0, 216, 384);

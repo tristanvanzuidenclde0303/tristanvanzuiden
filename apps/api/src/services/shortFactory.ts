@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { newId } from '@sbos/agent-core';
 import { WEB_SEARCH_USD, imageUsd, mixTrack, readWav, trimSilence, toSrt, voiceUsd, type CartoonEngine, type GenerateRequest, type MadeImage, type ModelProvider, type ModelTier, type VoiceProvider } from '@sbos/providers';
-import { type SfLook, type SfPlace, type SfSetting, SF_LOOK_LABELS, SF_LOOKS,
+import { type SfLook, type SfPlace, type SfSetting, SF_LOOK_LABELS, SF_SETS_3D,
+  SF_LOOKS,
   SF_ACTIONS,
   SF_CAMERAS,
   SF_CONFIRM,
@@ -290,6 +291,10 @@ const gripSchema = z.object({
   fixes: texts(300, 6),
 });
 
+/** For escapes, thefts, tricks, inventions and survival. */
+const CLEVER_PLAN =
+  'When the hero escapes, steals, tricks somebody, invents something or stays alive, make one of the three a CLEVER PLAN: ask at the start whether anybody could get out of this, and make the place sound impossible with one or two true facts. Then the hero does two or three small odd things that make no sense yet, and later each of them turns out to be the solution, one after the other, with how it works said in plain words. One step goes wrong and needs a new idea. The hero stays calm the whole time, and the last line is a small ordinary thing they do after the impossible. Only steps the sources name: never add a trick that nobody wrote down.';
+
 const tellingSchema = z.object({ plan: planSchema, text: text(1600) });
 const stopSchema = z.object({ openings: z.array(z.object({ hook: z.coerce.number().int(), picture: z.coerce.number().int(), stop: score5, why: text(240) })).min(1) });
 const audienceSchema = z.object({ best: z.coerce.number().int(), unclear: texts(240, 4), better: texts(240, 4) });
@@ -313,6 +318,7 @@ How it is drawn:
 - Give the hero the same role in every scene. clerk is a secretary or writer with a quill behind his ear, noble a lord with a feathered hat, king also an emperor.
 - thrown: the figure is hurled away and is gone after one second; put the one who throws next to him with push. falling is a setting: a fall along a castle wall, use it right after thrown. fall drops from above, lands with a thud and sits dizzy, for example in dung_heap. window is a room with a big open window. For the World Wars: trench, tank_camp (inflatable tanks), battlefield, speaker_truck (a truck with giant loudspeakers), with trooper (a soldier with a steel helmet), artist (a soldier with a beret, a good hero because everybody recognises him), general, officer (British, a good hero), german (grey coat, spiked helmet of 1914), longhair (a German with long hair), cyclist (a Frenchman with a striped shirt), and the places no_mans_land, no_mans_night and trench_night (Christmas 1914, snow); soldier is an old soldier with a musket time uniform and never fits a World War; for Vikings: longship and viking; for Viking myths: asgard (golden hall of the gods), giant_land (icy mountains), goat_cart (Thor's cart with two goats, the figures stand in it), feast_hall (a long table with a roast ox and salmon; the bride's veil is down there and lifts with expression burning), giant_throne (an ice throne between torches), with thor (red beard), bride (Thor in a wedding dress and veil, beard visible), loki (dressed as a maid), freyja (golden necklace) and giant (much bigger than the others), and the props hammer and fish (a salmon); expression burning gives eyes of fire, for one scene only; for the myth of the wall of Asgard: price_sky (sun and moon with price tags), wall_build (snow, half a wall), wall_gate (the wall is done, only the gate is missing), horse_meet (a moonlit clearing), horse_chase (running through the night, for mare and stallion with run), horse_chase_man (the same, the builder runs far behind) and stable, with trickster (Loki as himself, a good hero), builder (a bearded man; with expression burning he turns into a giant), mare (Loki as a horse, with his goatee), stallion (push: he drags a huge rock with the builder on top) and foal (eight legs); for ocean liners around 1912: ship_deck, ship_cabin, ship_rammed (a warship hits the liner), iceberg_night, lifeboat, lifeboat_night (a sinking liner behind it), sinking_ship (the figure is in the sea; fall drops them into the water) and propellers (a lifeboat close to giant propellers), with violet (a stewardess, a good hero) and captain, and the props toothbrush and baby; for somebody lost at sea in the Second World War: cargo_sinking (a cargo ship goes down, the figure is in the water), raft, raft_ship (a ship comes close and sails away), raft_fish (fish drying on a line), raft_plane (planes come over, one dives and leaves), raft_sunset, raft_rescue (a fishing boat on the right, put the fisherman there) and navy_office (a medical check, with a poster of flat feet), with castaway (barefoot, white shirt, a good hero) and gull, and the props flashlight, flashlight_rod (a flashlight on a fishing line), fish_hook (a hook made of a spring) and medal; for a robbery of an old tomb and medieval trading ships: gold_church (pilgrims cheer, coins rain on a heap), crypt (a church with a whole marble tomb), tomb_broken (the lid breaks), tomb_open (who stands left is in the tomb), harbor_pull (left a person in the water who holds the oar, right somebody on the ship), ship_storm, ship_calm and two_shrines (Bari and Venice, only for that story), with sailor (blue cap, a good hero) and saint (Saint Nicholas, red mitre and white beard), and the props mallet and bone; for Greece: temple, arena (also a race track) and greek; for Rome: rome, arena, theater (a stage with an audience), chariot_race (one driver in a chariot with ten horses), roman (a soldier), caesar (young Julius Caesar in a white toga) and nero (a vain emperor, lyre in hand); for pirates: pirate_ship, island, sea and pirate.
 - map is a real map on which the route is drawn, with the figure small in a corner. It needs "places": 1 to 4 real places in the order of the story, each {"name":"at most 24 characters","lat":0,"lon":0} with the true coordinates in degrees. Only places the sources name, never a place from a myth. Use it once at most, when somebody travels or the viewer has to know where this is, and never as the first picture.
+- These places exist as a real 3D set in which the camera moves: ${SF_SETS_3D.join(', ')}. When the story fits, use only these, then the whole Short can be drawn in 3D. prison_cell is a cell at night with a barred window, a bed and scratches on the wall (for any prison or lock-up); shore_night is a rocky coast with a searchlight far away.
 - Only show props that are in the list. needle is a big sewing needle, brush a paintbrush, chains are handcuffs with an iron ball for a prisoner, crown is a winner's wreath. Do not write a line that depends on a thing you cannot show.
 - Draw the person the line is about. When a line says somebody else is thrown out, that somebody is in the picture with thrown, not the hero. Other people keep their own role too, so the viewer never mixes them up.
 - Let the movement tell the line: clap, cheer, shrug (no idea, or does not care), facepalm (how stupid), sleep (bored or asleep), hide (hands before the eyes), play_dead (flat on the ground, peeking) and laugh say more than talk. A figure never does the same action two scenes in a row, and panic is for at most two scenes in the whole Short. Change the camera between scenes; shake is one hit when something lands or breaks, not a mood.
@@ -984,7 +990,7 @@ export class ShortFactoryService {
       {
         system: STYLE,
         maxTokens: 4000,
-        prompt: `Order from the maker: ${run.order}\n\n${this.basis(run, idea)}\n${this.works(run)}\nSTORY\n${idea.title}\nAngle: ${idea.angle}\n${note ? `Wish of the maker: ${note}\n` : ''}\n${LANG[run.language]}\nTell this true story out loud to a friend who knows nothing about history and is about to look at their phone. Only the spoken words, ${words} words, no scene directions. Do it in three really different ways: another first line, another moment to start, another joke that returns.\nEach telling:\n${OPENING}\n1. First sentence, at most ${HOOK_WORDS} words: the strangest true moment. Your friend asks "wait, why?". It never tells how it ends.\n2. Then at once, in one or two plain sentences: who this is, who the others are and WHY they do this. One cause that everybody understands, such as anger about money, faith or power.\n3. It gets worse step by step. Every step happens because of the step before.\n4. The moment it seems over.\n4b. The danger or strange thing from the first sentence comes back here and really strikes the hero, or almost.\n5. The surprise. It has to be true, and nobody saw it coming, so nothing before it may hint at it. Explain it in one sentence if it needs that.\n6. A last dry line that makes the joke of the story land, and a short question to the viewer.\nLeave out names, dates and side facts your friend does not need. Sentences of 5 to 16 words that follow from each other.\nplan: hero, want, stakes, question (what the viewer waits for), runningJoke, payoff.\nShape: {"tellings":[{"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","payoff":""},"text":""}]}`,
+        prompt: `Order from the maker: ${run.order}\n\n${this.basis(run, idea)}\n${this.works(run)}\nSTORY\n${idea.title}\nAngle: ${idea.angle}\n${note ? `Wish of the maker: ${note}\n` : ''}\n${LANG[run.language]}\nTell this true story out loud to a friend who knows nothing about history and is about to look at their phone. Only the spoken words, ${words} words, no scene directions. Do it in three really different ways: another first line, another moment to start, another joke that returns. ${CLEVER_PLAN}\nEach telling:\n${OPENING}\n1. First sentence, at most ${HOOK_WORDS} words: the strangest true moment. Your friend asks "wait, why?". It never tells how it ends.\n2. Then at once, in one or two plain sentences: who this is, who the others are and WHY they do this. One cause that everybody understands, such as anger about money, faith or power.\n3. It gets worse step by step. Every step happens because of the step before.\n4. The moment it seems over.\n4b. The danger or strange thing from the first sentence comes back here and really strikes the hero, or almost.\n5. The surprise. It has to be true, and nobody saw it coming, so nothing before it may hint at it. Explain it in one sentence if it needs that.\n6. A last dry line that makes the joke of the story land, and a short question to the viewer.\nLeave out names, dates and side facts your friend does not need. Sentences of 5 to 16 words that follow from each other.\nplan: hero, want, stakes, question (what the viewer waits for), runningJoke, payoff.\nShape: {"tellings":[{"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","payoff":""},"text":""}]}`,
       },
       z.object({ tellings: z.array(tellingSchema).min(2) }),
     );
@@ -1166,11 +1172,12 @@ export class ShortFactoryService {
   }
 
   // ---- one Short ----
-  /** The look used least so far. */
-  private nextLook(): SfLook {
+  /** The look used least so far. 3D only when every place of the story has a set, so a Short never mixes the two. */
+  private nextLook(scenes: Pick<SfScene, 'setting'>[]): SfLook {
     const used = this.deps.store.listDocuments<SfRun>(SHORT_FACTORY, 500).filter((r) => !r.test).flatMap((r) => r.shorts.map((s) => s.look ?? 'night'));
     const times = (l: SfLook) => used.filter((x) => x === l).length;
-    return SF_LOOKS.reduce((a, b) => (times(b) < times(a) ? b : a));
+    const all3d = scenes.every((x) => (SF_SETS_3D as readonly string[]).includes(x.setting));
+    return SF_LOOKS.filter((l) => l !== 'depth' || all3d).reduce((a, b) => (times(b) < times(a) ? b : a));
   }
 
   private build(idea: SfIdea, s: Omit<Script, 'sources' | 'invented'> & Partial<Pick<Script, 'invented'>>, sources: number[]): SfShort {
@@ -1208,7 +1215,7 @@ export class ShortFactoryService {
       earlier: [],
       checks: [],
       review: 'pending',
-      look: this.nextLook(),
+      look: this.nextLook(all),
       warnings: [],
       version: 1,
     };
@@ -1571,7 +1578,8 @@ Shape: {"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","
       const mix = mixTrack(s.scenes.map((x) => ({ durationSec: x.durationSec!, voice: x.voiceSha ? this.voicePath(x.voiceSha) : undefined, sfx: x.sfx })), s.music ? this.voicePath(s.music.sha256) : undefined, s.tempo?.factor);
       const audio = join(dir, 'audio.wav');
       writeFileSync(audio, mix.wav);
-      const pngs = layers.map((l, i) => {
+      // The 3D look has its subtitles in the drawing already, word by word; these are only for the checks.
+      const pngs = (s.look === 'depth' ? [] : layers).map((l, i) => {
         const path = join(dir, `sub-${i}.png`);
         writeFileSync(path, this.deps.videoBlobs.get(l.sha256)!);
         return { ...l, path };

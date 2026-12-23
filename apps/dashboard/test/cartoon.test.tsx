@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SF_ACTIONS, SF_CAMERAS, SF_EXPRESSIONS, SF_LOOKS, SF_PROPS, SF_ROLES, SF_SETTINGS, type SfFigure, type SfLook, type SfScene } from '@sbos/types';
-import { drawScene, project, shotAt, steadyHead } from '../src/shorts/cartoon';
+import { drawScene, project, shotAt, steadyHead, wordAt } from '../src/shorts/cartoon';
+import { cameraAt, type Shot3d } from '../src/shorts/stage';
 
 /** A canvas that counts, and fails on a number that is not a number or a negative radius: a browser stops there too. */
 function paper() {
@@ -75,6 +76,27 @@ describe('the cartoon', () => {
     const wild = (t: number) => ({ x: 500 + 46 * Math.sin(t * 9), y: 800 - 26 * Math.abs(Math.sin(t * 9)) });
     const seen = Array.from({ length: 90 }, (_, i) => steadyHead(wild, 2 + i / 30));
     for (const k of ['x', 'y'] as const) expect(Math.max(...seen.map((h) => h[k])) - Math.min(...seen.map((h) => h[k]))).toBeLessThan(4);
+  });
+
+  it('moves the camera through the 3D set without a jump, inside the room and never standing still', () => {
+    const shot = (over: Partial<Shot3d>): Shot3d => ({ move: 0, close: false, k: 0, opening: false, head: { x: 760, y: 900 }, jolt: 0, ...over });
+    for (let move = 0; move < 12; move++) for (const kind of [{}, { close: true }, { opening: true }]) {
+      const path = Array.from({ length: 61 }, (_, i) => cameraAt(shot({ move, k: i / 60, ...kind })).at);
+      for (const [x, y, z] of path) {
+        expect(Math.abs(x)).toBeLessThan(2.1);
+        expect(y).toBeGreaterThan(0.3);
+        expect(y).toBeLessThan(4.5);
+        expect(z).toBeGreaterThan(1.8);
+      }
+      const steps = path.slice(1).map((p, i) => Math.hypot(...p.map((v, j) => v - path[i][j])));
+      expect(Math.max(...steps)).toBeLessThan(0.35);
+      expect(Math.min(...steps)).toBeGreaterThan(0.0005);
+    }
+  });
+
+  it('marks the word that is being said', () => {
+    const cue = { start: 1, end: 2, text: 'He runs eleven' };
+    expect([0.9, 1, 1.3, 1.99, 5].map((t) => wordAt(cue, t))).toEqual([0, 0, 1, 2, 2]);
   });
 
   it('changes from scene to scene, and starts with the figures already there', () => {

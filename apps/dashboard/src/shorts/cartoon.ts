@@ -1,5 +1,6 @@
-import { SF_HEIGHT, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfLook, type SfProp, type SfRole, type SfScene, type SfSetting, type SfPlace, type StyleBible } from '@sbos/types';
+import { SF_HEIGHT, SF_SETS_3D, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfLook, type SfProp, type SfRole, type SfScene, type SfSetting, type SfPlace, type SfSet3d, type StyleBible, type SubtitleCue } from '@sbos/types';
 import { COAST } from './coast';
+import { theStage, type Mood, type Shot3d, type Stage } from './stage';
 
 /**
  * The ChronoMischief look, drawn from scratch with shapes: dark stage, one yellow spotlight, round-headed figures
@@ -33,6 +34,8 @@ interface Style {
   ground: string;
   /** cut: layers of coloured paper with shadows. film: sharp figures, a soft background and low sun. */
   finish?: 'cut' | 'film';
+  /** The figures stand in a real 3D set, when there is one for the place. */
+  deep?: boolean;
 }
 const STYLES: Record<SfLook, Style> = {
   night: { far: ['#2d2a4c', '#3d3764', '#524b7c'], head: 1, wide: 1, tall: 1, eyes: 1, glow: 0.3, ground: '#15121f' },
@@ -40,6 +43,7 @@ const STYLES: Record<SfLook, Style> = {
   storybook: { sky: ['#e8cf97', '#fbeed0'], far: ['#b99b6c', '#a48354', '#8c6c44'], air: ['#e9cd94', 0.46], head: 0.9, wide: 0.84, tall: 1.1, eyes: 0.8, glow: 0.12, ground: '#8f7048' },
   paper: { sky: ['#7fb3c4', '#e6ecdf'], far: ['#5f93a3', '#e39a72', '#3f667c'], air: ['#dfe3d3', 0.24], head: 1.12, wide: 1.02, tall: 0.96, eyes: 1.06, glow: 0.1, ground: '#c58f5e', finish: 'cut' },
   film: { sky: ['#3b6fae', '#ffd09a'], far: ['#7d84ad', '#b57f6d', '#6d5a78'], air: ['#ffb77d', 0.24], head: 1.06, wide: 1, tall: 1.02, eyes: 1.04, glow: 0.34, ground: '#4c3a52', finish: 'film' },
+  depth: { sky: ['#2f5f9e', '#ffd09a'], far: ['#7d84ad', '#b57f6d', '#6d5a78'], air: ['#ffb77d', 0.2], head: 1.2, wide: 0.96, tall: 0.97, eyes: 1.06, glow: 0.3, ground: '#4c3a52', finish: 'film', deep: true },
 };
 let STYLE = STYLES.night;
 let AIR: Style['air'];
@@ -203,6 +207,23 @@ const SETTINGS: Record<SfSetting, (c: Ctx, t: number) => void> = {
       c.rect(430, 650, 220, 12);
     });
     [430, 650].forEach((x) => flat(c, YELLOW, () => c.arc(x, 740, 52, 0, Math.PI)));
+  },
+  prison_cell: (c) => {
+    for (let y = 0; y < 12; y++) for (let x = 0; x < 6; x++) flat(c, (x * 3 + y) % 4 ? '#4b5560' : '#566270', () => c.roundRect(x * 210 - (y % 2) * 105, 400 + y * 76, 200, 66, 6));
+    flat(c, '#15264f', () => c.rect(610, 520, 230, 230));
+    flat(c, '#fdf6dc', () => oval(c, 760, 600, 34));
+    [650, 700, 750, 800].forEach((x) => flat(c, INK, () => c.rect(x - 7, 520, 14, 230)));
+    flat(c, '#8a94a0', () => (c.rect(-40, 1060, 330, 24), c.rect(250, 1060, 18, 230)));
+    flat(c, '#b9b3a4', () => c.roundRect(-40, 1010, 320, 54, 14));
+  },
+  shore_night: (c, t) => {
+    flat(c, '#15264f', () => c.rect(-200, 0, SF_WIDTH + 400, GROUND));
+    flat(c, '#fdf6dc', () => oval(c, 800, 560, 56));
+    flat(c, 'rgb(255 243 192 / 0.28)', () => poly(c, [205, 790, 1300, 700 + 90 * Math.sin(t * 0.7), 1300, 940 + 90 * Math.sin(t * 0.7)]));
+    flat(c, '#24304a', () => (oval(c, 200, 1010, 240, 90), c.rect(180, 780, 50, 200)));
+    flat(c, YELLOW, () => c.rect(176, 756, 58, 40));
+    flat(c, '#1d4168', () => c.rect(-200, 1000, SF_WIDTH + 400, 300));
+    flat(c, '#3a4058', () => (oval(c, 60, GROUND, 260, 120), oval(c, 1010, GROUND, 280, 150)));
   },
   dungeon: (c, t) => {
     for (let y = 0; y < 9; y++) for (let x = 0; x < 5; x++) flat(c, (x + y) % 3 ? '#1a1829' : FAR, () => c.roundRect(x * 240 - (y % 2) * 120, 440 + y * 98, 226, 86, 8));
@@ -1368,10 +1389,10 @@ function lifeboat(c: Ctx, t: number, water: string) {
 }
 
 const AFLOAT = new Set<SfSetting>(['map', 'harbor_pull', 'ship_storm', 'ship_calm', 'sea', 'longship', 'falling', 'lifeboat', 'lifeboat_night', 'sinking_ship', 'propellers', 'cargo_sinking', 'raft', 'raft_ship', 'raft_fish', 'raft_plane', 'raft_sunset', 'raft_rescue']);
-const OUTSIDE = new Set<SfSetting>(['ship_deck', 'ship_rammed', 'iceberg_night', 'castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night', 'asgard', 'giant_land', 'goat_cart', 'price_sky', 'wall_build', 'wall_gate', 'horse_meet', 'horse_chase', 'horse_chase_man', 'gold_church']);
-const FLOOR: Partial<Record<SfSetting, string>> = { gold_church: '#e6cfa0', crypt: '#a8744c', tomb_broken: '#a8744c', tomb_open: '#a8744c', two_shrines: '#e6cfa0', battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236', theater: '#d8c49a', chariot_race: '#c49a5e', no_mans_land: '#e6eef6', no_mans_night: '#7f90b5', trench_night: '#5d4029', asgard: '#e9d9a6', giant_land: '#dfe9f3', goat_cart: '#dfe9f3', feast_hall: '#6b4428', giant_throne: '#7fa9c6', navy_office: '#8f9bb0', ship_deck: '#b98550', ship_rammed: '#b98550', iceberg_night: '#7a5a3c', ship_cabin: '#7d2f36', price_sky: '#e9d9a6', wall_build: '#dfe9f3', wall_gate: '#cfe0c0', horse_meet: '#2f6a5a', horse_chase: '#2f6a5a', horse_chase_man: '#2f6a5a', stable: '#c99a55' };
+const OUTSIDE = new Set<SfSetting>(['shore_night', 'ship_deck', 'ship_rammed', 'iceberg_night', 'castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night', 'asgard', 'giant_land', 'goat_cart', 'price_sky', 'wall_build', 'wall_gate', 'horse_meet', 'horse_chase', 'horse_chase_man', 'gold_church']);
+const FLOOR: Partial<Record<SfSetting, string>> = { prison_cell: '#6f757c', shore_night: '#5f6474', gold_church: '#e6cfa0', crypt: '#a8744c', tomb_broken: '#a8744c', tomb_open: '#a8744c', two_shrines: '#e6cfa0', battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236', theater: '#d8c49a', chariot_race: '#c49a5e', no_mans_land: '#e6eef6', no_mans_night: '#7f90b5', trench_night: '#5d4029', asgard: '#e9d9a6', giant_land: '#dfe9f3', goat_cart: '#dfe9f3', feast_hall: '#6b4428', giant_throne: '#7fa9c6', navy_office: '#8f9bb0', ship_deck: '#b98550', ship_rammed: '#b98550', iceberg_night: '#7a5a3c', ship_cabin: '#7d2f36', price_sky: '#e9d9a6', wall_build: '#dfe9f3', wall_gate: '#cfe0c0', horse_meet: '#2f6a5a', horse_chase: '#2f6a5a', horse_chase_man: '#2f6a5a', stable: '#c99a55' };
 /** A little colour of its own for every kind of place. */
-const TINT: Partial<Record<SfSetting, string>> = { gold_church: '#3a6ea0', harbor_pull: '#3a6ea0', ship_storm: '#16244a', ship_calm: '#3a6ea0', two_shrines: '#3a6ea0', crypt: '#2b1d18', tomb_broken: '#2b1d18', tomb_open: '#2b1d18', castle: '#1b2547', throne_room: '#38173a', village: '#1c2a45', church: '#1b2150', battlefield: '#3b1f22', market: '#2c2348', courtroom: '#2d2030', street: '#1a2a48', forest: '#12302e', sea: '#15304f', desert: '#40291a', rome: '#33244a', egypt: '#40291f', laboratory: '#1b2c33', dung_heap: '#1a2a4a', road: '#1b2f55', trench: '#26364f', longship: '#1f4468', arena: '#3a6ea0', temple: '#3f78ab', tank_camp: '#22364a', pirate_ship: '#1f4468', island: '#2a5f86', speaker_truck: '#22364a', theater: '#33244a', chariot_race: '#3a6ea0', no_mans_land: '#6f94b8', no_mans_night: '#16244a', trench_night: '#16244a', asgard: '#3a6ea0', giant_land: '#2d4a70', goat_cart: '#2d4a70', feast_hall: '#2b1d18', giant_throne: '#1b2f48', ship_deck: '#2a5f86', ship_rammed: '#2a5f86', iceberg_night: '#16244a', lifeboat: '#2a5f86', lifeboat_night: '#16244a', price_sky: '#3a6ea0', wall_build: '#2d4a70', wall_gate: '#3a6ea0', horse_meet: '#16244a', horse_chase: '#16244a', horse_chase_man: '#16244a', stable: '#2b1d18', sinking_ship: '#2a5f86', propellers: '#2a5f86' };
+const TINT: Partial<Record<SfSetting, string>> = { prison_cell: '#27324a', shore_night: '#16244a', gold_church: '#3a6ea0', harbor_pull: '#3a6ea0', ship_storm: '#16244a', ship_calm: '#3a6ea0', two_shrines: '#3a6ea0', crypt: '#2b1d18', tomb_broken: '#2b1d18', tomb_open: '#2b1d18', castle: '#1b2547', throne_room: '#38173a', village: '#1c2a45', church: '#1b2150', battlefield: '#3b1f22', market: '#2c2348', courtroom: '#2d2030', street: '#1a2a48', forest: '#12302e', sea: '#15304f', desert: '#40291a', rome: '#33244a', egypt: '#40291f', laboratory: '#1b2c33', dung_heap: '#1a2a4a', road: '#1b2f55', trench: '#26364f', longship: '#1f4468', arena: '#3a6ea0', temple: '#3f78ab', tank_camp: '#22364a', pirate_ship: '#1f4468', island: '#2a5f86', speaker_truck: '#22364a', theater: '#33244a', chariot_race: '#3a6ea0', no_mans_land: '#6f94b8', no_mans_night: '#16244a', trench_night: '#16244a', asgard: '#3a6ea0', giant_land: '#2d4a70', goat_cart: '#2d4a70', feast_hall: '#2b1d18', giant_throne: '#1b2f48', ship_deck: '#2a5f86', ship_rammed: '#2a5f86', iceberg_night: '#16244a', lifeboat: '#2a5f86', lifeboat_night: '#16244a', price_sky: '#3a6ea0', wall_build: '#2d4a70', wall_gate: '#3a6ea0', horse_meet: '#16244a', horse_chase: '#16244a', horse_chase_man: '#16244a', stable: '#2b1d18', sinking_ship: '#2a5f86', propellers: '#2a5f86' };
 
 // ---- figures ----
 interface Pose {
@@ -2436,6 +2457,21 @@ function horse(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: n
   c.restore();
 }
 
+/** A round head: light from above, darker towards the chin. */
+function gloss(c: Ctx) {
+  c.save();
+  c.beginPath();
+  oval(c, 0, 0, 127, 123);
+  c.clip();
+  const round = c.createRadialGradient(-34, -52, 20, 0, 0, 150);
+  round.addColorStop(0, 'rgb(255 255 255 / 0.3)');
+  round.addColorStop(0.45, 'rgb(255 255 255 / 0)');
+  round.addColorStop(1, 'rgb(90 30 40 / 0.34)');
+  c.fillStyle = round;
+  c.fillRect(-140, -140, 280, 280);
+  c.restore();
+}
+
 /** Where a figure's head is on the stage, so the camera can follow it. */
 function headAt(f: SfFigure, x: number, size: number, flip: boolean, t: number, setting: SfSetting) {
   if (QUADS.has(f.role)) {
@@ -2526,6 +2562,7 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
   c.scale(STYLE.head / STYLE.wide, STYLE.head / STYLE.tall);
   backOfHead(c, f.role, skin);
   solid(c, skin, () => oval(c, 0, 0, 132, 128), () => oval(c, -128, 34, 62, 120));
+  if (STYLE.deep) gloss(c);
   if (f.role === 'horse' || f.role === 'cow') shape(c, f.role === 'cow' ? '#f0b4ae' : '#8f5c31', () => oval(c, 0, 76, 88, 56));
   face(c, f.expression, p.mouth, t, f.role, toOther, ['laugh', 'cheer'].includes(f.action) && f.expression === 'happy', f.action === 'sleep' || f.action === 'facepalm' || (f.action === 'play_dead' && t % 2.4 < 1.5));
   frontOfHead(c, f.role);
@@ -2783,6 +2820,77 @@ function sunlit(c: Ctx, cast: Ctx) {
   c.restore();
 }
 
+/** The drawn figures take on the light of the 3D set, with a thin bright edge. */
+function relit(c: Ctx, cast: Ctx, m: Mood) {
+  cast.setTransform(1, 0, 0, 1, 0, 0);
+  cast.globalCompositeOperation = 'source-atop';
+  const [from, to] = m.right ? [960, 120] : [120, 960];
+  const light = cast.createLinearGradient(from, 300, to, 1300);
+  light.addColorStop(0, `rgb(${m.key} / ${m.lit})`);
+  light.addColorStop(0.5, `rgb(${m.key} / 0)`);
+  light.addColorStop(1, `rgb(${m.shade} / ${m.dim})`);
+  cast.fillStyle = light;
+  cast.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
+  if (m.dark) {
+    cast.fillStyle = `rgb(${m.shade} / ${m.dark})`;
+    cast.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
+  }
+  c.save();
+  c.shadowColor = `rgb(${m.rim} / 0.42)`;
+  c.shadowBlur = 10;
+  c.shadowOffsetX = m.right ? 4 : -4;
+  c.shadowOffsetY = -4;
+  c.drawImage(cast.canvas, 0, 0);
+  c.restore();
+}
+
+/** Light places glow a little, like through a lens; corners get darker. */
+function lens(c: Ctx) {
+  const small = sheet(5, 135, 240);
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  if (small) {
+    small.drawImage(c.canvas, 0, 0, 135, 240);
+    small.globalCompositeOperation = 'multiply';
+    small.drawImage(small.canvas, 0, 0);
+    c.globalCompositeOperation = 'screen';
+    c.globalAlpha = 0.34;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(small.canvas, 0, 0, SF_WIDTH, SF_HEIGHT);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
+  const corners = c.createRadialGradient(540, 900, 660, 540, 940, 1260);
+  corners.addColorStop(0, 'rgb(10 8 24 / 0)');
+  corners.addColorStop(1, 'rgb(10 8 24 / 0.55)');
+  c.fillStyle = corners;
+  c.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
+  c.restore();
+}
+
+/** One picture in a 3D set: the set, the shadows and light of the figures, the figures themselves, and what stands before them. */
+function onStage(page: Ctx, stage: Stage, id: SfSet3d, t: number, shot: Shot3d, places: { x: number; draw: (c: Ctx) => void }[]) {
+  const mood = stage.back(id, t, shot, (c) => places.forEach((p) => p.draw(c as unknown as Ctx)));
+  page.save();
+  page.setTransform(1, 0, 0, 1, 0, 0);
+  // Near a face the set is slightly out of focus.
+  if (shot.close && 'filter' in page) page.filter = 'blur(4px)';
+  page.drawImage(stage.canvas, shot.close ? -8 : 0, shot.close ? -14 : 0, SF_WIDTH + (shot.close ? 16 : 0), SF_HEIGHT + (shot.close ? 28 : 0));
+  if (shot.close && 'filter' in page) page.filter = 'none';
+  const people = sheet(2)!;
+  for (const p of places) {
+    people.save();
+    people.setTransform(...stage.spot(p.x));
+    people.translate(-p.x, -(GROUND + 6));
+    p.draw(people);
+    people.restore();
+  }
+  relit(page, people, mood);
+  if (stage.front(shot)) page.drawImage(stage.canvas, 0, 0);
+  page.restore();
+  lens(page);
+}
+
 /** Beams of light from the top left and darker corners. */
 function filmLight(c: Ctx, t: number) {
   c.save();
@@ -2907,6 +3015,7 @@ function atlas(c: Ctx, places: SfPlace[], t: number, dur: number) {
  * Draws one picture of a scene at time t (seconds in the scene). demo puts the DEMO DATA label in the picture itself. */
 export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: boolean; style?: StyleBible; picture?: ImageBitmap; look?: SfLook; index?: number; from?: CanvasImageSource } = {}) {
   const index = opts.index ?? 0;
+  const stage = theStage();
   STYLE = STYLES[opts.look ?? 'night'];
   [FAR, MID, NEAR] = STYLE.far;
   AIR = undefined;
@@ -2945,6 +3054,21 @@ export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: b
     const side = low ? (project(scene.places!)(low.lat, low.lon)[0] > 540 ? -1 : 1) : two ? (i === 0 ? (all[1].side === 'left' ? 1 : -1) : all[1].side === 'left' ? -1 : 1) : { left: -0.5, center: 0, right: 0.5 }[f.side];
     return { f, x: 540 + side * (setting === 'map' ? 300 : setting === 'horse_meet' ? 262 : two && WIDE[setting] ? 262 : 222) - (QUADS.has(f.role) && f.action === 'run' ? 58 : 0), size: (two ? 1.02 : 1.14) * (BUILD[f.role] ?? 1) * room * (setting === 'map' ? 0.5 : 1), flip: side > 0 && !(QUADS.has(f.role) && ['run', 'push'].includes(f.action)), t: ONCE.has(f.action) || swings(f) ? t : t + i * 0.37, two, enter: 0 };
   });
+  if (STYLE.deep && stage && !opts.picture && (SF_SETS_3D as readonly string[]).includes(setting) && !cast.some((x) => x.f.action === 'thrown')) {
+    const opening = !!opts.from && !index;
+    const now = shotAt(scene, t, dur, opening);
+    // Smaller than in the flat looks: the set may be seen. The camera brings them close again.
+    for (const x of cast) [x.x, x.size] = [540 + (x.x - 540) * 0.88, x.size * 0.76];
+    const about = [...cast].sort((a, b) => Number(b.f.action === 'talk') - Number(a.f.action === 'talk'));
+    const face = about[Math.floor(now.n / 2) % Math.max(1, about.length)];
+    const close = now.close && !!face && !(t < LAND + 0.4 && face.f.action === 'fall');
+    const head = close ? steadyHead((at) => headAt(face.f, face.x, face.size, face.flip, at, setting), face.t) : { x: 540, y: 900 };
+    const jolt = scene.camera === 'shake' ? 0.09 * Math.exp(-t * 8) * Math.cos(t * 26) : 0;
+    onStage(page, stage, setting as SfSet3d, t, { move: index * 5 + now.n, close, k: now.since / now.length, opening: opening && !now.n, head, jolt }, cast.map((x) => ({ x: x.x, draw: (to) => figure(to, x.f, x.x, x.size, x.flip, x.t, setting, x.two) })));
+    headline(page, scene.text.toUpperCase(), t, index);
+    if (opts.demo) demoLabel(page);
+    return;
+  }
   // On a plain cut they hop in from their own side; the very first picture is complete at once.
   if (opts.from && index && index % 3 === 0 && setting !== 'falling') cast.forEach((x) => (x.enter = ONCE.has(x.f.action) ? 0 : (x.flip ? 1 : -1) * 620 * (1 - spring(t / 0.42))));
   // The camera only goes to someone who is still there; a throw is seen from start to end.
@@ -3044,11 +3168,50 @@ export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: b
   if (STYLE.finish === 'film') filmLight(c, t);
   headline(c, scene.text.toUpperCase(), t, index);
   if (opts.from) transition(c, opts.from, index, t);
-  if (opts.demo) {
-    c.font = `700 34px ${FONT}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillStyle = 'rgb(255 255 255 / 0.75)';
-    c.fillText('DEMO DATA', SF_WIDTH / 2, 190);
-  }
+  if (opts.demo) demoLabel(c);
+}
+
+function demoLabel(c: Ctx) {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.font = `700 34px ${FONT}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = 'rgb(255 255 255 / 0.75)';
+  c.fillText('DEMO DATA', SF_WIDTH / 2, 190);
+}
+
+/** Which word of a subtitle is being said: longer words take longer. */
+export function wordAt(cue: SubtitleCue, t: number): number {
+  const words = cue.text.split(' ');
+  const total = words.reduce((n, w) => n + w.length + 1, 0);
+  let left = ((t - cue.start) / Math.max(0.05, cue.end - cue.start)) * total;
+  const i = words.findIndex((w) => (left -= w.length + 1) < 0);
+  return i < 0 ? words.length - 1 : i;
+}
+
+/** Large subtitles in the picture itself, with the spoken word in yellow. */
+export function drawCaption(c: Ctx, cue: SubtitleCue, t: number, y: number) {
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const px = fitFont(c, cue.text, 900, 108);
+  const words = cue.text.split(' ');
+  const gap = px * 0.3;
+  const wide = words.map((w) => c.measureText(w).width);
+  const on = wordAt(cue, t);
+  const pop = 0.9 + 0.1 * ease((t - cue.start) / 0.1);
+  c.translate(SF_WIDTH / 2, y);
+  c.scale(pop, pop);
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  c.lineWidth = px * 0.24;
+  c.strokeStyle = INK;
+  let x = -(wide.reduce((a, b) => a + b, 0) + gap * (words.length - 1)) / 2;
+  const at = wide.map((w) => (x += w + gap) - w - gap);
+  words.forEach((w, i) => c.strokeText(w, at[i], 0));
+  words.forEach((w, i) => {
+    c.fillStyle = i === on ? YELLOW : '#ffffff';
+    c.fillText(w, at[i], 0);
+  });
+  c.restore();
 }

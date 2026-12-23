@@ -1,7 +1,8 @@
 import { SF_FPS, SF_HEIGHT, SF_WIDTH, type SfLayer, type SfPicture, type SfRun, type SfShort } from '@sbos/types';
 import { api } from '../api';
 import { drawText, FONT } from '../video/layers';
-import { drawScene } from './cartoon';
+import { drawCaption, drawScene } from './cartoon';
+import { loadStage, theStage } from './stage';
 
 const CLIENT_KEY = 'sbos.shortsClient';
 /** This tab, also after a reload, so it can pick up its own work. */
@@ -69,9 +70,12 @@ export async function drawShort(run: SfRun, short: SfShort, onProgress: (pct: nu
   canvas.height = SF_HEIGHT;
   const c = canvas.getContext('2d');
   if (!c) throw new Error('Deze browser kan niet tekenen (canvas ontbreekt).');
+  const deep = s.look === 'depth';
+  if (deep) await loadStage();
   const counts = s.scenes.map((x) => Math.round((x.durationSec ?? 0) * SF_FPS));
   const total = counts.reduce((a, b) => a + b, 0) + s.captions.length;
   let done = 0;
+  let at = 0;
   // The last picture of the scene before, for the change to the next one.
   const from = document.createElement('canvas');
   from.width = SF_WIDTH;
@@ -81,13 +85,19 @@ export async function drawShort(run: SfRun, short: SfShort, onProgress: (pct: nu
     const picture = await loadPicture(scene.picture).catch(() => {
       throw new Error(`De achtergrond van scène ${i + 1} is niet te laden. Kies een andere of haal hem weg.`);
     });
+    // Half a Short in 3D and half flat would be worse than no Short.
+    if (deep && !theStage()) throw new Error('Deze browser kan het 3D-decor niet tekenen. Kies een andere tekenstijl, of herlaad de pagina en probeer het opnieuw.');
     for (let f = 0; f < counts[i]; f++) {
       signal.throwIfAborted();
       drawScene(c, scene, f / SF_FPS, { demo: run.test, style: run.style, picture, look: s.look, index: i, from });
+      const now = at + f / SF_FPS;
+      const cue = deep && s.captions.find((x) => now >= x.start && now < x.end);
+      if (cue) drawCaption(c, cue, now, SF_HEIGHT * CAPTION_Y);
       frames.push(jpeg(canvas));
       if (++done % 6 === 0) onProgress(Math.round((done / total) * 100));
       await breathe();
     }
+    at += counts[i] / SF_FPS;
     from.getContext('2d')?.drawImage(canvas, 0, 0);
     await api.sfFrames(run.id, s.id, { version: s.version, client, scene: i }, new Blob(frames));
   }
