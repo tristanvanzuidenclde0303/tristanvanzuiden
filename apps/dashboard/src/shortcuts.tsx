@@ -5,6 +5,7 @@ import { Button } from '@sbos/ui';
 export const GO_KEYS: Record<string, { section: string; label: string }> = {
   c: { section: 'command', label: 'Command Center' },
   o: { section: 'company', label: 'Company Overzicht' },
+  w: { section: 'planning', label: 'Weekplanning' },
   e: { section: 'agents', label: 'Agents (employees)' },
   q: { section: 'queue', label: 'Task Queue' },
   u: { section: 'costs', label: 'Kosten (uitgaven)' },

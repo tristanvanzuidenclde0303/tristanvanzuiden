@@ -5,6 +5,7 @@ import { api } from '../api';
 import { useApi } from '../useApi';
 import { SectionHeader } from '../components/common';
 import { AgentTile, Progress } from './AgentCard';
+import { TodayCard } from '../planning/TodayCard';
 import { AgendaCard } from '../home/AgendaCard';
 import { JOB_STATUS, PRIORITY, usageLine, money, when } from './labels';
 import '../home/home.css';
@@ -226,6 +227,7 @@ export function CompanyOverview({ mode, status, navigate }: SectionProps) {
                 </ul>
               )}
             </section>
+            <TodayCard />
             <AgendaCard />
           </div>
         </>

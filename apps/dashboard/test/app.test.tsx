@@ -45,6 +45,7 @@ describe('App shell', () => {
     expect([...links].map((a) => a.textContent?.replace(/\d+$/, '').trim())).toEqual([
       'Brain View',
       'Overview',
+      'Weekplanning',
       'Agents',
       'Task Queue',
       'Marketing',

@@ -38,6 +38,8 @@ import { COSTS_CHANGED, Costs } from './company/Costs';
 import { AssetLibrary } from './sections/AssetLibrary';
 import { Research } from './sections/Research';
 import { ToolRegistry } from './company/ToolRegistry';
+import { EndOfDay } from './planning/EndOfDay';
+import { WeekPlanning } from './planning/WeekPlanning';
 
 export interface SectionProps {
   health: Health | undefined;
@@ -53,6 +55,7 @@ export interface SectionProps {
 const SECTIONS = [
   { id: 'command', label: 'Brain View', Component: CommandCenter },
   { id: 'company', label: 'Overview', Component: CompanyOverview },
+  { id: 'planning', label: 'Weekplanning', Component: WeekPlanning },
   { id: 'agents', label: 'Agents', Component: AgentsPage },
   { id: 'queue', label: 'Task Queue', Component: TaskQueue },
   { id: 'marketing', label: 'Marketing', Component: MarketingStudio },
@@ -86,6 +89,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { label: 'Brain View', href: '#/command', section: 'command' },
       { label: 'Overview', href: '#/company', section: 'company' },
+      { label: 'Weekplanning', href: '#/planning', section: 'planning' },
       { label: 'Agents', href: '#/agents', section: 'agents' },
       { label: 'Task Queue', href: '#/queue', section: 'queue' },
     ],
@@ -366,6 +370,7 @@ export function App() {
         <Active key={epoch} health={health.data} mode={mode} status={status} navigate={navigate} offline={!online || !!health.error} />
       </main>
       <CostLayer />
+      <EndOfDay />
       {shortcuts.helpOpen && <ShortcutHelp onClose={shortcuts.closeHelp} />}
     </div>
   );

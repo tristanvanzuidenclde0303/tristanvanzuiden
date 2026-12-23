@@ -248,6 +248,14 @@ export function buildRouter(app: App): Router {
   r.get('/api/brain/next-action', () => nextBestAction(store.all(), app.now()));
 
   // ---- work: day and week planning, recurring tasks, dependencies, proposals you confirm ----
+  r.get('/api/planning', ({ query }) => app.planning.view(query.get('start') ?? undefined));
+  r.post('/api/planning/tasks', ({ body }) => app.planning.addTask(body));
+  r.patch('/api/planning/tasks/:id', ({ params, body }) => app.planning.updateTask(params.id, body));
+  r.delete('/api/planning/tasks/:id', ({ params }) => app.planning.removeTask(params.id));
+  r.post('/api/planning/days/:date/tasks/:id', ({ params, body }) => app.planning.setState(params.date, params.id, z.object({ state: z.enum(['open', 'done', 'moved', 'skipped']) }).parse(body).state));
+  r.post('/api/planning/days/:date/finish', ({ params, body }) => app.planning.finish(params.date, z.object({ rest: z.enum(['done', 'moved', 'skipped']) }).parse(body).rest));
+  r.patch('/api/planning/settings', ({ body }) => app.planning.setSettings(body));
+
   r.get('/api/work/day', ({ query }) => app.work.day(query.get('date') ?? undefined, query.has('capacity') ? z.coerce.number().int().min(30).max(1440).parse(query.get('capacity')) : undefined));
   r.get('/api/work/week', ({ query }) => app.work.week(query.get('start') ?? undefined));
   r.post('/api/work/tasks/:id/complete', ({ params }) => app.work.complete(params.id));

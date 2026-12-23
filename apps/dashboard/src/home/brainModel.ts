@@ -139,7 +139,7 @@ export const SECTION_REGION: Record<string, RegionId> = {
   command: 'core', company: 'core', agents: 'core', settings: 'core',
   trading: 'trading',
   video: 'video', shorts: 'video', faceless: 'video',
-  projects: 'work', queue: 'work', code: 'work',
+  projects: 'work', planning: 'work', queue: 'work', code: 'work',
   marketing: 'marketing', social: 'marketing',
   youtube: 'top', content: 'top',
   memory: 'back', brain: 'back', assets: 'back', research: 'back',

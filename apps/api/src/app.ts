@@ -21,6 +21,7 @@ import { AgentPause } from './services/agentPause';
 import { notifyMac } from './services/notifyMac';
 import { CompanyService } from './services/company';
 import { CalendarService, calendarFeedsFromEnv } from './services/calendar';
+import { WeekPlanningService } from './services/weekPlanning';
 import { WorkService } from './services/work';
 import { TradingService } from './services/trading';
 import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ReportsPort, type ToolDeps } from '@sbos/agent-core';
@@ -333,6 +334,8 @@ export function createApp(options: AppOptions) {
   if (options.folderSync) folders.start();
   const calendar = new CalendarService({ feeds: mode === 'demo' ? [] : calendarFeedsFromEnv(options.env), now, fetchImpl: options.calendarFetch });
   const work = new WorkService({ store, model: providers.model, now, demo: mode === 'demo' });
+  const planning = new WeekPlanningService({ store, now, notify: options.jobRunner && mode === 'live' && process.platform === 'darwin' ? notifyMac : undefined });
+  if (options.jobRunner) planning.start();
   const trading = new TradingService({ store, model: providers.model, now, demo: mode === 'demo', guard: () => tradingGuard });
   // Free public prices only after you switch them on in Trading Lab.
   const market = new SwitchableMarketData(options.market ?? createMarketData(options.env, mode, now), new FreeMarketData({ now }), () => tradingBot.publicPrices);
@@ -402,6 +405,7 @@ export function createApp(options: AppOptions) {
     codelab,
     commands,
     work,
+    planning,
     trading,
     library,
     folders,
@@ -433,6 +437,7 @@ export function createApp(options: AppOptions) {
       folders.stop();
       jobs.stop();
       tradingBot.stop();
+      planning.stop();
       video.stop();
       shortFactory.close();
       store.close();

@@ -1,3 +1,4 @@
+import type { Planning, PlanningSettings, WeekDay, WeekTask, WeekTaskState } from '@sbos/types';
 import type {
   ChangeChecks,
   AnalysisKind,
@@ -334,6 +335,14 @@ export const api = {
   deleteEntity: (id: string) => request<void>('DELETE', `/api/entities/${id}`),
   entityHistory: (id: string) => request<AuditEntry[]>('GET', `/api/entities/${id}/history`),
 
+  planning: (start?: string) => request<Planning>('GET', `/api/planning${qs({ start })}`),
+  addWeekTask: (t: WeekTaskInput) => request<WeekTask>('POST', '/api/planning/tasks', t),
+  updateWeekTask: (id: string, t: Partial<WeekTaskInput>) => request<WeekTask>('PATCH', `/api/planning/tasks/${id}`, t),
+  removeWeekTask: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/planning/tasks/${id}`),
+  setWeekTask: (date: string, id: string, state: WeekTaskState) => request<WeekDay>('POST', `/api/planning/days/${date}/tasks/${id}`, { state }),
+  finishDay: (date: string, rest: 'done' | 'moved' | 'skipped') => request<WeekDay>('POST', `/api/planning/days/${date}/finish`, { rest }),
+  planningSettings: (s: { askAt?: string; holidayUntil?: string | null }) => request<PlanningSettings>('PATCH', '/api/planning/settings', s),
+
   workDay: (date?: string, capacity?: number) => request<DayPlan>('GET', `/api/work/day${qs({ date, capacity })}`),
   workWeek: (start?: string) => request<WeekPlan>('GET', `/api/work/week${qs({ start })}`),
   completeTask: (id: string) => request<{ task: BrainEntity; next?: BrainEntity }>('POST', `/api/work/tasks/${id}/complete`, {}),
@@ -649,3 +658,5 @@ export interface MarketQuoteView {
   origin: 'external' | 'demo';
   fetchedAt: string;
 }
+
+export type WeekTaskInput = Omit<WeekTask, 'id' | 'order'>;
