@@ -399,7 +399,7 @@ function ShortCard({ run, short, n, active, progress, onOpen, onRetry, onDone }:
       <p className="sf-card__hook">{short.scenes[0]?.line}</p>
       <div className="sf-chips">
         {run.test && <Chip tone="amber">DEMO DATA</Chip>}
-        <Chip tone={short.review === 'approved' ? 'mint' : short.review === 'rejected' ? 'rose' : 'neutral'}>{short.review === 'approved' ? 'goedgekeurd' : short.review === 'rejected' ? 'afgekeurd' : ready ? 'nog te keuren' : short.held ? 'gestopt: verhaal te zwak' : RENDER[short.render.state].toLowerCase()}</Chip>
+        <Chip tone={short.review === 'approved' ? 'mint' : short.review === 'rejected' ? 'rose' : 'neutral'}>{short.review === 'approved' ? 'goedgekeurd' : short.review === 'rejected' ? 'afgekeurd' : ready ? 'nog te keuren' : short.held ? (short.grip ? 'gestopt: verhaal te zwak' : 'wacht op jouw akkoord') : RENDER[short.render.state].toLowerCase()}</Chip>
         {ready && <Chip tone={bad ? 'rose' : warn ? 'amber' : 'mint'}>{bad ? `${bad} fout` : warn ? `${warn} let op` : 'controle in orde'}</Chip>}
       </div>
       <div className="sf-card__actions">

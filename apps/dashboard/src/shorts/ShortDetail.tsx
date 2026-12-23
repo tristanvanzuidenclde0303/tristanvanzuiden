@@ -308,7 +308,9 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
             {short.grip && <Grip grip={short.grip} />}
             {short.held && (
               <p className="sf-warn">
-                Gestopt voor het inspreken, zodat je niet betaalt voor een zwak verhaal. Kies Hele Short opnieuw voor een nieuw verhaal, of Stem opnieuw als je het toch goed vindt.
+                {short.grip
+                  ? 'Gestopt voor het inspreken, zodat je niet betaalt voor een zwak verhaal. Kies Hele Short opnieuw voor een nieuw verhaal, of Stem opnieuw als je het toch goed vindt.'
+                  : 'Eigen script. Kies Stem opnieuw voor de feitencheck en de stem. Je ziet eerst de kosten.'}
               </p>
             )}
             <fieldset className="sf-pick" disabled={busy}>

@@ -32,6 +32,8 @@ describe('the cartoon', () => {
     for (const role of SF_ROLES) for (const expression of SF_EXPRESSIONS) play(scene({ figures: [fig({ role, expression })] }));
     for (const action of SF_ACTIONS) for (const setting of ['window', 'falling'] as const) play(scene({ setting, sfx: 'thud', figures: [fig({ action }), fig({ role: 'noble', action: 'push', side: 'right' })] }));
     for (const prop of SF_PROPS) play(scene({ figures: [fig({ prop })] }));
+    // The veil only hangs at the feast, and lifts there.
+    for (const expression of ['happy', 'burning'] as const) play(scene({ setting: 'feast_hall', figures: [fig({ role: 'bride', expression })] }));
   });
 
   it('draws every place and role in every look', () => {

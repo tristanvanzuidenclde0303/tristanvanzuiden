@@ -405,7 +405,206 @@ const SETTINGS: Record<SfSetting, (c: Ctx, t: number) => void> = {
     night(c);
     SETTINGS.trench(c, t);
   },
+  asgard: (c, t) => {
+    flat(c, '#fff3b8', () => oval(c, 540, 700, 330));
+    // The rainbow bridge.
+    ['#d8392f', '#f08a2c', '#f2cf3a', '#4f9a4c', '#2f6db3', '#7a3c9e'].forEach((col, i) => {
+      c.beginPath();
+      c.arc(-60, 1420, 760 - i * 30, -Math.PI / 2, 0);
+      c.lineWidth = 31;
+      c.strokeStyle = aired(col);
+      c.stroke();
+    });
+    [[200, 520, 190], [540, 700, 250], [880, 560, 190]].forEach(([x, h, w]) => {
+      shape(c, '#e0b040', () => c.rect(x - w / 2, GROUND - h, w, h), 7);
+      shape(c, '#b9822a', () => poly(c, [x - w / 2 - 34, GROUND - h, x, GROUND - h - 170, x + w / 2 + 34, GROUND - h]), 7);
+      shape(c, '#6b4428', () => c.roundRect(x - 34, GROUND - h + 60, 68, 130, [34, 34, 0, 0]), 6);
+    });
+    flat(c, '#ffffff', () => [0, 1, 2, 3, 4, 5].forEach((i) => (c.moveTo(i * 220 + 120, 1250), oval(c, i * 220 + 14 * Math.sin(t + i), 1250, 150, 62))));
+  },
+  giant_land: (c, t) => {
+    [[120, 520, '#6f8fb0'], [900, 620, '#6f8fb0'], [500, 700, '#587796']].forEach(([x, h, col]) => {
+      flat(c, col as string, () => poly(c, [+x - 420, GROUND, +x, GROUND - +h, +x + 420, GROUND]));
+      flat(c, '#f3f8ff', () => poly(c, [+x - 126, GROUND - +h * 0.7, +x, GROUND - +h, +x + 126, GROUND - +h * 0.7, +x + 60, GROUND - +h * 0.64, +x + 10, GROUND - +h * 0.72, +x - 56, GROUND - +h * 0.62]));
+    });
+    flat(c, 'rgb(255 255 255 / 0.8)', () => {
+      for (let i = 0; i < 24; i++) {
+        const x = ((i * 211 + 40 * Math.sin(t + i)) % 1160) - 40;
+        const y = 380 + ((i * 137 + t * 90) % 900);
+        c.moveTo(x + 6, y);
+        oval(c, x, y, 6);
+      }
+    });
+  },
+  goat_cart: (c, t) => SETTINGS.giant_land(c, t),
+  giant_throne: (c, t) => {
+    flat(c, '#27405c', () => c.rect(-200, 0, SF_WIDTH + 400, GROUND));
+    [[60, 560], [230, 420], [850, 420], [1020, 560]].forEach(([x, h]) => flat(c, '#34567a', () => poly(c, [x - 90, 380, x + 90, 380, x, 380 + h * 0.6])));
+    [120, 960].forEach((x) => {
+      shape(c, '#5b86ab', () => c.rect(x - 50, 560, 100, GROUND - 560), 7);
+      flat(c, '#2b1d18', () => c.rect(x - 9, 800, 18, 130));
+      flame(c, x, 800, t, 1.8);
+    });
+    // A throne of ice, far too big for anyone but its owner.
+    shape(c, '#9fd0ea', () => poly(c, [330, GROUND, 310, 700, 370, 560, 420, 640, 480, 460, 540, 600, 600, 460, 660, 640, 710, 560, 770, 700, 750, GROUND]), 8);
+    shape(c, '#c9e8f7', () => poly(c, [410, GROUND, 400, 760, 540, 690, 680, 760, 670, GROUND]), 7);
+  },
+  ship_deck: (c, t) => {
+    waves(c, t, 1010, '#2f7fb0');
+    [150, 930].forEach((x) => {
+      shape(c, '#d99a3c', () => poly(c, [x - 110, 1010, x - 130, 480, x + 90, 480, x + 110, 1010]), 8);
+      flat(c, '#1d1b24', () => poly(c, [x - 134, 380, x + 86, 380, x + 91, 540, x - 128, 540]));
+      for (let i = 0; i < 3; i++) flat(c, `rgb(235 235 240 / ${0.6 - i * 0.16})`, () => oval(c, x - 40 - i * 60 - 14 * Math.sin(t + i), 350 - i * 46, 60 + i * 18));
+    });
+    limb(c, '#f4f1e8', 14, [-200, 1060, 1280, 1060]);
+    limb(c, '#f4f1e8', 9, [-200, 1150, 1280, 1150]);
+    for (let x = -60; x < 1200; x += 150) limb(c, '#f4f1e8', 12, [x, 1060, x, 1290]);
+    // A lifebelt on the railing.
+    shape(c, '#f4f1e8', () => (oval(c, 540, 1130, 82), c.moveTo(584, 1130), c.ellipse(540, 1130, 44, 44, 0, 0, TAU, true)), 7);
+    [0.4, 1.97, 3.54, 5.11].forEach((a) => limb(c, '#d8392f', 26, [540 + Math.cos(a) * 58, 1130 + Math.sin(a) * 58, 540 + Math.cos(a) * 68, 1130 + Math.sin(a) * 68]));
+  },
+  ship_cabin: (c, t) => {
+    flat(c, '#e9dfc8', () => c.rect(-300, -100, SF_WIDTH + 600, GROUND + 100));
+    for (let x = -2; x < 11; x++) flat(c, '#d8cbb0', () => c.rect(x * 122, -100, 8, GROUND + 100));
+    flat(c, '#9a6a3c', () => c.rect(-300, 1010, SF_WIDTH + 600, 290));
+    [250, 830].forEach((x) => {
+      shape(c, '#c9a04a', () => oval(c, x, 660, 126), 8);
+      c.save();
+      c.beginPath();
+      oval(c, x, 660, 96);
+      c.clip();
+      flat(c, '#8fd0f0', () => c.rect(x - 100, 560, 200, 200));
+      // The sea hangs askew: the ship is going down.
+      flat(c, '#2f7fb0', () => poly(c, [x - 110, 690 + 12 * Math.sin(t * 2), x + 110, 600 + 12 * Math.sin(t * 2), x + 110, 780, x - 110, 780]));
+      c.restore();
+    });
+    shape(c, '#f4f1e8', () => c.roundRect(430, 960, 220, 60, 26), 7);
+    limb(c, '#c9ced8', 14, [540, 960, 540, 890, 580, 910]);
+    shape(c, '#cfe8f5', () => c.roundRect(465, 620, 150, 210, 70), 7);
+  },
+  ship_rammed: (c, t) => {
+    const hit = 1 - Math.exp(-t * 3);
+    waves(c, t, 1010, '#3f8fc0');
+    liner(c, 330, 1010, 1.05, -0.02 * hit);
+    // The grey warship comes in from the right and stops in the side of the liner.
+    c.save();
+    c.translate(1080 - 230 * hit, 1040 + 6 * Math.sin(t * 2));
+    shape(c, '#8d97ab', () => (c.moveTo(-190, -130), c.lineTo(420, -130), c.lineTo(420, 60), c.lineTo(-150, 60), c.quadraticCurveTo(-215, 40, -230, 10), c.closePath()), 8);
+    shape(c, '#767f92', () => (c.rect(20, -230, 170, 100), c.rect(70, -340, 46, 112)), 7);
+    limb(c, '#5d667a', 24, [20, -180, -130, -205]);
+    c.restore();
+    shape(c, '#ffd23f', () => {
+      for (let i = 0; i < 16; i++) c[i ? 'lineTo' : 'moveTo'](800 + Math.cos((i / 16) * TAU) * (i % 2 ? 56 : 116) * hit, 960 + Math.sin((i / 16) * TAU) * (i % 2 ? 56 : 116) * hit);
+      c.closePath();
+    }, 7);
+    waves(c, t + 1, 1070, '#2f7fb0');
+    limb(c, '#f4f1e8', 14, [-200, 1130, 1280, 1130]);
+    for (let x = -60; x < 1200; x += 150) limb(c, '#f4f1e8', 12, [x, 1130, x, 1290]);
+  },
+  iceberg_night: (c, t) => {
+    night(c);
+    waves(c, t, 960, '#1c3a66', 8);
+    shape(c, '#dff1ff', () => poly(c, [600, 1000, 640, 760, 720, 700, 770, 520, 850, 440, 930, 590, 1000, 640, 1090, 860, 1180, 1000]), 8);
+    flat(c, '#a9cfe8', () => poly(c, [850, 452, 800, 700, 860, 820, 830, 1000, 1170, 1000, 1080, 860, 994, 646, 926, 596]));
+    waves(c, t + 1, 1000, '#16305a', 8);
+    limb(c, '#f4f1e8', 14, [-200, 1080, 1280, 1080]);
+    for (let x = -60; x < 1200; x += 150) limb(c, '#f4f1e8', 12, [x, 1080, x, 1290]);
+  },
+  lifeboat: (c, t) => {
+    waves(c, t, 980, '#3f8fc0');
+    waves(c, t + 1, 1100, '#2f7fb0');
+  },
+  lifeboat_night: (c, t) => {
+    night(c);
+    liner(c, 420, 1000, 0.95, 0.16, false, true);
+    waves(c, t, 980, '#1c3a66', 8);
+    waves(c, t + 1, 1100, '#16305a', 8);
+  },
+  sinking_ship: (c, t) => {
+    waves(c, t, 940, '#5aa5cf');
+    for (let i = 0; i < 4; i++) flat(c, `rgb(70 66 80 / ${0.55 - i * 0.1})`, () => oval(c, 700 - i * 70 + 14 * Math.sin(t + i), 560 - i * 70, 80 + i * 24));
+    liner(c, 560, 960, 1.1, 0.2, true);
+    waves(c, t + 1, 1040, '#3f8fc0');
+  },
+  propellers: (c, t) => {
+    flat(c, '#f4f1e8', () => (c.moveTo(-300, -100), c.lineTo(1400, -100), c.lineTo(1400, 420), c.quadraticCurveTo(700, 470, 560, 700), c.quadraticCurveTo(460, 860, -300, 900), c.closePath()));
+    flat(c, '#3d8f6a', () => (c.moveTo(-300, 640), c.quadraticCurveTo(380, 640, 620, 380), c.lineTo(700, 380), c.quadraticCurveTo(440, 720, -300, 720), c.closePath()));
+    waves(c, t, 1010, '#3f8fc0', 26);
+    limb(c, '#8a6a3c', 50, [560, 700, 760, 770]);
+    for (let i = 0; i < 3; i++) {
+      c.save();
+      c.translate(790, 780);
+      c.rotate(t * 5 + (i * TAU) / 3);
+      shape(c, '#d99a3c', () => (c.moveTo(-26, 0), c.quadraticCurveTo(-130, -190, -20, -330), c.quadraticCurveTo(110, -230, 26, 0), c.closePath()), 8);
+      c.restore();
+    }
+    shape(c, '#a8703f', () => oval(c, 790, 780, 56), 8);
+    waves(c, t + 1, 1090, '#2f7fb0', 26);
+    flat(c, 'rgb(255 255 255 / 0.8)', () => {
+      for (let i = 0; i < 16; i++) {
+        const a = (t * 1.3 + i / 16) % 1;
+        const [x, y] = [790 + Math.cos(i * 2.4) * 330 * a, 1080 - 420 * a * (1 - a) - (i % 4) * 26];
+        c.moveTo(x + 16, y);
+        oval(c, x, y, 16 * (1 - a) + 4);
+      }
+    });
+  },
+  feast_hall: (c, t) => {
+    flat(c, '#7a4420', () => c.rect(-200, 0, SF_WIDTH + 400, GROUND));
+    for (let x = -1; x < 10; x++) flat(c, x % 2 ? '#8f5226' : '#74401d', () => c.rect(x * 122, 420, 116, GROUND - 420));
+    [40, 1040].forEach((x) => shape(c, '#7a4d2b', () => c.rect(x - 34, 380, 68, GROUND - 380), 7));
+    shape(c, '#7a4d2b', () => poly(c, [-200, 470, 540, 330, 1280, 470, 1280, 530, 540, 390, -200, 530]), 7);
+    [[190, '#b3372f'], [890, '#2f6db3']].forEach(([x, col]) => {
+      shape(c, col as string, () => oval(c, +x, 640, 80), 7);
+      shape(c, '#e8b92e', () => oval(c, +x, 640, 24), 6);
+    });
+    // A fire bowl on chains.
+    [-1, 1].forEach((k) => limb(c, '#3a3644', 7, [540, 440, 540 + k * 78, 700]));
+    flame(c, 510, 706, t, 1.7);
+    flame(c, 572, 706, t + 0.3, 1.7);
+    flame(c, 540, 706, t + 0.6, 2.6);
+    shape(c, '#3a3644', () => (c.moveTo(440, 694), c.lineTo(640, 694), c.quadraticCurveTo(610, 780, 540, 780), c.quadraticCurveTo(470, 780, 440, 694)), 7);
+  },
 };
+
+/** An ocean liner seen from the side, middle of the waterline at (0,0). White is the hospital ship. */
+function liner(c: Ctx, x: number, y: number, s: number, rot = 0, white = false, lit = false) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.scale(s, s);
+  [-210, -90, 30, 150].forEach((f) => {
+    shape(c, white ? '#e0b45a' : '#d99a3c', () => poly(c, [f - 26, -190, f - 36, -330, f + 24, -330, f + 34, -190]), 7);
+    if (!white) flat(c, '#1d1b24', () => poly(c, [f - 34, -330, f - 32, -296, f + 27, -296, f + 24, -330]));
+  });
+  shape(c, '#f4f1e8', () => c.rect(-330, -200, 640, 56), 7);
+  shape(c, '#f4f1e8', () => c.rect(-400, -146, 790, 56), 7);
+  shape(c, white ? '#f4f1e8' : '#24222c', () => (c.moveTo(-520, -100), c.lineTo(520, -100), c.quadraticCurveTo(500, 0, 470, 60), c.lineTo(-460, 60), c.quadraticCurveTo(-510, 0, -520, -100)), 8);
+  flat(c, white ? '#3d8f6a' : '#b3372f', () => c.rect(-478, white ? -46 : 24, 960, white ? 22 : 30));
+  if (white) [-300, 0, 300].forEach((k) => flat(c, '#d8392f', () => (c.rect(k - 12, -84, 24, 78), c.rect(k - 39, -57, 78, 24))));
+  for (let i = 0; i < 12; i++) flat(c, lit ? '#ffe08a' : '#4a5a78', () => (oval(c, -360 + i * 62, -118, 9), c.moveTo(-290 + i * 50, -172), oval(c, -299 + i * 50, -172, 9)));
+  c.restore();
+}
+
+/** Water that moves, from one height down to the bottom of the picture. */
+function waves(c: Ctx, t: number, y: number, col: string, size = 18) {
+  flat(c, col, () => {
+    c.moveTo(-400, SF_HEIGHT + 300);
+    for (let x = -400; x <= SF_WIDTH + 400; x += 30) c.lineTo(x, y + size * Math.sin(x / 85 + t * 2.2 + y));
+    c.lineTo(SF_WIDTH + 400, SF_HEIGHT + 300);
+  });
+}
+
+/** Lies on its side with the head to the left, middle at (0,0). */
+function salmon(c: Ctx, s: number) {
+  c.save();
+  c.scale(s, s);
+  shape(c, '#e8765c', () => poly(c, [84, 0, 150, -46, 134, 0, 150, 46]), 8);
+  shape(c, '#f08d72', () => (c.moveTo(-112, 0), c.quadraticCurveTo(-20, -70, 96, 0), c.quadraticCurveTo(-20, 70, -112, 0)), 8);
+  flat(c, '#f9c3b0', () => (c.moveTo(-100, 8), c.quadraticCurveTo(-20, 62, 86, 6), c.quadraticCurveTo(-20, 26, -100, 8)));
+  flat(c, INK, () => oval(c, -74, -8, 8));
+  c.restore();
+}
 
 /** Rows of people who watch and move a little. */
 function crowd(c: Ctx, t: number, rows: number) {
@@ -512,6 +711,57 @@ const FRONTS: Partial<Record<SfSetting, (c: Ctx, t: number) => void>> = {
       limb(c, '#7a4d2b', 12, [420 - dx, 1410 - dy, 420 + dx, 1410 + dy]);
     }
   },
+  goat_cart: (c, t) => {
+    const y = 8 * Math.sin(t * 9);
+    solid(c, '#8a5a34', () => (c.moveTo(40, 1150 + y), c.quadraticCurveTo(520, 1215 + y, 1000, 1150 + y), c.lineTo(950, 1390 + y), c.lineTo(90, 1390 + y), c.closePath()), () => c.rect(40, 1310 + y, 960, 100));
+    [180, 360, 540].forEach((x) => shape(c, YELLOW, () => oval(c, x, 1275 + y, 24), 6));
+    [190, 480].forEach((x) => {
+      shape(c, '#6b4428', () => oval(c, x, 1420, 84));
+      shape(c, '#d9b46c', () => oval(c, x, 1420, 58));
+      for (let k = 0; k < 4; k++) {
+        const [dx, dy] = [56 * Math.cos(t * 6 + k * 0.785), 56 * Math.sin(t * 6 + k * 0.785)];
+        limb(c, '#6b4428', 10, [x - dx, 1420 - dy, x + dx, 1420 + dy]);
+      }
+    });
+    [[690, 1340, '#d9cfbd'], [860, 1380, '#f6f0e2']].forEach(([gx, gy, col], i) => {
+      const x = +gx;
+      const h = +gy - 18 * Math.abs(Math.sin(t * 8 + i));
+      [-44, 44].forEach((d, k) => limb(c, '#8a7a62', 16, [x + d, h + 30, x + d + 28 * Math.sin(t * 13 + i + k * 2), h + 112]));
+      shape(c, col as string, () => oval(c, x, h, 92, 56), 7);
+      // Big curled horns and a little beard: a goat, never a horse.
+      shape(c, col as string, () => oval(c, x + 106, h - 66, 50, 38, 0.35), 7);
+      shape(c, col as string, () => poly(c, [x + 104, h - 34, x + 132, h - 32, x + 114, h + 14]), 6);
+      limb(c, '#7a6248', 15, [x + 92, h - 98, x + 60, h - 190, x + 14, h - 126]);
+      flat(c, INK, () => oval(c, x + 114, h - 74, 7));
+    });
+  },
+  lifeboat: (c, t) => lifeboat(c, t, '#2f7fb0'),
+  lifeboat_night: (c, t) => lifeboat(c, t, '#16305a'),
+  propellers: (c, t) => lifeboat(c, t, '#2f7fb0'),
+  sinking_ship: (c, t) => {
+    // They are in the water up to the chest.
+    waves(c, t, 1130, '#2f7fb0');
+    waves(c, t + 1.4, 1230, '#276f9e');
+  },
+  feast_hall: (c) => {
+    solid(c, '#a06a3a', () => c.roundRect(-60, 1232, 1200, 62, 14), () => c.rect(-60, 1268, 1200, 40));
+    solid(c, '#7a4d2b', () => c.rect(-60, 1294, 1200, 150), () => c.rect(-60, 1294, 1200, 40));
+    // The roast ox, horns and all.
+    shape(c, '#d9dee8', () => oval(c, 540, 1238, 190, 24), 7);
+    solid(c, '#a8582a', () => oval(c, 550, 1178, 136, 58), () => oval(c, 550, 1222, 150, 40));
+    limb(c, '#f4ead2', 15, [668, 1160, 730, 1120]);
+    shape(c, '#a8582a', () => oval(c, 410, 1162, 50, 42), 7);
+    [-1, 1].forEach((k) => limb(c, '#f4ead2', 14, [410 + k * 30, 1130, 410 + k * 78, 1124, 410 + k * 70, 1080]));
+    [[130, 1220], [940, 1220]].forEach(([x, y]) => {
+      shape(c, '#d9dee8', () => oval(c, x, y + 18, 110, 18), 6);
+      [0, 1].forEach((i) => {
+        c.save();
+        c.translate(x - 10 + i * 24, y - i * 24);
+        salmon(c, 0.62);
+        c.restore();
+      });
+    });
+  },
   trench_night: (c, t) => FRONTS.trench!(c, t),
   trench: (c) => {
     for (let x = -1; x < 8; x++) shape(c, '#a58c5f', () => oval(c, x * 170, 1440, 100, 42));
@@ -547,10 +797,24 @@ const FRONTS: Partial<Record<SfSetting, (c: Ctx, t: number) => void>> = {
     shape(c, '#fff', () => (c.moveTo(850, 1100), c.quadraticCurveTo(850 + 6 * Math.sin(t * 2), 1010, 910, 970), c.quadraticCurveTo(910, 1050, 858, 1100), c.closePath()), 6);
   },
 };
-const OUTSIDE = new Set<SfSetting>(['castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night']);
-const FLOOR: Partial<Record<SfSetting, string>> = { battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236', theater: '#d8c49a', chariot_race: '#c49a5e', no_mans_land: '#e6eef6', no_mans_night: '#7f90b5', trench_night: '#5d4029' };
+/** Figures stand in it. */
+function lifeboat(c: Ctx, t: number, water: string) {
+  const y = 9 * Math.sin(t * 1.7);
+  solid(c, '#f4f1e8', () => (c.moveTo(-30, 1110 + y), c.quadraticCurveTo(540, 1240 + y, 1110, 1110 + y), c.quadraticCurveTo(1040, 1400 + y, 860, 1450 + y), c.lineTo(220, 1450 + y), c.quadraticCurveTo(40, 1400 + y, -30, 1110 + y)), () => c.rect(-60, 1330 + y, 1240, 200));
+  c.beginPath();
+  c.moveTo(-10, 1190 + y);
+  c.quadraticCurveTo(540, 1320 + y, 1090, 1190 + y);
+  c.lineWidth = 20;
+  c.strokeStyle = aired('#9a6a3c');
+  c.stroke();
+  waves(c, t, 1410, water);
+}
+
+const AFLOAT = new Set<SfSetting>(['sea', 'longship', 'falling', 'lifeboat', 'lifeboat_night', 'sinking_ship', 'propellers']);
+const OUTSIDE = new Set<SfSetting>(['ship_deck', 'ship_rammed', 'iceberg_night', 'castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night', 'asgard', 'giant_land', 'goat_cart']);
+const FLOOR: Partial<Record<SfSetting, string>> = { battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236', theater: '#d8c49a', chariot_race: '#c49a5e', no_mans_land: '#e6eef6', no_mans_night: '#7f90b5', trench_night: '#5d4029', asgard: '#e9d9a6', giant_land: '#dfe9f3', goat_cart: '#dfe9f3', feast_hall: '#6b4428', giant_throne: '#7fa9c6', ship_deck: '#b98550', ship_rammed: '#b98550', iceberg_night: '#7a5a3c', ship_cabin: '#7d2f36' };
 /** A little colour of its own for every kind of place. */
-const TINT: Partial<Record<SfSetting, string>> = { castle: '#1b2547', throne_room: '#38173a', village: '#1c2a45', church: '#1b2150', battlefield: '#3b1f22', market: '#2c2348', courtroom: '#2d2030', street: '#1a2a48', forest: '#12302e', sea: '#15304f', desert: '#40291a', rome: '#33244a', egypt: '#40291f', laboratory: '#1b2c33', dung_heap: '#1a2a4a', road: '#1b2f55', trench: '#26364f', longship: '#1f4468', arena: '#3a6ea0', temple: '#3f78ab', tank_camp: '#22364a', pirate_ship: '#1f4468', island: '#2a5f86', speaker_truck: '#22364a', theater: '#33244a', chariot_race: '#3a6ea0', no_mans_land: '#6f94b8', no_mans_night: '#16244a', trench_night: '#16244a' };
+const TINT: Partial<Record<SfSetting, string>> = { castle: '#1b2547', throne_room: '#38173a', village: '#1c2a45', church: '#1b2150', battlefield: '#3b1f22', market: '#2c2348', courtroom: '#2d2030', street: '#1a2a48', forest: '#12302e', sea: '#15304f', desert: '#40291a', rome: '#33244a', egypt: '#40291f', laboratory: '#1b2c33', dung_heap: '#1a2a4a', road: '#1b2f55', trench: '#26364f', longship: '#1f4468', arena: '#3a6ea0', temple: '#3f78ab', tank_camp: '#22364a', pirate_ship: '#1f4468', island: '#2a5f86', speaker_truck: '#22364a', theater: '#33244a', chariot_race: '#3a6ea0', no_mans_land: '#6f94b8', no_mans_night: '#16244a', trench_night: '#16244a', asgard: '#3a6ea0', giant_land: '#2d4a70', goat_cart: '#2d4a70', feast_hall: '#2b1d18', giant_throne: '#1b2f48', ship_deck: '#2a5f86', ship_rammed: '#2a5f86', iceberg_night: '#16244a', lifeboat: '#2a5f86', lifeboat_night: '#16244a', sinking_ship: '#2a5f86', propellers: '#2a5f86' };
 
 // ---- figures ----
 interface Pose {
@@ -732,6 +996,13 @@ const LOOKS: Record<SfRole, Look> = {
   officer: { body: '#a88a58', trim: '#6b5230' },
   german: { body: '#7f8a94', trim: '#4a525b' },
   longhair: { body: '#7f8a94', trim: '#4a525b' },
+  thor: { body: '#3f6f8f', trim: '#7a4d2b' },
+  bride: { body: '#fbf8f2', trim: '#e8b92e' },
+  loki: { body: '#3d8f7a', trim: '#f4f1e8' },
+  freyja: { body: '#c94f7c', trim: '#e8b92e' },
+  giant: { body: '#6a5442', trim: '#43352a', skin: '#a9c3d6' },
+  violet: { body: '#2f4a7a', trim: '#f4f1e8' },
+  captain: { body: '#2b3550', trim: '#1d2438' },
   chicken: { body: '#f6f0e2', trim: '#ddd2b8', skin: '#f6f0e2' },
   cow: { body: '#7c8a5a', trim: '#4e5a34', skin: '#f3ede2' },
   horse: { body: '#4f6b75', trim: '#33474e', skin: '#a8703f' },
@@ -739,6 +1010,8 @@ const LOOKS: Record<SfRole, Look> = {
   cat: { body: '#7a3c9e', trim: '#4d2566', skin: '#f0a04b' },
   rat: { body: '#5a5366', trim: '#3a3544', skin: '#a9a3b5' },
 };
+/** A giant towers over the others, the bride is broad for a bride. */
+const BUILD: Partial<Record<SfRole, number>> = { giant: 1.17, thor: 1.06, bride: 1.06 };
 const ANIMALS = new Set<SfRole>(['pig', 'chicken', 'cow', 'horse', 'dog', 'cat', 'rat']);
 
 /** Behind the head: hair, ears, veils. Head centre is (0,0), radius 130. */
@@ -748,6 +1021,12 @@ function backOfHead(c: Ctx, role: SfRole, skin: string) {
   if (role === 'judge') shape(c, '#eceaf2', () => [-1, 1].forEach((k) => [0, 1, 2].forEach((i) => (c.moveTo(k * 128 + 40, -10 + i * 62), oval(c, k * 128, -10 + i * 62, 40)))));
   if (role === 'pharaoh') shape(c, '#2f6db3', () => poly(c, [-130, -90, 130, -90, 190, 150, 110, 150, 90, 0, -90, 0, -110, 150, -190, 150]));
   if (role === 'longhair') shape(c, '#d9a83c', () => c.roundRect(-150, -110, 300, 260, 100));
+  if (role === 'thor' || role === 'bride') shape(c, '#c4481f', () => poly(c, [-120, -70, -186, -58, -146, -10, -190, 40, -140, 66, -160, 130, -90, 120, 90, 120, 160, 130, 140, 66, 190, 40, 146, -10, 186, -58, 120, -70]));
+  if (role === 'bride') shape(c, '#ffffff', () => (c.moveTo(0, -178), c.quadraticCurveTo(-190, -170, -206, 60), c.quadraticCurveTo(-216, 220, -250, 300), c.lineTo(250, 300), c.quadraticCurveTo(216, 220, 206, 60), c.quadraticCurveTo(190, -170, 0, -178)));
+  if (role === 'loki') shape(c, '#2a2230', () => c.roundRect(-150, -110, 300, 250, 90));
+  if (role === 'freyja') (shape(c, '#e6bb4a', () => c.roundRect(-152, -112, 304, 240, 110)), [-1, 1].forEach((k) => [0, 1, 2, 3].forEach((i) => shape(c, '#e6bb4a', () => oval(c, k * 138, 110 + i * 46, 34 - i * 3, 30)))));
+  // Thick hair: it saved her skull, she joked.
+  if (role === 'violet') shape(c, '#8a4a24', () => (c.roundRect(-162, -124, 324, 258, 120), c.moveTo(66, -170), oval(c, 0, -170, 66, 54)));
   if (role === 'pig') ears(88, -106, 34, 52, 0.5);
   if (role === 'cow') ears(146, -34, 54, 28, -0.3);
   if (role === 'horse') ears(62, -140, 24, 56, 0.15);
@@ -900,6 +1179,52 @@ function frontOfHead(c: Ctx, role: SfRole) {
       shape(c, '#d9a83c', () => (c.moveTo(-136, 10), c.quadraticCurveTo(-150, -158, 0, -156), c.quadraticCurveTo(150, -158, 136, 10), c.quadraticCurveTo(96, -70, 0, -66), c.quadraticCurveTo(-96, -70, -136, 10)));
       shape(c, '#c98a35', () => [-1, 1].forEach((k) => (c.moveTo(0, 36), c.quadraticCurveTo(k * 60, 44, k * 96, 4), c.quadraticCurveTo(k * 76, 72, 0, 54))), 6);
       break;
+    case 'thor':
+    case 'bride':
+      // The red beard of the old poems. It stays on under the veil: that is the joke.
+      shape(c, '#d9582a', () => (c.moveTo(-126, 20), c.lineTo(-136, 110), c.lineTo(-92, 130), c.lineTo(-84, 196), c.lineTo(-40, 176), c.lineTo(0, 236), c.lineTo(40, 176), c.lineTo(84, 196), c.lineTo(92, 130), c.lineTo(136, 110), c.lineTo(126, 20), c.quadraticCurveTo(84, 108, 0, 108), c.quadraticCurveTo(-84, 108, -126, 20)));
+      shape(c, '#d9582a', () => [-1, 1].forEach((k) => (c.moveTo(0, 34), c.quadraticCurveTo(k * 50, 16, k * 96, 52), c.quadraticCurveTo(k * 46, 62, 0, 50))), 6);
+      if (role === 'thor') {
+        shape(c, '#d9582a', () => poly(c, [-134, -20, -128, -110, -84, -100, -70, -166, -26, -128, 0, -186, 30, -128, 74, -164, 86, -100, 130, -108, 134, -20, 90, -78, 0, -84, -90, -78]));
+        shape(c, '#8a5a34', () => c.roundRect(-134, -88, 268, 28, 12), 7);
+      } else {
+        shape(c, '#ffffff', () => (c.moveTo(-138, -30), c.quadraticCurveTo(-140, -180, 0, -180), c.quadraticCurveTo(140, -180, 138, -30), c.quadraticCurveTo(80, -96, 0, -96), c.quadraticCurveTo(-80, -96, -138, -30)));
+        [-104, -56, 0, 56, 104].forEach((x, i) => {
+          const y = -98 - (110 - Math.abs(x)) * 0.32;
+          shape(c, i % 2 ? '#ff9db5' : '#ffffff', () => [0, 1, 2, 3, 4].forEach((k) => (c.moveTo(x + Math.cos(k * 1.257) * 16 + 14, y + Math.sin(k * 1.257) * 16), oval(c, x + Math.cos(k * 1.257) * 16, y + Math.sin(k * 1.257) * 16, 14))), 5);
+          flat(c, '#e8b92e', () => oval(c, x, y, 10));
+        });
+      }
+      break;
+    case 'loki':
+      shape(c, '#2a2230', () => (c.moveTo(-134, 10), c.quadraticCurveTo(-150, -156, 0, -156), c.quadraticCurveTo(150, -156, 134, 10), c.quadraticCurveTo(110, -70, 30, -90), c.quadraticCurveTo(-40, -50, -134, 10)));
+      // A maid's cap, and the pointed goatee of a man who should not be wearing one.
+      shape(c, '#ffffff', () => [-88, -46, 0, 46, 88].forEach((x) => (c.moveTo(x + 34, -136 - (90 - Math.abs(x)) * 0.3), oval(c, x, -136 - (90 - Math.abs(x)) * 0.3, 34, 30))), 7);
+      shape(c, '#2a2230', () => (c.moveTo(-30, 104), c.lineTo(30, 104), c.lineTo(0, 176), c.closePath()), 7);
+      break;
+    case 'violet':
+      shape(c, '#8a4a24', () => (c.moveTo(-138, 14), c.quadraticCurveTo(-160, -158, 0, -158), c.quadraticCurveTo(160, -158, 138, 14), c.quadraticCurveTo(120, -74, 0, -100), c.quadraticCurveTo(-120, -74, -138, 14)));
+      shape(c, '#ffffff', () => (c.moveTo(-104, -112), c.quadraticCurveTo(-80, -196, 0, -184), c.quadraticCurveTo(80, -196, 104, -112), c.quadraticCurveTo(0, -152, -104, -112)), 7);
+      break;
+    case 'captain':
+      shape(c, '#e8e4da', () => (c.moveTo(-120, 30), c.quadraticCurveTo(-104, 176, 0, 178), c.quadraticCurveTo(104, 176, 120, 30), c.quadraticCurveTo(76, 112, 0, 110), c.quadraticCurveTo(-76, 112, -120, 30)));
+      shape(c, '#e8e4da', () => [-1, 1].forEach((k) => (c.moveTo(0, 34), c.quadraticCurveTo(k * 46, 18, k * 82, 48), c.quadraticCurveTo(k * 40, 60, 0, 50))), 6);
+      shape(c, '#ffffff', () => (c.moveTo(-128, -92), c.quadraticCurveTo(-186, -190, 0, -190), c.quadraticCurveTo(186, -190, 128, -92), c.closePath()));
+      shape(c, '#1d2438', () => c.roundRect(-132, -108, 264, 40, 10));
+      shape(c, '#e8b92e', () => oval(c, 0, -122, 24, 20), 6);
+      shape(c, '#16130f', () => oval(c, 0, -64, 112, 18));
+      break;
+    case 'freyja':
+      shape(c, '#e6bb4a', () => (c.moveTo(-134, 6), c.quadraticCurveTo(-150, -156, 0, -156), c.quadraticCurveTo(150, -156, 134, 6), c.quadraticCurveTo(100, -84, 0, -100), c.quadraticCurveTo(-100, -84, -134, 6)));
+      shape(c, YELLOW, () => c.roundRect(-126, -104, 252, 22, 10), 6);
+      shape(c, '#c94f7c', () => oval(c, 0, -94, 20), 6);
+      break;
+    case 'giant':
+      shape(c, '#e9f2f8', () => (c.moveTo(-122, 34), c.quadraticCurveTo(-116, 130, -76, 190), c.lineTo(-48, 150), c.lineTo(-18, 214), c.lineTo(16, 156), c.lineTo(48, 204), c.lineTo(78, 146), c.quadraticCurveTo(114, 110, 122, 34), c.quadraticCurveTo(0, 178, -122, 34)));
+      // Icicles for hair and a crown of bone.
+      shape(c, '#e9f2f8', () => poly(c, [-136, 0, -140, -100, -60, -140, 60, -140, 140, -100, 136, 0, 104, -66, 60, -90, -60, -90, -104, -66]));
+      shape(c, '#e8dcc0', () => poly(c, [-116, -104, -142, -176, -78, -140, -40, -190, 0, -142, 40, -190, 78, -140, 142, -176, 116, -104]));
+      break;
     case 'angel':
       shape(c, '#f0c65a', () => (c.moveTo(-134, 10), c.quadraticCurveTo(-160, -150, 0, -150), c.quadraticCurveTo(160, -150, 134, 10), c.quadraticCurveTo(90, -76, 0, -70), c.quadraticCurveTo(-90, -76, -134, 10)));
       c.beginPath();
@@ -939,7 +1264,7 @@ function frontOfHead(c: Ctx, role: SfRole) {
 
 function face(c: Ctx, mood: SfExpression, mouth: number, t: number, role: SfRole, toOther: boolean, laughing: boolean, shut = false) {
   if (!ANIMALS.has(role)) flat(c, 'rgb(232 96 92 / 0.32)', () => [-1, 1].forEach((k) => (c.moveTo(k * 88 + 24, 40), oval(c, k * 88, 40, 24, 16))));
-  const blink = shut || t % 2.6 > 2.48;
+  const blink = shut || (t % 2.6 > 2.48 && mood !== 'burning');
   const wide = mood === 'shocked' || mood === 'scared';
   const eyeY = -8;
   [-1, 1].forEach((k) => {
@@ -968,12 +1293,17 @@ function face(c: Ctx, mood: SfExpression, mouth: number, t: number, role: SfRole
     } else {
       shape(c, '#fff', () => oval(c, x, eyeY, (wide ? 46 : 38) * STYLE.eyes, (wide ? 54 : 44) * STYLE.eyes), 8);
       const look = mood === 'smug' ? 14 : mood === 'confused' ? k * 9 : toOther ? 12 + 3 * Math.sin(t * 1.3) : 8 * Math.sin(t * 1.3);
-      flat(c, INK, () => oval(c, x + look, eyeY + (mood === 'sad' ? 12 : 2), wide ? 12 : 18, wide ? 14 : 22));
+      if (mood === 'burning') {
+        flat(c, '#d8261c', () => oval(c, x, eyeY, 34 * STYLE.eyes, 38 * STYLE.eyes));
+        flame(c, x, eyeY + 28, t * 0.7 + k, 1);
+        flame(c, x, eyeY - 34, t * 0.6 + k, 1.9);
+      }
+      flat(c, INK, () => oval(c, x + (mood === 'burning' ? 0 : look), eyeY + (mood === 'sad' ? 12 : 2), wide || mood === 'burning' ? 12 : 18, wide ? 14 : 22));
       flat(c, '#fff', () => oval(c, x + look + 6, eyeY - 7, 5));
       if (mood === 'smug') shape(c, 'rgb(10 9 16 / 0.45)', () => (c.arc(x, eyeY, 38, Math.PI, 0), c.closePath()), 6);
     }
     // Brows do most of the acting.
-    const tilt = { happy: -6, shocked: -10, angry: 24, smug: k > 0 ? -16 : 10, confused: k > 0 ? -22 : 12, scared: -20, sad: -24, dizzy: 0 }[mood];
+    const tilt = { happy: -6, shocked: -10, angry: 24, smug: k > 0 ? -16 : 10, confused: k > 0 ? -22 : 12, scared: -20, sad: -24, dizzy: 0, burning: 28 }[mood];
     const lift = wide ? -78 : -62;
     c.beginPath();
     c.moveTo(x - k * 34, eyeY + lift + tilt);
@@ -1117,6 +1447,44 @@ function prop(c: Ctx, p: SfProp, t: number) {
       c.strokeStyle = 'rgb(240 240 245 / 0.7)';
       c.stroke();
       break;
+    case 'hammer':
+      // A short handle, as the old stories say.
+      shape(c, '#7a4d2b', () => c.roundRect(-15, -120, 30, 166, 10));
+      flat(c, '#d9b46c', () => [-60, -30, 0].forEach((y) => c.rect(-13, y, 26, 8)));
+      shape(c, '#9aa6b8', () => poly(c, [-112, -216, 112, -216, 126, -194, 126, -132, 112, -110, -112, -110, -126, -132, -126, -194]));
+      flat(c, '#c9d2de', () => c.roundRect(-104, -204, 208, 24, 8));
+      c.beginPath();
+      [0, 1, 2].forEach((i) => {
+        const a = t * 5 + i * 2.1;
+        const [x, y] = [Math.cos(a) * 150, -163 + Math.sin(a) * 90];
+        c.moveTo(x, y);
+        c.lineTo(x + 18, y - 22);
+        c.lineTo(x + 10, y - 24);
+        c.lineTo(x + 30, y - 50);
+      });
+      c.lineWidth = 9;
+      c.lineCap = 'round';
+      c.strokeStyle = '#8fe3ff';
+      c.stroke();
+      break;
+    case 'toothbrush':
+      shape(c, '#3fb6c9', () => c.roundRect(-13, -190, 26, 236, 12), 7);
+      shape(c, '#ffffff', () => c.roundRect(10, -188, 44, 84, 8), 7);
+      flat(c, '#9fd8e6', () => [-168, -146, -124].forEach((y) => c.rect(14, y, 36, 5)));
+      break;
+    case 'baby':
+      shape(c, '#ffffff', () => oval(c, 0, -30, 58, 88, 0.2));
+      shape(c, SKIN, () => oval(c, 12, -84, 42, 40), 7);
+      flat(c, INK, () => (oval(c, -2, -86, 6), c.moveTo(34, -86), oval(c, 28, -86, 6)));
+      shape(c, '#ff9db5', () => oval(c, 13, -66, 12, 10), 5);
+      break;
+    case 'fish':
+      c.save();
+      c.translate(0, -66);
+      c.rotate(1.35);
+      salmon(c, 0.95);
+      c.restore();
+      break;
     case 'crown':
       shape(c, '#6fae4e', () => [0, 1, 2, 3, 4, 5, 6, 7].forEach((i) => {
         const a = (i / 8) * TAU;
@@ -1186,7 +1554,7 @@ function signs(c: Ctx, f: SfFigure, t: number, flip: boolean, setting: SfSetting
   else if (f.action === 'panic' || f.expression === 'scared') [0, 1, 2].forEach((i) => drop((i - 1) * 90 + (i - 1) * 110 * loop(1.4, i), -170 - 90 * Math.sin(loop(1.4, i) * Math.PI), 17));
   else if (f.expression === 'shocked') sign('!', YELLOW);
   else if (f.expression === 'confused' || f.action === 'think') sign('?', YELLOW);
-  else if (f.expression === 'angry')
+  else if (f.expression === 'angry' || f.expression === 'burning')
     [-1, 1].forEach((k) => flat(c, `rgb(255 255 255 / ${0.7 * (1 - loop(1.3, 0))})`, () => [0, 1, 2].forEach((i) => (c.moveTo(k * (160 + 80 * loop(1.3, 0) + i * 26) + 26, -30), oval(c, k * (160 + 80 * loop(1.3, 0) + i * 26), -30 - i * 16, 26)))));
   if (f.expression === 'dizzy' || (f.action === 'fall' && t > LAND && setting !== 'falling'))
     [0, 1, 2, 3].forEach((i) => {
@@ -1229,7 +1597,7 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
   // A quick squash on every cut: nobody ever just appears.
   const stretch = p.stretch * (1 + 0.13 * Math.exp(-t * 8) * Math.cos(t * 20));
   const away = 1 - (p.size - 0.2) / 0.8;
-  const robe = ['angel', 'king', 'queen', 'pope', 'monk', 'judge', 'scholar', 'doctor', 'pharaoh', 'nero'].includes(f.role);
+  const robe = ['angel', 'king', 'queen', 'pope', 'monk', 'judge', 'scholar', 'doctor', 'pharaoh', 'nero', 'bride', 'loki', 'freyja', 'violet'].includes(f.role);
   c.save();
   c.translate(x + (540 - x) * 0.45 * away, GROUND + 6 - 330 * away - 260 * Math.sin(Math.min(1, away) * Math.PI * 0.6));
   c.scale(size * p.size, size * p.size);
@@ -1270,6 +1638,9 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
   }, () => oval(c, -120, -190, 96, 200));
   if (['king', 'queen', 'pope', 'judge'].includes(f.role)) flat(c, look.trim, () => c.roundRect(-24, -338, 48, 286, 10));
   else if (f.role === 'caesar') shape(c, look.trim, () => poly(c, [-84, -330, -28, -346, 116, -120, 62, -98]), 6);
+  else if (f.role === 'loki' || f.role === 'violet') shape(c, look.trim, () => c.roundRect(-66, -290, 132, 226, 26), 6);
+  else if (f.role === 'giant') shape(c, '#cbb79a', () => poly(c, [-110, -330, -60, -240, -30, -290, 0, -226, 30, -290, 60, -240, 110, -330]), 7);
+  else if (f.role === 'captain') shape(c, '#e8b92e', () => [-1, 1].forEach((k) => [-300, -250, -200].forEach((y) => (c.moveTo(k * 34 + 11, y), oval(c, k * 34, y, 11)))), 5);
   else if (f.role === 'cyclist') flat(c, look.trim, () => [-300, -246, -192, -138].forEach((y) => c.rect(-112, y, 224, 24)));
   else if (f.role !== 'chicken') flat(c, look.trim, () => c.rect(robe ? -132 : -116, -186, robe ? 264 : 232, 28));
   if (f.role === 'roman' || f.role === 'knight') flat(c, look.trim, () => c.roundRect(-60, -320, 120, 100, 20));
@@ -1284,12 +1655,24 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
   if (f.role === 'horse' || f.role === 'cow') shape(c, f.role === 'cow' ? '#f0b4ae' : '#8f5c31', () => oval(c, 0, 76, 88, 56));
   face(c, f.expression, p.mouth, t, f.role, toOther, ['laugh', 'cheer'].includes(f.action) && f.expression === 'happy', f.action === 'sleep' || f.action === 'facepalm' || (f.action === 'play_dead' && t % 2.4 < 1.5));
   frontOfHead(c, f.role);
+  if (f.role === 'bride' && setting === 'feast_hall' && f.prop !== 'hammer') {
+    // The veil hangs down at the party; the look underneath is what the giant finds.
+    const up = f.expression === 'burning' ? ease((t - 0.5) / 0.5) : 0;
+    c.save();
+    c.translate(0, -100);
+    c.scale(1, 1 - up);
+    if (up < 0.97) shape(c, 'rgb(255 255 255 / 0.5)', () => (c.moveTo(-136, 0), c.quadraticCurveTo(0, -24, 136, 0), c.lineTo(158 + 6 * Math.sin(t * 2), 226), c.quadraticCurveTo(80, 250, 0, 232), c.quadraticCurveTo(-80, 250, -158 + 6 * Math.sin(t * 2), 226), c.closePath()), 6);
+    c.restore();
+  }
   signs(c, f, t, flip, setting);
   c.restore();
 
   // The yellow scarf every ChronoMischief figure wears.
   shape(c, YELLOW, () => c.roundRect(-92, -350, 184, 44, 22));
   shape(c, YELLOW, () => poly(c, [-70, -318, -22, -318, -34 + 10 * Math.sin(t * 5), -224, -84 + 10 * Math.sin(t * 5), -234]));
+
+  // The necklace of the goddess, lent for the occasion.
+  if (f.role === 'freyja' || f.role === 'bride') shape(c, '#e8b92e', () => [-2, -1, 0, 1, 2].forEach((i) => (c.moveTo(i * 34 + 17, -262 - i * i * 9), oval(c, i * 34, -262 - i * i * 9, 17, i ? 17 : 24))), 6);
 
   if (front) {
     const [lx, ly] = arm(-1, p.left);
@@ -1476,7 +1859,7 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
     const two = all.length > 1;
     // Two figures never share a spot, whatever the script says.
     const side = two ? (i === 0 ? (all[1].side === 'left' ? 1 : -1) : all[1].side === 'left' ? -1 : 1) : { left: -0.5, center: 0, right: 0.5 }[f.side];
-    return { f, x: 540 + side * 222, size: two ? 1.02 : 1.14, flip: side > 0, t: ONCE.has(f.action) ? t : t + i * 0.37, two, enter: 0 };
+    return { f, x: 540 + side * 222, size: (two ? 1.02 : 1.14) * (BUILD[f.role] ?? 1), flip: side > 0, t: ONCE.has(f.action) ? t : t + i * 0.37, two, enter: 0 };
   });
   // On a plain cut they hop in from their own side; the very first picture is complete at once.
   if (opts.from && index && index % 3 === 0 && setting !== 'falling') cast.forEach((x) => (x.enter = ONCE.has(x.f.action) ? 0 : (x.flip ? 1 : -1) * 620 * (1 - spring(t / 0.42))));
@@ -1502,7 +1885,7 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
   AIR = STYLE.air;
   if (opts.picture) backdrop(c, opts.picture, scene, t, dur, dark);
   else SETTINGS[scene.setting](c, t);
-  if (setting !== 'sea' && setting !== 'longship' && setting !== 'falling' && !opts.picture) {
+  if (!AFLOAT.has(setting) && !opts.picture) {
     const floor = c.createLinearGradient(0, GROUND - 20, 0, SF_HEIGHT);
     floor.addColorStop(0, aired(FLOOR[setting] ?? '#3a3460'));
     floor.addColorStop(1, STYLE.ground);
