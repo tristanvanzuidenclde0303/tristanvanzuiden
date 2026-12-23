@@ -11,6 +11,8 @@ export const MODEL_TIERS = ['fast', 'standard', 'deep'] as const;
 export interface GenerateRequest {
   system?: string;
   prompt: string;
+  /** One PNG that goes before the text. tokens = what it costs, worked out from its size. */
+  image?: { png: Buffer; tokens: number };
   maxTokens?: number;
   /** Defaults to "standard". */
   tier?: ModelTier;

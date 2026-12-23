@@ -54,3 +54,12 @@ Graphify wordt nooit gebruikt als persoonlijke database.
 - **Memory → "Alles exporteren"**, of `GET /api/export`: een volledige JSON-export.
 - Losse items en bronnen verwijder je in Memory of Second Brain. Relaties naar een verwijderd item worden ook opgeruimd.
 - **Memory → "Alles wissen"** (typ WISSEN ter bevestiging), of `DELETE /api/data?confirm=DELETE-ALL`. Dit kan niet ongedaan worden gemaakt.
+
+## Screen Copilot
+
+- Meekijken start nooit vanzelf. Je browser vraagt elke keer welk venster je deelt en toont dat zelf ook. De app kan je scherm niet zonder die keuze zien, en leest geen toetsaanslagen.
+- Er wordt pas een beeld gemaakt als je iets vraagt of op "Analyseer scherm" klikt. De tekst wordt op je eigen Mac gelezen met de tekstherkenning van macOS.
+- Een beeld staat hooguit vijf minuten in het werkgeheugen. Voor het lezen staat het heel even in een tijdelijk bestand, dat meteen wordt gewist. Opslaan gebeurt alleen als je op "Bewaar beeld" klikt, met een einddatum.
+- Voor uitleg door Claude gaat één beeld naar Anthropic, na de controle op gevoelige gegevens, jouw akkoord en de kosten. De controle kan iets missen: kijk zelf naar het beeld.
+- Vragen en antwoorden staan in het sessielog en kun je per sessie wissen. "Alles verwijderen" wist ook bewaarde beelden.
+- Er is geen functie die klikt, typt, verstuurt of een order plaatst.

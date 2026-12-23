@@ -27,7 +27,8 @@ import { TradingService } from './services/trading';
 import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ReportsPort, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
-import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, seconds as isoSeconds, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
+import { ScreenCopilot } from './services/screenCopilot';
+import { MacTextReader, type TextReader, CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, seconds as isoSeconds, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -48,6 +49,8 @@ export interface AppOptions {
   env: Env;
   mode: AppMode;
   dbPath: string;
+  /** Reads text in a screen picture; macOS by default. */
+  textReader?: TextReader;
   providers?: Partial<Providers>;
   now?: () => Date;
   /** Seed labelled DEMO DATA into an empty database. Only ever allowed in Demo Mode. */
@@ -386,6 +389,24 @@ export function createApp(options: AppOptions) {
     pausedAt: (id) => agentPause.pausedAt(id),
   });
 
+  const screen = new ScreenCopilot({
+    store,
+    reader: options.textReader ?? new MacTextReader(),
+    model: providers.model,
+    usage,
+    blobs: options.videoDir ? new DiskBlobStore(options.videoDir.replace(/-video$/, '-screen')) : new MemoryBlobStore(),
+    now,
+    demo: mode === 'demo',
+    trading: {
+      ict: () => tradingBot.ict(),
+      overview: () => tradingBot.overview([]),
+      policy: () => tradingGuard.policy(),
+      capital: () => trading.account().startingCapital,
+      check: (t) => tradingGuard.check(t),
+      risks: () => tradingGuard.riskAlerts(),
+      strategies: () => tradingBot.strategies().filter((s) => s.activeOn.length).map((s) => s.name),
+    },
+  });
   const costLog = new CostLog({ store, usage, now });
 
   const app = {
@@ -428,6 +449,7 @@ export function createApp(options: AppOptions) {
     youtubeGrowth,
     connectors,
     shortFactory,
+    screen,
     youtubeOAuth,
     research,
     tradingGuard,
@@ -444,6 +466,7 @@ export function createApp(options: AppOptions) {
       planning.stop();
       video.stop();
       shortFactory.close();
+      screen.close();
       store.close();
     },
   };

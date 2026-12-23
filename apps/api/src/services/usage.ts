@@ -520,7 +520,7 @@ export class MeteredModelProvider implements ModelProvider {
   private affordable(req: GenerateRequest): CostClaim & { req: GenerateRequest; note?: string } {
     const models = this.inner.models;
     const left = this.usage.leftFor(context.getStore()?.jobId);
-    const worst = (tier: ModelTier) => (models ? this.usage.price(models[tier], tokensOf((req.system?.length ?? 0) + req.prompt.length), req.maxTokens ?? 16_000) : undefined);
+    const worst = (tier: ModelTier) => (models ? this.usage.price(models[tier], tokensOf((req.system?.length ?? 0) + req.prompt.length) + (req.image?.tokens ?? 0), req.maxTokens ?? 16_000) : undefined);
     const wanted = req.tier ?? 'standard';
     let tier = wanted;
     if (models && left !== undefined) while ((worst(tier) ?? 0) > left && CHEAPER[tier]) tier = CHEAPER[tier]!;

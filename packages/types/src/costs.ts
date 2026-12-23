@@ -126,6 +126,7 @@ export const PAID_ACTIONS = [
   post('short.choose', '/api/short-factory/:id/shorts/:sid/choose'),
   post('short.variants', '/api/short-factory/:id/shorts/:sid/variants'),
   post('connector.try', '/api/connectors/:id/try'),
+  post('screen.ask', '/api/screen/ask'),
   post('voice.say', '/api/voice/say'),
   post('voice.chat', '/api/voice/chat'),
 ] as const;
@@ -135,13 +136,14 @@ export const FREE_TASKS = [
   { ...post('free.render', '/api/short-factory/:id/shorts/:sid/render'), label: 'Montage van een Short (FFmpeg)', connector: 'FFmpeg' },
   { ...post('free.music', '/api/short-factory/:id/shorts/:sid/music'), label: 'Muziek onder een Short zetten', connector: 'FFmpeg' },
   { ...post('free.subtitles', '/api/youtube/subtitles'), label: 'Ondertitels maken op deze computer', connector: 'Deze computer' },
+  { ...post('free.screen', '/api/screen/sessions/:id/read'), label: 'Schermbeeld lezen op deze Mac', connector: 'Deze computer' },
   { ...post('free.stock', '/api/stock'), label: 'Vrij beeld of geluid bewaren', connector: 'Stockmateriaal' },
   { ...post('free.test', '/api/connectors/:id/test'), label: 'Verbinding testen', connector: 'Connector' },
   { ...post('free.sync', '/api/folders/:id/sync'), label: 'Map bijwerken', connector: 'Deze computer' },
 ] as const;
 
 /** Small technical requests that belong to an action you already saw. */
-const INTERNAL = [/\/frames$/, /\/claim$/, /\/render$/, /^\/api\/video\/assets/, /^\/api\/voice\/turns$/, /^\/api\/command\/plan$/, /^\/api\/mode$/, /^\/api\/costs\/pause$/];
+const INTERNAL = [/^\/api\/screen\/sessions\/[^/]+\/(pause|stop)$/, /\/frames$/, /\/claim$/, /\/render$/, /^\/api\/video\/assets/, /^\/api\/voice\/turns$/, /^\/api\/command\/plan$/, /^\/api\/mode$/, /^\/api\/costs\/pause$/];
 
 const patterns = new Map<string, RegExp>();
 export const pathMatches = (path: string, url: string): boolean => {

@@ -55,7 +55,7 @@ describe('App shell', () => {
       'Faceless Studio',
       'Short Factory',
       'Social Media',
-      'Trading',
+      'Trading', 'Screen Copilot',
       'Code',
       'Research',
       'Memory',

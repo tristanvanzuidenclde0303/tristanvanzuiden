@@ -14,6 +14,7 @@ export const GO_KEYS: Record<string, { section: string; label: string }> = {
   v: { section: 'video', label: 'Video Studio' },
   l: { section: 'code', label: 'Code Lab' },
   t: { section: 'trading', label: 'Trading Lab' },
+  d: { section: 'screen', label: 'Screen Copilot (display)' },
   p: { section: 'projects', label: 'Projects' },
   k: { section: 'skills', label: 'Skills' },
   a: { section: 'automations', label: 'Automations' },
@@ -147,6 +148,12 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
                 <kbd>Spatie</kbd> ingedrukt op de microfoonknop
               </td>
               <td>Push-to-talk</td>
+            </tr>
+            <tr>
+              <td>
+                <kbd>Shift</kbd> + <kbd>Esc</kbd>
+              </td>
+              <td>Screen Copilot meteen stoppen</td>
             </tr>
             {Object.entries(GO_KEYS).map(([key, go]) => (
               <tr key={key}>

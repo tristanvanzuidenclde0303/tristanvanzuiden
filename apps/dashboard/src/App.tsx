@@ -40,6 +40,8 @@ import { Research } from './sections/Research';
 import { ToolRegistry } from './company/ToolRegistry';
 import { EndOfDay } from './planning/EndOfDay';
 import { WeekPlanning } from './planning/WeekPlanning';
+import { ScreenCopilot } from './screen/ScreenCopilot';
+import { ScreenLight } from './screen/ScreenLight';
 
 export interface SectionProps {
   health: Health | undefined;
@@ -66,6 +68,7 @@ const SECTIONS = [
   { id: 'shorts', label: 'Short Factory', Component: ShortFactory },
   { id: 'social', label: 'Social Media', Component: SocialStudio },
   { id: 'trading', label: 'Trading', Component: TradingLab },
+  { id: 'screen', label: 'Screen Copilot', Component: ScreenCopilot },
   { id: 'code', label: 'Code', Component: CodeLab },
   { id: 'research', label: 'Research', Component: Research },
   { id: 'memory', label: 'Memory', Component: Memory },
@@ -110,6 +113,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     title: 'Labs',
     items: [
       { label: 'Trading', href: '#/trading', section: 'trading' },
+      { label: 'Screen Copilot', href: '#/screen', section: 'screen' },
       { label: 'Code', href: '#/code', section: 'code' },
       { label: 'Research', href: '#/research', section: 'research' },
     ],
@@ -289,6 +293,7 @@ export function App() {
               <span className="ptt__rec" aria-hidden="true" /> Microfoon aan
             </span>
           )}
+          <ScreenLight paused={paused} />
           <LiveState health={health} starting={starting} />
           <button type="button" className={`statusbar__approvals ${pendingCount ? 'has-pending' : ''}`} onClick={() => navigate('approvals')}>
             {pendingCount} <span className="statusbar__approvals-word">{pendingCount === 1 ? 'goedkeuring' : 'goedkeuringen'}</span>

@@ -1,3 +1,4 @@
+import type { ScreenAnswer, ScreenMarket, ScreenMode, ScreenOverview, ScreenRead, ScreenSession, ScreenStyle } from '@sbos/types';
 import type { Planning, PlanningSettings, WeekDay, WeekTask, WeekTaskState } from '@sbos/types';
 import type {
   ChangeChecks,
@@ -160,6 +161,8 @@ async function request<T>(method: string, path: string, body?: unknown, extra: R
         ...extra,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      // Stopping the copilot must also arrive when this window is closing.
+      keepalive: path.endsWith('/stop'),
     });
   } catch {
     throw new ApiError(0, 'De API is niet bereikbaar. Start hem met "npm run dev:api".');
@@ -516,6 +519,23 @@ export const api = {
   sfClaim: (id: string, sid: string, client: string) => request<SfShort>('POST', `${sf(id, sid)}/claim`, { client }),
   sfFrames: (id: string, sid: string, by: { version: number; client: string; scene: number }, pictures: Blob) => send<{ frames: number }>('POST', `${sf(id, sid)}/frames${qs(by)}`, pictures, 'application/octet-stream'),
   sfRender: (id: string, sid: string, by: { version: number; client: string }, layers: SfLayer[]) => request<SfRun>('POST', `${sf(id, sid)}/render${qs(by)}`, { layers }),
+
+  // ---- Screen Copilot ----
+  screen: () => request<ScreenOverview>('GET', '/api/screen'),
+  screenMarket: () => request<ScreenMarket>('GET', '/api/screen/market'),
+  screenStart: (s: { mode: ScreenMode; app?: string; minutes: number | null; confirmUnlimited?: boolean }) => request<ScreenSession>('POST', '/api/screen/sessions', s),
+  screenRead: (id: string, png: Blob, replaces?: string) => send<ScreenRead>('POST', `/api/screen/sessions/${id}/read${qs({ replaces })}`, png, 'application/octet-stream'),
+  screenPause: (id: string, paused: boolean) => request<ScreenSession>('POST', `/api/screen/sessions/${id}/pause`, { paused }),
+  screenStop: (id: string, reason?: string) => request<ScreenSession>('POST', `/api/screen/sessions/${id}/stop`, { reason }),
+  screenAsk: (q: { sessionId: string; imageId: string; question: string; style: ScreenStyle; consent: 'clean' | 'once' }) => request<ScreenAnswer>('POST', '/api/screen/ask', q),
+  screenKeep: (id: string, imageId: string, hours: number) => request<ScreenSession>('POST', `/api/screen/sessions/${id}/keep`, { imageId, hours }),
+  screenPicture: async (id: string) => {
+    const url = URL.createObjectURL(await (await send<Response>('GET', `/api/screen/sessions/${id}/picture`)).blob());
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
+  screenForget: (id: string) => request<ScreenSession>('DELETE', `/api/screen/sessions/${id}/picture`),
+  screenDelete: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/screen/sessions/${id}`),
 
   videoProvider: () => request<{ id: string; demo: boolean; external: boolean; supports: VideoOperation[]; check: ProviderCheck }>('GET', '/api/video/provider'),
   videoAssets: () => request<VideoAsset[]>('GET', '/api/video/assets'),

@@ -75,7 +75,7 @@ export class AnthropicModelProvider implements ModelProvider {
       ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       output_config: { effort: EFFORT[tier] },
       ...(request.system ? { system: request.system } : {}),
-      messages: [{ role: 'user', content: request.prompt }],
+      messages: [{ role: 'user', content: request.image ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: request.image.png.toString('base64') } }, { type: 'text', text: request.prompt }] : request.prompt }],
     });
 
     if (response.stop_reason === 'refusal') {

@@ -201,6 +201,8 @@ export class CostPlanner {
         return app.shortFactory.quote(params.id, { kind: 'variants', count: Number(b.count ?? 1) }, mode);
       case 'connector.try':
         return app.connectors.tryLoad(params.id);
+      case 'screen.ask':
+        return { action: `Vraag over je scherm: ${text(b.question)}`, calls: [call('Eén schermbeeld uitleggen', 'standard', app.screen.tokens(text(b.imageId)), 3000)] };
       case 'voice.chat':
         return { action: 'Vraag aan Jarvis', calls: [call('Antwoord bedenken', 'fast', [500, 3500], 1500)] };
       case 'voice.say':

@@ -30,3 +30,4 @@ export * from './short/images';
 export * from './short/stock';
 export * from './short/CartoonRenderer';
 export * from './model/freeResearch';
+export * from './screen/macOcr';

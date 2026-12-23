@@ -61,6 +61,7 @@ import { chat, dashboardFacts } from '../services/jarvis';
 import { shortSkills } from '../services/shortSkills';
 import { claudeSkills } from '../services/claudeSkills';
 import { SHORT_FACTORY } from '../services/shortFactory';
+import { screenAskSchema, screenStartSchema } from '../services/screenCopilot';
 import { connectorIdSchema, connectorSettingsSchema } from '../services/connectors';
 import { ownScriptSchema, styleBibleSchema } from '../services/shortFactory';
 import { morningReport } from '../services/nightShift';
@@ -1581,6 +1582,23 @@ export function buildRouter(app: App): Router {
   });
   r.delete('/api/voice/turns', () => ({ deleted: store.clearCollection(COLLECTIONS.voice) }));
 
+  // ---- Screen Copilot: you share a window in the browser, this Mac reads it, and one picture goes out after your yes ----
+  const screen = app.screen;
+  r.get('/api/screen', () => screen.overview());
+  r.get('/api/screen/market', () => screen.market());
+  r.post('/api/screen/sessions', ({ body }) => screen.start(screenStartSchema.parse(body)));
+  r.post('/api/screen/sessions/:id/read', ({ params, query, raw }) => screen.read(params.id, raw!, query.get('replaces') ?? undefined), { rawBody: { maxBytes: 7 * 1024 * 1024 } });
+  r.post('/api/screen/sessions/:id/pause', ({ params, body }) => screen.pause(params.id, z.object({ paused: z.boolean() }).strict().parse(body).paused));
+  r.post('/api/screen/sessions/:id/stop', ({ params, body }) => screen.stop(params.id, z.object({ reason: z.string().trim().max(120).optional() }).strict().parse(body).reason));
+  r.post('/api/screen/sessions/:id/keep', ({ params, body }) => {
+    const b = z.object({ imageId: z.string().max(60), hours: z.union([z.literal(1), z.literal(24), z.literal(168)]) }).strict().parse(body);
+    return screen.keep(params.id, b.imageId, b.hours);
+  });
+  r.get('/api/screen/sessions/:id/picture', ({ params }) => new RawResponse(screen.kept(params.id), { 'content-type': 'image/png' }));
+  r.delete('/api/screen/sessions/:id/picture', ({ params }) => screen.forget(params.id));
+  r.delete('/api/screen/sessions/:id', ({ params }) => screen.delete(params.id));
+  r.post('/api/screen/ask', ({ body }) => screen.ask(screenAskSchema.parse(body)));
+
   // ---- privacy: export & deletion ----
   r.get('/api/export', () => store.exportAll());
   r.delete('/api/data', async ({ query }) => {
@@ -1591,6 +1609,7 @@ export function buildRouter(app: App): Router {
       ['bestanden', () => app.blobs.wipe()],
       ["video's", () => app.video.wipe()],
       ['media', () => app.assets.wipe()],
+      ['schermbeelden', () => app.screen.wipe()],
       ['Graphify-gegevens', () => app.graphify.wipe()],
       ['eigen skills', () => app.skills.wipeLocal()],
     ];
