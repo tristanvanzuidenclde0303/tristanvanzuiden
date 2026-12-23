@@ -268,10 +268,10 @@ function obey(e: WakeEvent): void {
   waitForQuestion();
 }
 
-export async function setBackground(on: boolean, sensitivity = wakeSensitivity()): Promise<void> {
+export async function setBackground(on: boolean, sensitivity = wakeSensitivity(), fullscreen?: boolean): Promise<void> {
   if (on) setWake(false);
   try {
-    follow(await api.wakeBackground(on, sensitivity, clapsOnly()));
+    follow(await api.wakeBackground(on, sensitivity, clapsOnly(), fullscreen));
     set({ error: undefined });
   } catch (e) {
     set({ error: (e as Error).message });

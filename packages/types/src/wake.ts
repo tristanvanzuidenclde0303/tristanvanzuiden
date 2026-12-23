@@ -14,6 +14,9 @@ export interface WakeBackground {
   sensitivity: import('./ears').Sensitivity;
   /** Two claps are enough, without the words. */
   clapsOnly: boolean;
+  /** Shows the dashboard app full screen when it opens; allowed: macOS lets Jarvis do that. */
+  fullscreen: boolean;
+  allowed: boolean;
   /** What it noticed last, so you can try it out. */
   last?: string;
   error?: string;

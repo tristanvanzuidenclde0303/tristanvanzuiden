@@ -26,11 +26,12 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 `;
 
 // It only listens and passes the sound on to the API on this Mac; deciding what was heard happens there.
-const SOURCE = `import AVFoundation
+const SOURCE = `import ApplicationServices
+import AVFoundation
 import Cocoa
 
 struct Config: Decodable { let url: String; let version: String; let token: String? }
-struct Answer: Decodable { let state: String; let sound: Bool? }
+struct Answer: Decodable { let state: String; let sound: Bool?; let full: [String]? }
 
 final class Jarvis: NSObject, NSApplicationDelegate {
   let config: Config
@@ -42,6 +43,10 @@ final class Jarvis: NSObject, NSApplicationDelegate {
   var busy = false
   var waitUntil = Date.distantPast
   var state = "starting"
+  // The dashboard apps to show full screen, and which of them had a window a moment ago.
+  var full: [String] = []
+  var hadWindow: [pid_t: Bool] = [:]
+  var firstLook = true
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   let line = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
@@ -58,7 +63,41 @@ final class Jarvis: NSObject, NSApplicationDelegate {
     show("starting")
     NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in self?.stop() }
     Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+    Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.fillScreen() }
     AVCaptureDevice.requestAccess(for: .audio) { _ in }
+  }
+
+  // Only a dashboard window that just opened. Leave full screen yourself and it stays that way.
+  func fillScreen() {
+    if full.isEmpty { return }
+    if !AXIsProcessTrusted() {
+      if !UserDefaults.standard.bool(forKey: "askedAccess") {
+        UserDefaults.standard.set(true, forKey: "askedAccess")
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+      }
+      return
+    }
+    var now: [pid_t: Bool] = [:]
+    for app in NSWorkspace.shared.runningApplications where full.contains(app.bundleIdentifier ?? "") {
+      let pid = app.processIdentifier
+      let element = AXUIElementCreateApplication(pid)
+      AXUIElementSetMessagingTimeout(element, 1)
+      var value: CFTypeRef?
+      let answer = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
+      // Still starting, or busy: look again in a moment.
+      guard answer == .success, let windows = value as? [AXUIElement] else { now[pid] = hadWindow[pid] ?? false; continue }
+      guard let window = windows.first else { now[pid] = false; continue }
+      now[pid] = true
+      if firstLook || hadWindow[pid] == true { continue }
+      var filled: CFTypeRef?
+      AXUIElementCopyAttributeValue(window, "AXFullScreen" as CFString, &filled)
+      if (filled as? Bool) == true { continue }
+      // Asked again until the window says it is full screen: the first moment it may still be too early.
+      AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, kCFBooleanTrue)
+      now[pid] = false
+    }
+    hadWindow = now
+    firstLook = false
   }
 
   func show(_ s: String) {
@@ -112,7 +151,7 @@ final class Jarvis: NSObject, NSApplicationDelegate {
     // After sleep or another microphone the sound can stop without a word: start again.
     if engine != nil && silent > 5 { stop() }
     let mic = denied() ? "denied" : allowed() ? "ok" : "asking"
-    var q = request("/api/wake/stream?rate=\\(Int(r))&mic=\\(mic)&v=\\(config.version)", "application/octet-stream")
+    var q = request("/api/wake/stream?rate=\\(Int(r))&mic=\\(mic)&v=\\(config.version)&ax=\\(AXIsProcessTrusted() ? 1 : 0)", "application/octet-stream")
     q.httpBody = now.withUnsafeBytes { Data($0) }
     busy = true
     URLSession.shared.dataTask(with: q) { data, _, _ in
@@ -125,6 +164,7 @@ final class Jarvis: NSObject, NSApplicationDelegate {
     busy = false
     guard let a else { stop(); show("offline"); waitUntil = Date().addingTimeInterval(3); return }
     if a.state == "off" { stop(); NSApp.terminate(nil); return }
+    full = a.full ?? []
     if a.sound == true { NSSound(named: "Tink")?.play() }
     if a.state == "paused" || mic != "ok" {
       stop()

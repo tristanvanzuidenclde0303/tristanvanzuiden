@@ -524,7 +524,7 @@ export const api = {
   // ---- wake words ----
   wake: () => request<{ available: boolean; background: WakeBackground }>('GET', '/api/wake'),
   wakeNext: (after: number) => request<{ events: WakeEvent[]; background: WakeBackground }>('GET', `/api/wake/next${qs({ after })}`),
-  wakeBackground: (on: boolean, sensitivity?: string, clapsOnly?: boolean) => request<WakeBackground>('POST', '/api/wake/background', { on, sensitivity, clapsOnly }),
+  wakeBackground: (on: boolean, sensitivity?: string, clapsOnly?: boolean, fullscreen?: boolean) => request<WakeBackground>('POST', '/api/wake/background', { on, sensitivity, clapsOnly, fullscreen }),
   wakeGreet: () => request<{ played: boolean }>('POST', '/api/wake/greet', {}),
   wakePrepare: () => request<{ ready: true }>('POST', '/api/wake/prepare', {}),
   wakeHear: (wav: Blob, question: boolean, clapped = false) => send<Heard>('POST', `/api/wake/hear${qs({ question: question ? 1 : undefined, clapped: clapped ? 1 : undefined })}`, wav, 'application/octet-stream'),

@@ -1607,10 +1607,10 @@ export function buildRouter(app: App): Router {
   r.post('/api/wake/greet', () => app.wake.greet());
   r.get('/api/wake/next', ({ query }) => app.wakeListener.next(Number(query.get('after')) || 0));
   r.post('/api/wake/background', ({ body }) => {
-    const b = z.object({ on: z.boolean(), sensitivity: z.enum(['low', 'normal', 'high']).optional(), clapsOnly: z.boolean().optional() }).parse(body);
-    return app.wakeListener.set(b.on, b.sensitivity, b.clapsOnly);
+    const b = z.object({ on: z.boolean(), sensitivity: z.enum(['low', 'normal', 'high']).optional(), clapsOnly: z.boolean().optional(), fullscreen: z.boolean().optional() }).parse(body);
+    return app.wakeListener.set(b.on, b.sensitivity, b.clapsOnly, b.fullscreen);
   });
-  r.post('/api/wake/stream', ({ raw, query }) => app.wakeListener.stream(raw ?? Buffer.alloc(0), Number(query.get('rate')), query.get('mic') ?? '', query.get('v') ?? ''), {
+  r.post('/api/wake/stream', ({ raw, query }) => app.wakeListener.stream(raw ?? Buffer.alloc(0), Number(query.get('rate')), query.get('mic') ?? '', query.get('v') ?? '', query.get('ax') === '1'), {
     rawBody: { maxBytes: 2 * 1024 * 1024 },
   });
 

@@ -176,7 +176,7 @@ describe('waking', () => {
   });
 
   it('does in the app what you said to the menu bar listener, and leaves its own microphone closed', async () => {
-    const background = { possible: true, state: 'listening', sensitivity: 'normal', clapsOnly: true };
+    const background = { possible: true, state: 'listening', sensitivity: 'normal', clapsOnly: true, fullscreen: true, allowed: true };
     const ask = vi.fn();
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: ask } });
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
