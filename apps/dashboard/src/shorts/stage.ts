@@ -1,3 +1,4 @@
+import type { PerspectiveCamera, Scene } from 'three';
 import type { SfSet3d } from '@sbos/types';
 
 /** What the drawer needs to know about the 3D stage, without loading three.js. */
@@ -38,9 +39,17 @@ export interface Shot3d {
 /** a, b, c, d, e, f of a canvas transform that puts the feet of a figure on its place in the set. */
 export type Spot = [number, number, number, number, number, number];
 
+/** A world with its own actors and camera path; look puts the camera where it is at time t. */
+export interface Film {
+  scene: Scene;
+  cam: PerspectiveCamera;
+  look(t: number): void;
+}
 export interface Stage {
   canvas: HTMLCanvasElement;
   lost(): boolean;
+  /** Draws one picture of an acted world on the canvas of the stage. */
+  film(world: Film, t: number, smear?: number): void;
   /** Draws the set on the canvas of the stage; drawShade draws the figures that throw the shadows. */
   back(id: SfSet3d, t: number, shot: Shot3d, drawShade: (c: OffscreenCanvasRenderingContext2D) => void): Mood;
   /** Draws what stands before the figures. False when there is nothing. */
@@ -49,14 +58,15 @@ export interface Stage {
 }
 
 let stage: Stage | undefined;
+let acts: typeof import('./acts3d') | undefined;
 let loading: Promise<void> | undefined;
 /** Loads three.js once. Without WebGL there is no stage and the drawer uses the flat film look. */
-export const loadStage = (): Promise<void> =>
-  (loading ??= import('./stage3d').then(
-    (m) => {
-      stage = m.createStage();
-    },
-  ).catch(() => undefined));
+export const loadStage = (scenes: { act?: string }[] = []): Promise<void> =>
+  (loading ??= Promise.all([import('./stage3d'), import('./acts3d')]).then(([m, a]) => {
+    stage = m.createStage();
+    acts = a;
+  }).catch(() => undefined)).then(() => (stage && scenes.some((s) => s.act?.startsWith('map_')) ? import('./map3d').then((m) => m.loadMap()) : undefined));
+export const theActs = () => (theStage() ? acts : undefined);
 export const theStage = (): Stage | undefined => (stage && !stage.lost() ? stage : undefined);
 
 type P = [number, number, number];

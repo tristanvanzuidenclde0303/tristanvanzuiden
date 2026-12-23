@@ -71,7 +71,7 @@ export async function drawShort(run: SfRun, short: SfShort, onProgress: (pct: nu
   const c = canvas.getContext('2d');
   if (!c) throw new Error('Deze browser kan niet tekenen (canvas ontbreekt).');
   const deep = s.look === 'depth';
-  if (deep) await loadStage();
+  if (deep) await loadStage(s.scenes);
   const counts = s.scenes.map((x) => Math.round((x.durationSec ?? 0) * SF_FPS));
   const total = counts.reduce((a, b) => a + b, 0) + s.captions.length;
   let done = 0;

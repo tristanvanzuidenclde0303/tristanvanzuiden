@@ -3,7 +3,7 @@ import {
   HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, RepeatWrapping, Scene, SphereGeometry,
   DepthTexture, FloatType, HalfFloatType, Matrix4, OrthographicCamera, ShaderMaterial, SRGBColorSpace, TorusGeometry, Vector2, WebGLRenderTarget, Vector3, WebGLRenderer, type Material, type Texture,
 } from 'three';
-import { SF_HEIGHT, SF_WIDTH, type SfSet3d } from '@sbos/types';
+import { SF_FPS, SF_HEIGHT, SF_WIDTH, type SfSet3d } from '@sbos/types';
 import { cameraAt, FEET, UNIT, type Mood, type Shot3d, type Stage, type Spot } from './stage';
 
 /**
@@ -14,7 +14,7 @@ const W = 2.35; // half the width of a room
 const BACK = -4.2;
 const HIGH = 4.7;
 
-const random = (seed: number) => () => {
+export const random = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
   x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
@@ -23,7 +23,7 @@ const random = (seed: number) => () => {
 
 // ---- textures ----
 type Skin = 'stone' | 'brick' | 'tile' | 'plank' | 'plaster' | 'earth' | 'cobble' | 'marble';
-function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture {
+export function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture {
   const el = document.createElement('canvas');
   el.width = w;
   el.height = h;
@@ -105,7 +105,7 @@ let dotTexture: Texture | undefined;
 const dot = () => (dotTexture ??= glowDot());
 
 const mats = new Map<string, MeshStandardMaterial>();
-function mat(color: string, kind?: Skin, rough = 0.88, metal = 0): MeshStandardMaterial {
+export function mat(color: string, kind?: Skin, rough = 0.88, metal = 0): MeshStandardMaterial {
   const key = `${color}${kind}${rough}${metal}`;
   let m = mats.get(key);
   if (!m) {
@@ -119,7 +119,7 @@ const lit = (color: string, power = 1) => new MeshBasicMaterial({ color: new Col
 
 // ---- shapes ----
 /** Lets a pattern keep its true size on every side of a shape: one repeat is `size` units. */
-function worldUv(g: BufferGeometry, size = 2.6): BufferGeometry {
+export function worldUv(g: BufferGeometry, size = 2.6): BufferGeometry {
   const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
   const uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
@@ -130,8 +130,8 @@ function worldUv(g: BufferGeometry, size = 2.6): BufferGeometry {
   g.setAttribute('uv', new BufferAttribute(uv, 2));
   return g;
 }
-type At = [number, number, number];
-function put(to: Object3D, g: BufferGeometry, m: Material, [x, y, z]: At, shadow = true): Mesh {
+export type At = [number, number, number];
+export function put(to: Object3D, g: BufferGeometry, m: Material, [x, y, z]: At, shadow = true): Mesh {
   const mesh = new Mesh(g, m);
   mesh.position.set(x, y, z);
   mesh.castShadow = shadow;
@@ -140,14 +140,14 @@ function put(to: Object3D, g: BufferGeometry, m: Material, [x, y, z]: At, shadow
   return mesh;
 }
 /** A box that stands on y. */
-const box = (to: Object3D, w: number, h: number, d: number, m: Material, [x, y, z]: At, shadow = true) => put(to, worldUv(new BoxGeometry(w, h, d)), m, [x, y + h / 2, z], shadow);
-const pole = (to: Object3D, r: number, h: number, m: Material, [x, y, z]: At, top = r, sides = 20) => put(to, new CylinderGeometry(top, r, h, sides), m, [x, y + h / 2, z]);
-const ground = (to: Object3D, m: Material, y = 0) => {
+export const box = (to: Object3D, w: number, h: number, d: number, m: Material, [x, y, z]: At, shadow = true) => put(to, worldUv(new BoxGeometry(w, h, d)), m, [x, y + h / 2, z], shadow);
+export const pole = (to: Object3D, r: number, h: number, m: Material, [x, y, z]: At, top = r, sides = 20) => put(to, new CylinderGeometry(top, r, h, sides), m, [x, y + h / 2, z]);
+export const ground = (to: Object3D, m: Material, y = 0) => {
   const g = new BoxGeometry(90, 0.1, 90);
   return put(to, worldUv(g), m, [0, y - 0.05, -25], false);
 };
 /** Something that glows: added to the light behind it, never casts a shadow. */
-function shine(to: Object3D, w: number, h: number, color: string, alpha: number, at: At, map: Texture = dot()): Mesh {
+export function shine(to: Object3D, w: number, h: number, color: string, alpha: number, at: At, map: Texture = dot()): Mesh {
   const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color, map, transparent: true, opacity: alpha, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
   m.position.set(...at);
   to.add(m);
@@ -1079,10 +1079,10 @@ export function createStage(): Stage {
     cam.lookAt(...eye.to);
     cam.updateMatrixWorld();
   };
-  const develop = () => {
+  const develop = (what: Scene = scene, eye: PerspectiveCamera = cam) => {
     gl.setRenderTarget(shot);
     gl.clear();
-    gl.render(scene, cam);
+    gl.render(what, eye);
     gl.setRenderTarget(null);
     gl.clear();
     gl.render(flatScene, flatCam);
@@ -1117,6 +1117,16 @@ export function createStage(): Stage {
   return {
     canvas: gl.domElement,
     lost: () => gl.getContext().isContextLost(),
+    film(w, t, smear = 0.8) {
+      const u = finish.uniforms;
+      w.look(Math.max(0, t - 1 / SF_FPS));
+      u.before.value.multiplyMatrices(w.cam.projectionMatrix, w.cam.matrixWorldInverse);
+      w.look(t);
+      u.back.value.multiplyMatrices(w.cam.projectionMatrix, w.cam.matrixWorldInverse).invert();
+      u.smear.value = t > 0 ? smear : 0;
+      gl.shadowMap.needsUpdate = gl.shadowMap.autoUpdate = true;
+      develop(w.scene, w.cam);
+    },
     back(id: SfSet3d, t: number, view: Shot3d, drawShade: (c: OffscreenCanvasRenderingContext2D) => void): Mood {
       const { b, light } = open(id);
       for (const move of b.moves) move(t);

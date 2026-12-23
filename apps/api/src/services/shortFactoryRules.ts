@@ -103,6 +103,15 @@ export const OPENING_RULES: { rule: string; proof: string; en: string }[] = [
   { rule: 'Kies iemand of iets dat iedereen kent.', proof: 'Titels met een bekende naam, land of oorlog deden het 1,3 keer zo goed als normaal. De vorm van de titel (vraag, “Why”, getal) maakte bijna niets uit.', en: 'Prefer a person, country or war everybody knows. The form of the title (question, "why", a number) hardly matters, the subject does.' },
 ];
 
+/** How three very big Shorts are built, studied on 23 December 2026. Only the way of building; never their story, figures or pictures. */
+export const BUILD_RULES: { rule: string; proof: string; en: string }[] = [
+  { rule: 'Eén vraag, en de hele Short werkt naar dat ene antwoord toe.', proof: 'Een Short over één samoerai die alles kan doorsnijden: 9,4 miljoen views op een kanaal met 16.600 abonnees.', en: 'One question that the first ten seconds make unavoidable. Every scene is a step to that answer; everything else goes out.' },
+  { rule: 'Laat het eerst twee keer mislukken, elke keer anders.', proof: 'In dezelfde Short proberen de smeden het scherper en zwaarder. Beide mislukken, en daarna wil je weten hoe het wel moet.', en: 'Before the answer come two visible attempts that fail, each in another way: too little, then too much. The viewer thinks along.' },
+  { rule: 'Laat het geheim zien terwijl het gebeurt: een doorsnede, pijlen of een kaart die verandert.', proof: 'De bamboe van dichtbij met pijlen; een satellietkaart met legertjes: 16,5 miljoen views.', en: 'Show the secret while it happens, never as a talk: a cut through the thing, an arrow, a map that changes, a number that runs.' },
+  { rule: 'Poppetjes doen iets met een echt voorwerp. Nooit alleen staan praten.', proof: 'Je eigen Trophy hield 19% vast; daar stonden de poppetjes vooral te praten.', en: 'In every scene the figures do something to a real object: pull, pour, cut, count. Nobody only stands and talks.' },
+  { rule: 'Eén grote plek vol mensen, en een camera die erdoorheen reist.', proof: 'De les van Einstein speelt in één klaslokaal: 34,4 miljoen views.', en: 'One big place full of people that the viewer learns to know beats a new place in every scene. Come back to it, and let something in it change. This goes before the rule about three different places.' },
+];
+
 /** Five prompts the maker chose on 23 December 2026, fitted to a Short of 45 seconds: a payoff that is given away at once would end the story. */
 export const GROWTH_PROMPTS: Record<'idea' | 'script' | 'hook' | 'cover' | 'description', { name: string; does: string; en: string }> = {
   idea: { name: 'Ideeën vinden', does: 'Zoekt onderwerpen waar mensen nu naar kijken en die weinig kanalen goed vertellen, elk met één eigen invalshoek.', en: 'Think as a YouTube strategist for funny history and myths: prefer what people look for right now and few channels tell well. In every angle also say the one thing that makes this version different from what is already out there. If it is told often and nothing is different, competition is a 5.' },
@@ -254,7 +263,8 @@ export function derivedChecks(run: SfRun, s: SfShort): SfCheck[] {
   const spoken = s.voice.state === 'done';
   const badTitle = title.length > 70 ? 'De titel is langer dan 70 tekens.' : title === title.toUpperCase() && /[A-Z]{6}/.test(title) ? 'De titel staat helemaal in hoofdletters.' : !s.descriptions[0] ? 'De beschrijving ontbreekt.' : s.hashtags.length < 3 || s.hashtags.length > 8 ? 'Gebruik 3 tot 8 hashtags.' : words(s.thumbnailText) > 4 ? 'De thumbnailtekst is langer dan 4 woorden.' : undefined;
   const badOpening = openingProblem(first);
-  const places = new Set(s.scenes.map((x) => x.setting)).size;
+  // In acted scenes every act is another picture, also in the same place.
+  const places = new Set(s.scenes.map((x) => x.act ?? x.setting)).size;
   const factsState: SfCheck['state'] = s.facts.state === 'todo' ? 'todo' : s.facts.state === 'ok' || has(s, 'facts') ? 'ok' : 'warn';
   return [
     c('sources', 'Bronnen', hosts.size >= SF_MIN_SOURCES ? 'ok' : hosts.size ? 'warn' : 'fail', `${hosts.size} ${hosts.size === 1 ? 'bron' : 'bronnen'}${run.test ? ' (voorbeeld)' : hosts.size < SF_MIN_SOURCES ? `, doel is ${SF_MIN_SOURCES}` : strong ? ', waaronder een sterke' : '. Geen museum, archief of universiteit'}.`),

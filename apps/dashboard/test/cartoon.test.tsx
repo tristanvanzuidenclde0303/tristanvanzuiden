@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SF_ACTIONS, SF_CAMERAS, SF_EXPRESSIONS, SF_LOOKS, SF_PROPS, SF_ROLES, SF_SETTINGS, type SfFigure, type SfLook, type SfScene } from '@sbos/types';
-import { cellTrick, drawScene, project, shotAt, steadyHead, wordAt } from '../src/shorts/cartoon';
+import { cellTrick, drawScene, project, shotAt, steadyHead, tallyAt, wordAt } from '../src/shorts/cartoon';
+import { frameOf } from '../src/shorts/map3d';
+import { joint, person } from '../src/shorts/people';
 import { cameraAt, type Shot3d } from '../src/shorts/stage';
 
 /** A canvas that counts, and fails on a number that is not a number or a negative radius: a browser stops there too. */
@@ -26,6 +28,33 @@ const play = (s: SfScene, look?: SfLook) => {
   for (let t = 0; t < 4; t += 1 / 15) drawScene(p.c, s, t, { look });
   return p.calls();
 };
+
+describe('acted scenes', () => {
+  it('bends an elbow with two bones of the same length, also when the hand is too far away', () => {
+    for (const hand of [[80, 20], [-30, 90], [0, 0], [400, 0]] as [number, number][]) {
+      const e = joint([0, 0], hand, 62, 1);
+      expect(e.every(Number.isFinite)).toBe(true);
+      expect(Math.hypot(...e)).toBeCloseTo(62, 0);
+    }
+  });
+  it('draws every kind of person in every mood', () => {
+    for (const kit of ['puller', 'pourer', 'boss', 'scholar', 'soldier', 'captain', 'friend'] as const)
+      for (const mood of ['calm', 'strain', 'smug', 'shock', 'happy', 'bored', 'angry'] as const) {
+        const p = paper();
+        for (const t of [0, 1.7]) person(p.c, { kit, mood, t, n: 2, feet: [[-20, 0], [20, 0]], hands: [[-40, 60], [70, 10]] });
+        expect(p.calls()).toBeGreaterThan(50);
+      }
+  });
+  it('lets the number end on the right value and fits every place on the map', () => {
+    const n = { from: 172, to: 86, label: 'men' };
+    expect([0, 0.8, 1].map((k) => tallyAt(n, k))).toEqual([172, 86, 86]);
+    expect([0.5, 0.7, 0.73].map((k) => tallyAt({ from: 80, to: 81, label: 'men' }, k))).toEqual([80, 80, 81]); // the last one is the surprise
+    const f = frameOf([[6.4, -47.1], [7.1, -46.5]]);
+    expect(f.zoom).toBeGreaterThan(1);
+    expect(0.7 * f.zoom).toBeLessThanOrEqual(2.51);
+    expect(frameOf([[-50, -40]]).zoom).toBeLessThan(1); // no sharp picture there
+  });
+});
 
 describe('the cartoon', () => {
   it.each(SF_CAMERAS)('draws every place with the camera %s from start to end', (camera) => {

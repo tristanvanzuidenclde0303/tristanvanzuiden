@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { newId } from '@sbos/agent-core';
 import { WEB_SEARCH_USD, imageUsd, mixTrack, readWav, trimSilence, toSrt, voiceUsd, type CartoonEngine, type GenerateRequest, type MadeImage, type ModelProvider, type ModelTier, type VoiceProvider } from '@sbos/providers';
-import { type SfLook, type SfPlace, type SfSetting, SF_LOOK_LABELS, SF_SETS_3D,
+import { SF_ACTS, SF_AREA_COLORS, type SfAct, type SfLook, type SfPlace, type SfSetting, SF_LOOK_LABELS, SF_SETS_3D,
   SF_LOOKS,
   SF_ACTIONS,
   SF_CAMERAS,
@@ -74,7 +74,7 @@ import { BudgetError, PausedError, currentMode, tierFor, withUsage, type UsageSe
 import type { Load } from './costPlan';
 import type { VideoService } from './video';
 import { overlap } from './youtubeFactory';
-import { GRIP_GOOD, GROWTH_PROMPTS, OPENING_RULES, STUDY_CHANNELS, studyOf, lostAt, seriesScores, derivedChecks, gripTotal, hookTotal, historyShorts, ideaProblem, ideaTotal, isWeak, mayUse, measuredChecks, policyChecks, rightsOf, whatWorks } from './shortFactoryRules';
+import { BUILD_RULES, GRIP_GOOD, GROWTH_PROMPTS, OPENING_RULES, STUDY_CHANNELS, studyOf, lostAt, seriesScores, derivedChecks, gripTotal, hookTotal, historyShorts, ideaProblem, ideaTotal, isWeak, mayUse, measuredChecks, policyChecks, rightsOf, whatWorks } from './shortFactoryRules';
 import { DEMO_IDEAS, DEMO_SHORTS, DEMO_SOURCES } from './shortFactoryDemo';
 
 export { ideaProblem, ideaTotal } from './shortFactoryRules';
@@ -174,7 +174,18 @@ const figureSchema = z.object({
   prop: oneOf(SF_PROPS, 'none'),
 });
 const placeSchema = z.object({ name: z.string().trim().min(1).max(24), lat: z.number().min(-60).max(80), lon: z.number().min(-180).max(180) });
+const actFields = {
+  act: z.enum(SF_ACTS).optional(),
+  areas: z.array(z.object({ name: z.string().trim().min(2).max(40), color: z.enum(SF_AREA_COLORS) })).max(4).optional(),
+  counter: z.object({ from: z.number().int().min(0).max(1e9), to: z.number().int().min(0).max(1e9), label: z.string().trim().min(1).max(20) }).optional(),
+};
+/** How many places an acted map needs at least. */
+const ACT_PLACES: Partial<Record<SfAct, number>> = { map_zoom: 1, map_out: 1, map_route: 2, map_fight: 2 };
+const actFits = (s: { act?: SfAct; setting: SfSetting; places?: SfPlace[] }) => !s.act || (s.act.startsWith('map_') ? s.setting === 'map' && (s.places?.length ?? 0) >= ACT_PLACES[s.act]! : s.setting !== 'map');
 const sceneFields = z.object({
+  act: actFields.act.catch(undefined),
+  areas: actFields.areas.catch(undefined),
+  counter: actFields.counter.catch(undefined),
   line: text(260),
   text: z.string().trim().default('').transform((s) => s.slice(0, 28)),
   visual: text(240),
@@ -185,7 +196,11 @@ const sceneFields = z.object({
   sfx: oneOf(SF_SFX, 'none'),
 });
 /** A map needs real places, and only a map has them. */
-const withMap = <T extends { setting: SfSetting; places?: SfPlace[] }>({ places, ...s }: T) => ({ ...s, ...(s.setting === 'map' ? (places ? { places } : { setting: 'road' as const }) : {}) }) as T;
+const withMap = <T extends { setting: SfSetting; places?: SfPlace[]; act?: SfAct; areas?: unknown; counter?: unknown }>({ places, act, areas, counter, ...s }: T) => {
+  const x = { ...s, ...(s.setting === 'map' ? (places ? { places } : { setting: 'road' as const }) : {}) };
+  // An act that does not fit falls away; the drawn figures stay.
+  return { ...x, ...(act && actFits({ ...x, act }) ? { act, ...(areas ? { areas } : {}), ...(counter ? { counter } : {}) } : {}) } as unknown as T;
+};
 const sceneSchema = sceneFields.transform(withMap);
 /** Nice to have: a Short without them keeps its three thumbnail texts. */
 const coversSchema = z.array(z.object({ text: text(32), picture: text(240) })).optional().catch(undefined);
@@ -226,7 +241,7 @@ export const ownScriptSchema = z.object({
   /** What the sources say; the fact check reads it. */
   notes: z.string().trim().max(6000),
   sources: z.array(z.object({ title: z.string().trim().min(1).max(200), url: z.url({ protocol: /^https?$/ }).max(500) })).min(1).max(10),
-  scenes: z.array(z.object({ line: z.string().trim().min(3).max(260), text: z.string().trim().max(28), visual: z.string().trim().max(240).default(''), setting: z.enum(SF_SETTINGS), figures: z.array(strictFigure).min(1).max(2), places: z.array(placeSchema).min(1).max(4).optional(), camera: z.enum(SF_CAMERAS), sfx: z.enum(SF_SFX).default('none') }).refine((x) => (x.setting === 'map') === !!x.places, 'Een landkaart heeft plaatsen nodig, en alleen een landkaart.')).min(4).max(12),
+  scenes: z.array(z.object({ line: z.string().trim().min(3).max(260), text: z.string().trim().max(28), visual: z.string().trim().max(240).default(''), setting: z.enum(SF_SETTINGS), figures: z.array(strictFigure).min(1).max(2), places: z.array(placeSchema).min(1).max(4).optional(), camera: z.enum(SF_CAMERAS), sfx: z.enum(SF_SFX).default('none'), ...actFields }).refine(actFits, 'Deze gespeelde scène past niet bij de plek, of mist plaatsen op de kaart.').refine((x) => (x.setting === 'map') === !!x.places, 'Een landkaart heeft plaatsen nodig, en alleen een landkaart.')).min(4).max(12),
 });
 type OwnScript = z.infer<typeof ownScriptSchema>;
 
@@ -319,12 +334,14 @@ How it is drawn:
 - thrown: the figure is hurled away and is gone after one second; put the one who throws next to him with push. falling is a setting: a fall along a castle wall, use it right after thrown. fall drops from above, lands with a thud and sits dizzy, for example in dung_heap. window is a room with a big open window. For the World Wars: trench, tank_camp (inflatable tanks), battlefield, speaker_truck (a truck with giant loudspeakers), with trooper (a soldier with a steel helmet), artist (a soldier with a beret, a good hero because everybody recognises him), general, officer (British, a good hero), german (grey coat, spiked helmet of 1914), longhair (a German with long hair), cyclist (a Frenchman with a striped shirt), and the places no_mans_land, no_mans_night and trench_night (Christmas 1914, snow); soldier is an old soldier with a musket time uniform and never fits a World War; for Vikings: longship and viking; for Viking myths: asgard (golden hall of the gods), giant_land (icy mountains), goat_cart (Thor's cart with two goats, the figures stand in it), feast_hall (a long table with a roast ox and salmon; the bride's veil is down there and lifts with expression burning), giant_throne (an ice throne between torches), with thor (red beard), bride (Thor in a wedding dress and veil, beard visible), loki (dressed as a maid), freyja (golden necklace) and giant (much bigger than the others), and the props hammer and fish (a salmon); expression burning gives eyes of fire, for one scene only; for the myth of the wall of Asgard: price_sky (sun and moon with price tags), wall_build (snow, half a wall), wall_gate (the wall is done, only the gate is missing), horse_meet (a moonlit clearing), horse_chase (running through the night, for mare and stallion with run), horse_chase_man (the same, the builder runs far behind) and stable, with trickster (Loki as himself, a good hero), builder (a bearded man; with expression burning he turns into a giant), mare (Loki as a horse, with his goatee), stallion (push: he drags a huge rock with the builder on top) and foal (eight legs); for ocean liners around 1912: ship_deck, ship_cabin, ship_rammed (a warship hits the liner), iceberg_night, lifeboat, lifeboat_night (a sinking liner behind it), sinking_ship (the figure is in the sea; fall drops them into the water) and propellers (a lifeboat close to giant propellers), with violet (a stewardess, a good hero) and captain, and the props toothbrush and baby; for somebody lost at sea in the Second World War: cargo_sinking (a cargo ship goes down, the figure is in the water), raft, raft_ship (a ship comes close and sails away), raft_fish (fish drying on a line), raft_plane (planes come over, one dives and leaves), raft_sunset, raft_rescue (a fishing boat on the right, put the fisherman there) and navy_office (a medical check, with a poster of flat feet), with castaway (barefoot, white shirt, a good hero) and gull, and the props flashlight, flashlight_rod (a flashlight on a fishing line), fish_hook (a hook made of a spring) and medal; for a robbery of an old tomb and medieval trading ships: gold_church (pilgrims cheer, coins rain on a heap), crypt (a church with a whole marble tomb), tomb_broken (the lid breaks), tomb_open (who stands left is in the tomb), harbor_pull (left a person in the water who holds the oar, right somebody on the ship), ship_storm, ship_calm and two_shrines (Bari and Venice, only for that story), with sailor (blue cap, a good hero) and saint (Saint Nicholas, red mitre and white beard), and the props mallet and bone; for Greece: temple, arena (also a race track) and greek; for Rome: rome, arena, theater (a stage with an audience), chariot_race (one driver in a chariot with ten horses), roman (a soldier), caesar (young Julius Caesar in a white toga) and nero (a vain emperor, lyre in hand); for pirates: pirate_ship, island, sea and pirate.
 - map is a real map on which the route is drawn, with the figure small in a corner. It needs "places": 1 to 4 real places in the order of the story, each {"name":"at most 24 characters","lat":0,"lon":0} with the true coordinates in degrees. Only places the sources name, never a place from a myth. Use it once at most, when somebody travels or the viewer has to know where this is, and never as the first picture.
 - These places exist as a real 3D set in which the camera moves: ${SF_SETS_3D.join(', ')}. When the story fits, use only these, then the whole Short can be drawn in 3D. prison_cell is a cell at night with a barred window, a bed and scratches on the wall (for any prison or lock-up); shore_night is a rocky coast with a searchlight far away.
+- An acted scene is the strongest picture there is: a crowd that really does something, or a satellite map that moves. Add "act" only when it shows exactly what the line says, and then use only acts and the 3D sets above in the whole Short. For any story: map_zoom (setting map, 1 place: the map flies in to it), map_out (the way back), map_route (setting map, 2 to 4 places: a long row of soldiers walks from the first to the last), map_fight (setting map, 2 or 3 places: armies clash, each at its own place). With a map act add "areas": up to 4 countries that light up, {"name":"country name in English","color":"${SF_AREA_COLORS.join('|')}"}. The map is sharp in Europe and sharpest in the Alps. Only for a story about soldiers in the mountains: alps_march, alps_wait (days fly by at a barrier), alps_goat, alps_count, alps_who, alps_home. Only for moving a giant statue in Egypt: the sledge_ acts, tomb_painting, and for sand and water grains_dry, grains_wet, grains_firm. All acts: ${SF_ACTS.join(', ')}.
+- "counter" belongs to an act: {"from":0,"to":172,"label":"men pulling"} shows a big number that runs along. Only a number from the sources, at most three times in a Short.
 - Only show props that are in the list. needle is a big sewing needle, brush a paintbrush, chains are handcuffs with an iron ball for a prisoner, crown is a winner's wreath. Do not write a line that depends on a thing you cannot show.
 - Draw the person the line is about. When a line says somebody else is thrown out, that somebody is in the picture with thrown, not the hero. Other people keep their own role too, so the viewer never mixes them up.
 - Let the movement tell the line: clap, cheer, shrug (no idea, or does not care), facepalm (how stupid), sleep (bored or asleep), hide (hands before the eyes), play_dead (flat on the ground, peeking) and laugh say more than talk. A figure never does the same action two scenes in a row, and panic is for at most two scenes in the whole Short. Change the camera between scenes; shake is one hit when something lands or breaks, not a mood.
 - Two figures react to each other: give them different expressions and actions. Use idle only for a dry joke. The camera already cuts to faces by itself; close_up starts on a face.`;
 
-const LOOK_SHAPE = '"text":"max 24 characters on screen","visual":"what the figures do","setting":"","places":"only with map","figures":[{"role":"","expression":"","action":"","side":"","prop":""}],"camera":"","sfx":""';
+const LOOK_SHAPE = '"text":"max 24 characters on screen","visual":"what the figures do","setting":"","places":"only with map","act":"optional","areas":"optional","counter":"optional","figures":[{"role":"","expression":"","action":"","side":"","prop":""}],"camera":"","sfx":""';
 const SCENE_SHAPE = `{"line":"spoken sentence",${LOOK_SHAPE}}`;
 const HOOK_SHAPE = `{"text":"","why":"","scores":{${SF_HOOK_CRITERIA.map((c) => `"${c}":1`).join(',')}}}`;
 
@@ -971,7 +988,7 @@ export class ShortFactoryService {
 
   async lessons(again = false): Promise<SfLessons> {
     const [study, own] = await Promise.all([this.study(again), this.ownShorts().catch(() => [])]);
-    return { study, own, series: seriesScores(own), rules: OPENING_RULES.map(({ rule, proof }) => ({ rule, proof })), prompts: Object.values(GROWTH_PROMPTS).map(({ name, does }) => ({ name, does })), canRead: !!this.deps.channelShorts() };
+    return { study, own, series: seriesScores(own), rules: OPENING_RULES.map(({ rule, proof }) => ({ rule, proof })), build: BUILD_RULES.map(({ rule, proof }) => ({ rule, proof })), prompts: Object.values(GROWTH_PROMPTS).map(({ name, does }) => ({ name, does })), canRead: !!this.deps.channelShorts() };
   }
 
   /** An extra that may fail; only a limit or a pause stops the order. */
@@ -1173,10 +1190,12 @@ export class ShortFactoryService {
 
   // ---- one Short ----
   /** The look used least so far. 3D only when every place of the story has a set, so a Short never mixes the two. */
-  private nextLook(scenes: Pick<SfScene, 'setting'>[]): SfLook {
+  private nextLook(scenes: Pick<SfScene, 'setting' | 'act'>[]): SfLook {
     const used = this.deps.store.listDocuments<SfRun>(SHORT_FACTORY, 500).filter((r) => !r.test).flatMap((r) => r.shorts.map((s) => s.look ?? 'night'));
     const times = (l: SfLook) => used.filter((x) => x === l).length;
-    const all3d = scenes.every((x) => (SF_SETS_3D as readonly string[]).includes(x.setting));
+    const all3d = scenes.every((x) => x.act || (SF_SETS_3D as readonly string[]).includes(x.setting));
+    // Acted scenes only exist in 3D and are the strongest pictures there are.
+    if (all3d && scenes.some((x) => x.act)) return 'depth';
     return SF_LOOKS.filter((l) => l !== 'depth' || all3d).reduce((a, b) => (times(b) < times(a) ? b : a));
   }
 
@@ -1242,6 +1261,7 @@ ${told ? '- The story above is the script. Keep its order, its explanation of wh
 - hooks: ${SF_MIN_HOOKS} different opening lines of at most ${HOOK_WORDS} words, scored honestly from 1 to 5 on ${SF_HOOK_CRITERIA.join(', ')}. ${OPENING}\n  The viewer must know in two seconds what is strange and why to stay. Start in the middle of the trouble with the most absurd confirmed fact. Best is a contradiction that cannot be true but is, so the viewer needs the explanation. Do not give away the payoff. No greeting, no introduction, no date or background first, no false promise. ${GROWTH_PROMPTS.hook.en}
 - openings: 3 different opening pictures in the middle of the action; the chosen hook is spoken over them. In each one somebody does something strange or dangerous with a prop, and at least one person reacts to it.
 - scenes: 6 to 8 scenes between the opening and the ending. One story about the hero of the plan, not a list of facts. ${GROWTH_PROMPTS.script.en} Seconds 2 to 9: who this is, who the others are and why they do it, so plainly that someone who knows nothing can retell it. Then every scene makes it worse and raises a question that the next scene answers; link scenes with "but" or "so", never "and then". Around two thirds: the moment it seems lost, in a very short line. Then the payoff. An explanation comes only after the payoff, in one line.
+- How the biggest channels build a Short; follow it when the subject allows:\n${BUILD_RULES.map((r) => `  - ${r.en}`).join('\n')}
 - The running joke comes back three times, each time different. Other scenes need no joke: tension is enough. Take out every scene the story can do without.
 - Every scene shows something new: another place, camera or action than the scene before, and at least three different places in the Short. Spoken sentences of 5 to 16 words that follow from each other, now and then a very short one. Talk to the viewer as "you" where it fits. Say a legend or an uncertainty in a funny way, and leave out what nobody knows instead of saying that nobody knows it.
 - endings: 2 different last scenes, strongest first: a punchline that brings back the hook, so the video can loop, then one short, funny question to the viewer.

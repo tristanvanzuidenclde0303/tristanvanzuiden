@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SF_ANALYTICS_PLAN, SF_CAMERA_LABELS, SF_CLAIM_LABELS, SF_CONFIRM, SF_HEIGHT, SF_GRIP_CRITERIA, SF_GRIP_LABELS, SF_HOOK_CRITERIA, SF_HOOK_LABELS, SF_LOOKS, SF_LOOK_LABELS, SF_NO_GUARANTEE, SF_SETTING_LABELS, SF_SFX_LABELS, SF_TEMPOS, SF_WIDTH, estimateLineSec, shortReport, type Asset, type SfCheck, type SfConfirm, type SfGrip, type SfLook, type SfPart, type SfRun, type SfScene, type SfShort, type SfSource, type StyleBible } from '@sbos/types';
+import { SF_ANALYTICS_PLAN, SF_ACT_LABELS, SF_CAMERA_LABELS, SF_CLAIM_LABELS, SF_CONFIRM, SF_HEIGHT, SF_GRIP_CRITERIA, SF_GRIP_LABELS, SF_HOOK_CRITERIA, SF_HOOK_LABELS, SF_LOOKS, SF_LOOK_LABELS, SF_NO_GUARANTEE, SF_SETTING_LABELS, SF_SFX_LABELS, SF_TEMPOS, SF_WIDTH, estimateLineSec, shortReport, type Asset, type SfCheck, type SfConfirm, type SfGrip, type SfLook, type SfPart, type SfRun, type SfScene, type SfShort, type SfSource, type StyleBible } from '@sbos/types';
 import { Button, Chip, ErrorState, Panel } from '@sbos/ui';
 import { api, type SfPick } from '../api';
 import { Tabs } from '../components/Tabs';
@@ -37,7 +37,7 @@ function SceneThumb({ scene, demo, style, look }: { scene: SfScene; demo: boolea
     if (!c || !out) return;
     let on = true;
     // Without the picture the drawn background shows; making the video does report a missing one.
-    void Promise.all([loadPicture(scene.picture).catch(() => undefined), look === 'depth' && loadStage()])
+    void Promise.all([loadPicture(scene.picture).catch(() => undefined), look === 'depth' && loadStage([scene])])
       .then(([picture]) => {
         if (!on) return;
         drawScene(c, scene, 0.9, { demo, style, picture, look });
@@ -348,7 +348,7 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
                   <label key={i}>
                     <input type="radio" name="sf-opening" checked={i === (short.openingIndex ?? 0)} onChange={() => pick({ openingIndex: i })} />
                     <span>
-                      {o.visual} <span className="muted small">{SF_SETTING_LABELS[o.setting]}</span>
+                      {o.visual} <span className="muted small">{o.act && short.look === 'depth' ? SF_ACT_LABELS[o.act] : SF_SETTING_LABELS[o.setting]}</span>
                     </span>
                   </label>
                 ))}
@@ -379,7 +379,7 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
                       </div>
                       <div>
                         <dt>Plek</dt>
-                        <dd>{SF_SETTING_LABELS[s.setting]}</dd>
+                        <dd>{s.act && short.look === 'depth' ? SF_ACT_LABELS[s.act] : SF_SETTING_LABELS[s.setting]}</dd>
                       </div>
                       <div>
                         <dt>Camera</dt>

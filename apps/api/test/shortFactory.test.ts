@@ -529,6 +529,19 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(Math.max(...mid)).toBeGreaterThan(0.4);
   });
 
+  it('keeps an acted scene only where it fits, and then draws the whole Short in 3D', () => {
+    const { app } = liveApp();
+    const figures = [{ role: 'soldier', expression: 'happy', action: 'walk', side: 'center' }];
+    const places = [{ name: 'Vaduz', lat: 47.14, lon: 9.52 }, { name: 'Stelvio', lat: 46.53, lon: 10.45 }];
+    const map = { text: '', setting: 'map', camera: 'static', figures, places, act: 'map_route', areas: [{ name: 'Liechtenstein', color: 'blue' }], counter: { from: 80, to: 81, label: 'soldiers' } };
+    const lines = ['Eighty soldiers left this country.', 'Eighty-one came back home.', 'Nobody knew the last one.', 'Would you count again?'];
+    const script = { topic: 'Liechtenstein', titles: ['81 came back'], description: 'A legend.', hashtags: ['history'], notes: 'A legend.', sources: [{ title: 'Lexikon', url: 'https://historisches-lexikon.li/' }], scenes: lines.map((line, i) => ({ line, ...(i < 2 ? map : { text: '', setting: 'road', camera: 'static', figures, act: 'alps_count' }) })) };
+    const short = app.shortFactory.own(ownScriptSchema.parse(script)).shorts[0];
+    expect(short.look).toBe('depth');
+    expect(short.scenes[0]).toMatchObject({ act: 'map_route', places, counter: { to: 81 } });
+    for (const wrong of [{ act: 'map_route', places: places.slice(1) }, { act: 'alps_count' }, { act: 'dance' }]) expect(() => ownScriptSchema.parse({ ...script, scenes: script.scenes.map((x, i) => (i ? x : { ...x, ...wrong })) })).toThrow();
+  });
+
   it('takes your own script for free and speaks it only after your yes', async () => {
     const { app } = liveApp();
     const scene = (line: string) => ({ line, text: 'NERO', setting: 'theater', camera: 'static', figures: [{ role: 'nero', expression: 'smug', action: 'talk', side: 'left', prop: 'lyre' }] });

@@ -32,6 +32,17 @@ export const SF_LOOK_LABELS: Record<SfLook, string> = { sunny: 'Zonnig, grote ho
 export const SF_SETS_3D = ['prison_cell', 'dungeon', 'crypt', 'throne_room', 'feast_hall', 'tavern', 'office', 'laboratory', 'navy_office', 'courtroom', 'church', 'stable', 'ship_cabin', 'street', 'village', 'market', 'castle', 'battlefield', 'forest', 'horse_meet', 'road', 'desert', 'egypt', 'rome', 'temple', 'theater', 'arena', 'asgard', 'giant_land', 'giant_throne', 'trench', 'trench_night', 'no_mans_land', 'no_mans_night', 'island', 'shore_night', 'sea', 'pirate_ship', 'longship', 'ship_deck'] as const satisfies readonly SfSetting[];
 export type SfSet3d = (typeof SF_SETS_3D)[number];
 
+/** Acted scenes for the look depth: one real place, a crowd that does something, and a camera that travels through it. */
+export const SF_ACTS = ['sledge_pour', 'sledge_men', 'sledge_dry', 'sledge_boss', 'sledge_mud', 'sledge_slide', 'sledge_half', 'sledge_end', 'tomb_painting', 'grains_dry', 'grains_wet', 'grains_firm', 'alps_march', 'alps_wait', 'alps_goat', 'alps_count', 'alps_who', 'alps_home', 'map_zoom', 'map_out', 'map_route', 'map_fight'] as const;
+export type SfAct = (typeof SF_ACTS)[number];
+export const SF_ACT_LABELS: Record<SfAct, string> = {
+  sledge_pour: 'Man giet water voor de slee', sledge_men: '172 mannen trekken het beeld', sledge_dry: 'Droog zand hoopt op', sledge_boss: 'Baas schreeuwt, berg groeit', sledge_mud: 'Te veel water, modder', sledge_slide: 'Slee glijdt', sledge_half: 'Helft van de mannen gaat weg', sledge_end: 'Gieter kijkt je aan',
+  tomb_painting: 'Schildering in het graf', grains_dry: 'Doorsnede: droge korrels rollen weg', grains_wet: 'Doorsnede: water houdt korrels vast', grains_firm: 'Doorsnede: stevig zand',
+  alps_march: 'Soldaten marcheren door de bergen', alps_wait: 'Wachten op de bergpas', alps_goat: 'Alarm: het is een geit', alps_count: 'Soldaten tellen', alps_who: 'Wie is die extra man?', alps_home: 'Feestelijk thuis',
+  map_zoom: 'Satellietkaart: inzoomen op een plek', map_out: 'Satellietkaart: uitzoomen', map_route: 'Satellietkaart: soldaten lopen een route', map_fight: 'Satellietkaart: legers botsen',
+};
+export const SF_AREA_COLORS = ['red', 'blue', 'green', 'yellow'] as const;
+
 export const SF_CAMERA_LABELS: Record<SfCamera, string> = { static: 'Stil', zoom_in: 'Inzoomen', zoom_out: 'Uitzoomen', pan_left: 'Naar links', pan_right: 'Naar rechts', shake: 'Schudden', close_up: 'Dichtbij' };
 export const SF_SFX_LABELS: Record<SfSfx, string> = { none: 'Geen', pop: 'Plop', whoosh: 'Woesj', boing: 'Boing', splash: 'Plons', thud: 'Bons', bell: 'Klok', drum: 'Trom', sting: 'Schrikeffect' };
 
@@ -71,6 +82,12 @@ export interface SfScene {
   setting: SfSetting;
   /** Only for the setting map: the places of the route, in order. */
   places?: SfPlace[];
+  /** An acted 3D scene, only drawn in the look depth; setting and figures are the picture for the other looks. */
+  act?: SfAct;
+  /** Countries that light up on a satellite map, by the English name in public/map/areas.json. */
+  areas?: SfArea[];
+  /** A big number that runs along with the scene. */
+  counter?: SfCounter;
   figures: SfFigure[];
   camera: SfCamera;
   sfx: SfSfx;
@@ -81,6 +98,15 @@ export interface SfScene {
   picture?: SfPicture;
 }
 
+export interface SfArea {
+  name: string;
+  color: (typeof SF_AREA_COLORS)[number];
+}
+export interface SfCounter {
+  from: number;
+  to: number;
+  label: string;
+}
 export interface SfPlace {
   name: string;
   lat: number;
@@ -94,7 +120,7 @@ export interface SfPicture {
 }
 
 /** How the first scene looks; the spoken line is always the chosen hook. */
-export type SfOpening = Pick<SfScene, 'text' | 'visual' | 'setting' | 'places' | 'figures' | 'camera' | 'sfx'>;
+export type SfOpening = Pick<SfScene, 'text' | 'visual' | 'setting' | 'places' | 'act' | 'areas' | 'counter' | 'figures' | 'camera' | 'sfx'>;
 
 /** The look of the channel. Every order keeps the version it was made with. */
 export interface StyleBible {
@@ -254,6 +280,8 @@ export interface SfLessons {
   own: SfOwnVideo[];
   series: SfSeriesScore[];
   rules: { rule: string; proof: string }[];
+  /** How very big Shorts are built, with where it was seen. */
+  build?: { rule: string; proof: string }[];
   /** The five growth prompts, as every order uses them. Absent while an older API still runs. */
   prompts?: { name: string; does: string }[];
   /** False without a YouTube key or in Demo Mode. */

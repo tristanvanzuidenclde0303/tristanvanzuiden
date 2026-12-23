@@ -1,0 +1,258 @@
+/**
+ * Figures that can do things: arms and legs with elbows and knees that reach for a point, so a hand really holds the
+ * rope. Drawn from the feet at 0,0; a grown man is 400 high. Our own design: round head, thick line, thin limbs.
+ */
+export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend';
+export type Mood2 = 'calm' | 'strain' | 'smug' | 'shock' | 'happy' | 'bored' | 'angry';
+type P = [number, number];
+export interface Pose2 {
+  kit: Kit;
+  mood: Mood2;
+  /** Radians, forwards is positive. */
+  lean?: number;
+  /** How far the hips sink. */
+  sink?: number;
+  feet: [P, P];
+  /** Seen from the shoulder. The first arm is behind the body. */
+  hands: [P, P];
+  look?: P;
+  mouth?: number;
+  nod?: number;
+  t?: number;
+  /** Drawn in the front hand. */
+  hold?: (c: Ctx2) => void;
+  /** Gives every man of a crowd his own hair and skin. */
+  n?: number;
+  /** Another colour for the coat, for the armies on a map. */
+  coat?: string;
+}
+const INK = '#0d0a14';
+const LINE = 13;
+const TAU = Math.PI * 2;
+
+const fill = (c: Ctx2, col: string, path: () => void, line = LINE) => {
+  c.beginPath();
+  path();
+  c.fillStyle = col;
+  c.fill();
+  if (!line) return;
+  c.lineWidth = line;
+  c.lineJoin = c.lineCap = 'round';
+  c.strokeStyle = INK;
+  c.stroke();
+};
+const line = (c: Ctx2, col: string, w: number, pts: P[]) => {
+  for (const [lw, s] of [[w + LINE * 1.7, INK], [w, col]] as const) {
+    c.beginPath();
+    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.lineWidth = lw;
+    c.lineJoin = c.lineCap = 'round';
+    c.strokeStyle = s;
+    c.stroke();
+  }
+};
+/** The elbow or knee between two points for two bones of the same length. */
+export function joint([ax, ay]: P, [bx, by]: P, bone: number, side: number): P {
+  const dx = bx - ax || 1e-6;
+  const dy = by - ay;
+  const d = Math.min(Math.hypot(dx, dy), bone * 1.999);
+  const h = Math.sqrt(bone * bone - (d * d) / 4) * side;
+  const l = Math.hypot(dx, dy);
+  return [ax + (dx / l) * (d / 2) - (dy / l) * h, ay + (dy / l) * (d / 2) + (dx / l) * h];
+}
+/** Both feet of someone who walks; phase 1 is two steps. */
+export const walk = (phase: number, stride = 62, lift = 30): [P, P] =>
+  [0, 0.5].map((o) => {
+    const a = (phase + o) * TAU;
+    return [Math.cos(a) * stride, -Math.max(0, -Math.sin(a)) * lift] as P;
+  }) as [P, P];
+
+const SKINS = { nile: ['#c78550', '#b87443', '#d3935c', '#a96a3c'], alps: ['#f4cda8', '#eebf95', '#f8d8b8', '#e6b48a'] };
+const LOOKS: Record<Kit, { skin: string[]; body: string; trim: string; arm?: string; leg?: string; shoe?: string }> = {
+  puller: { skin: SKINS.nile, body: '#f3ead6', trim: '#cdbb95' },
+  pourer: { skin: SKINS.nile, body: '#fffaf0', trim: '#2f8cff' },
+  boss: { skin: SKINS.nile, body: '#fffaf0', trim: '#e8b93a' },
+  scholar: { skin: SKINS.alps, body: '#6d5640', trim: '#f4efe2', arm: '#6d5640', leg: '#4a3a2c', shoe: '#241a14' },
+  soldier: { skin: SKINS.alps, body: '#3d5f9e', trim: '#d8443c', arm: '#3d5f9e', leg: '#77808f', shoe: '#1c1822' },
+  captain: { skin: SKINS.alps, body: '#2c4680', trim: '#f0c33c', arm: '#2c4680', leg: '#e9e4d8', shoe: '#1c1822' },
+  friend: { skin: SKINS.alps, body: '#3f9a57', trim: '#fff6e0', arm: '#fff6e0', leg: '#8a5a34', shoe: '#40281a' },
+};
+
+function face(c: Ctx2, p: Pose2) {
+  const { mood, look = [0, 0], t = 0 } = p;
+  const blink = (t + 0.6 + (p.n ?? 0) * 0.7) % 3.1 < 0.1;
+  for (const s of [-1, 1]) {
+    const x = 26 + s * 33;
+    if (blink || mood === 'strain' || (mood === 'happy' && (p.mouth ?? 0) > 0.4)) {
+      c.beginPath();
+      if (mood === 'strain') (c.moveTo(x - 17, -14 - s * 0), c.lineTo(x + 13 * -s, -3), c.moveTo(x - 17 * -s, 8), c.lineTo(x + 13 * -s, -3));
+      else c.arc(x, 4, 18, Math.PI * 1.12, Math.PI * 1.88);
+      c.lineWidth = 9;
+      c.lineCap = 'round';
+      c.strokeStyle = INK;
+      c.stroke();
+      continue;
+    }
+    const big = mood === 'shock' ? 1.25 : 1;
+    fill(c, '#fff', () => c.ellipse(x, -4, 25 * big, 29 * big, 0, 0, TAU), 8);
+    fill(c, INK, () => c.arc(x + 5 + look[0] * 11, -2 + look[1] * 12, mood === 'shock' ? 7 : 11, 0, TAU), 0);
+    if (mood === 'bored' || mood === 'smug') {
+      c.save();
+      c.beginPath();
+      c.ellipse(x, -4, 25, 29, 0, 0, TAU);
+      c.clip();
+      fill(c, LOOKS[p.kit].skin[0], () => c.rect(x - 30, -40, 60, mood === 'bored' ? 38 : 30), 7);
+      c.restore();
+    }
+  }
+  // Brows carry most of the feeling.
+  const brow = { calm: [0, -44], strain: [0.42, -30], smug: [-0.12, -42], shock: [-0.3, -62], happy: [-0.18, -50], bored: [0, -40], angry: [0.45, -34] }[mood];
+  for (const s of [-1, 1]) {
+    c.save();
+    c.translate(26 + s * 33, brow[1] - (mood === 'smug' && s > 0 ? 12 : 0));
+    c.rotate(brow[0] * -s);
+    c.beginPath();
+    c.moveTo(-19, 0);
+    c.lineTo(19, 0);
+    c.lineWidth = 11;
+    c.lineCap = 'round';
+    c.strokeStyle = INK;
+    c.stroke();
+    c.restore();
+  }
+  const open = p.mouth ?? 0;
+  c.lineWidth = 9;
+  if (open > 0.12 || mood === 'shock') fill(c, '#6d1626', () => c.ellipse(30, 50, 14 + 9 * open, 6 + 20 * Math.max(open, mood === 'shock' ? 0.8 : 0), 0, 0, TAU), 8);
+  else if (mood === 'strain') (fill(c, '#fff', () => c.roundRect(6, 38, 48, 20, 6), 8), c.beginPath(), c.moveTo(22, 39), c.lineTo(22, 57), c.moveTo(38, 39), c.lineTo(38, 57), (c.lineWidth = 4), c.stroke());
+  else {
+    c.beginPath();
+    if (mood === 'happy' || mood === 'smug') c.arc(28, 32, 24, 0.15 * Math.PI, (mood === 'smug' ? 0.62 : 0.85) * Math.PI);
+    else if (mood === 'angry') c.arc(28, 66, 20, Math.PI * 1.15, Math.PI * 1.85);
+    else (c.moveTo(12, 48), c.lineTo(46, 48));
+    c.strokeStyle = INK;
+    c.stroke();
+  }
+}
+
+function hat(c: Ctx2, p: Pose2, front: boolean) {
+  const { kit, n = 0 } = p;
+  if (!front) {
+    if (kit === 'boss') fill(c, '#e8b93a', () => (c.moveTo(-92, -40), c.quadraticCurveTo(-128, 60, -112, 108), c.lineTo(30, 100), c.lineTo(60, -60), c.closePath()));
+    if ((kit === 'puller' && n % 3) || kit === 'pourer') fill(c, '#1d1522', () => (c.moveTo(-90, -20), c.quadraticCurveTo(-116, 40, -88, 74), c.lineTo(-20, 80), c.lineTo(10, -40), c.closePath()));
+    return;
+  }
+  if (kit === 'puller' || kit === 'pourer') {
+    fill(c, '#1d1522', () => (c.moveTo(-92, 14), c.bezierCurveTo(-120, -118, 60, -138, 88, -40), c.quadraticCurveTo(20, -66, -42, -52), c.quadraticCurveTo(-64, -20, -66, 26), c.closePath()));
+    if (kit === 'pourer' || n % 3 === 1) line(c, kit === 'pourer' ? '#2f8cff' : '#f3ead6', 13, [[-88, -34], [-20, -60], [84, -46]]);
+  }
+  if (kit === 'boss') {
+    fill(c, '#f2cc55', () => (c.moveTo(-96, 6), c.bezierCurveTo(-116, -128, 70, -140, 92, -36), c.quadraticCurveTo(0, -60, -58, -40), c.lineTo(-70, 60), c.lineTo(-108, 100), c.closePath()));
+    for (const [a, b, d, e] of [[-94, -24, -62, -22], [-98, 14, -66, 14], [-104, 54, -70, 46], [-60, -96, -40, -52], [-6, -112, 4, -60], [46, -98, 50, -54]]) (c.beginPath(), c.moveTo(a, b), c.lineTo(d, e), (c.lineWidth = 13), (c.strokeStyle = '#2f6fc0'), c.stroke());
+    fill(c, '#e8b93a', () => c.ellipse(90, -52, 9, 20, 0.2, 0, TAU), 7);
+  }
+  if (kit === 'scholar') {
+    if (n % 2) fill(c, '#e9ddbf', () => (c.moveTo(-98, -30), c.bezierCurveTo(-100, -140, 90, -140, 92, -34), c.lineTo(124, -24), c.lineTo(-122, -20), c.closePath()));
+    else (fill(c, '#d9d4cc', () => (c.moveTo(-92, 30), c.bezierCurveTo(-124, -60, -70, -96, -30, -78), c.quadraticCurveTo(-60, -30, -60, 24), c.closePath())), line(c, '#d9d4cc', 12, [[8, 34], [28, 30], [50, 34]]));
+    for (const x of [-7, 59]) (c.beginPath(), c.arc(x, -4, 32, 0, TAU), (c.lineWidth = 7), (c.strokeStyle = '#c99a3b'), c.stroke());
+  }
+  if (kit === 'soldier' || kit === 'captain') {
+    const col = p.coat ?? LOOKS[kit].body;
+    fill(c, col, () => (c.moveTo(-84, -38), c.lineTo(-66, -122), c.quadraticCurveTo(10, -140, 72, -116), c.lineTo(84, -42), c.closePath()));
+    fill(c, LOOKS[kit].trim, () => (c.moveTo(-86, -50), c.lineTo(86, -56), c.lineTo(88, -34), c.lineTo(-88, -28), c.closePath()), 8);
+    fill(c, '#17131d', () => (c.moveTo(20, -38), c.quadraticCurveTo(100, -48, 126, -16), c.quadraticCurveTo(70, -28, 20, -22), c.closePath()), 8);
+    if (kit === 'captain' || n % 3 === 0) fill(c, kit === 'captain' ? '#5a3a20' : ['#8a5a2c', '#2b2028', '#c98a3c'][n % 3], () => (c.moveTo(28, 32), c.quadraticCurveTo(-12, 26, -18, 46), c.quadraticCurveTo(8, 44, 28, 42), c.quadraticCurveTo(50, 44, 74, 46), c.quadraticCurveTo(68, 26, 28, 32)), 6);
+  }
+  if (kit === 'friend') {
+    fill(c, '#f1d27a', () => (c.moveTo(-70, -46), c.bezierCurveTo(-70, -138, 66, -138, 70, -50), c.lineTo(150, -34), c.quadraticCurveTo(0, -78, -146, -26), c.closePath()));
+    line(c, '#d8443c', 13, [[-68, -56], [0, -72], [68, -60]]);
+    fill(c, '#2b1a14', () => (c.moveTo(28, 30), c.bezierCurveTo(0, 20, -30, 30, -44, 8), c.quadraticCurveTo(-34, 52, 28, 44), c.quadraticCurveTo(90, 52, 100, 8), c.bezierCurveTo(86, 30, 56, 20, 28, 30)), 6);
+  }
+}
+
+export function person(c: Ctx2, p: Pose2) {
+  const k = p.coat ? { ...LOOKS[p.kit], body: p.coat, arm: p.coat } : LOOKS[p.kit];
+  const skin = k.skin[(p.n ?? 0) % k.skin.length];
+  const lean = p.lean ?? 0;
+  const sink = p.sink ?? 0;
+  const mid = (p.feet[0][0] + p.feet[1][0]) / 2;
+  const hip: P = [mid * 0.3, -128 + sink];
+  const turn = ([x, y]: P): P => [hip[0] + x * Math.cos(lean) - y * Math.sin(lean), hip[1] + x * Math.sin(lean) + y * Math.cos(lean)];
+  const shoulder = turn([4, -112]);
+  const leg = (i: 0 | 1) => {
+    const a: P = [hip[0] + (i ? 14 : -14), hip[1] - 4];
+    const f: P = [p.feet[i][0], p.feet[i][1] - 10];
+    const knee = joint(a, f, 68, -1);
+    line(c, k.leg ?? skin, 27, [a, knee, f]);
+    fill(c, k.shoe ?? skin, () => c.ellipse(f[0] + 13, f[1] + 2, 27, 14, 0, 0, TAU), 11);
+  };
+  const arm = (i: 0 | 1) => {
+    const s: P = [shoulder[0] + (i ? -6 : 14), shoulder[1] + 10];
+    const h: P = [shoulder[0] + p.hands[i][0], shoulder[1] + p.hands[i][1]];
+    const e = joint(s, h, 62, h[0] >= s[0] ? 1 : -1);
+    line(c, k.arm ?? skin, 23, [s, e, h]);
+    if (i && p.hold) (c.save(), c.translate(h[0], h[1]), p.hold(c), c.restore());
+    fill(c, skin, () => c.arc(h[0], h[1], 17, 0, TAU), 10);
+  };
+  leg(0);
+  arm(0);
+  leg(1);
+  c.save();
+  c.translate(hip[0], hip[1]);
+  c.rotate(lean);
+  const bare = !k.arm;
+  const torso = () => (c.moveTo(-44, 14), c.quadraticCurveTo(-54, -70, -34, -122), c.quadraticCurveTo(4, -142, 42, -120), c.quadraticCurveTo(56, -60, 46, 14), c.closePath());
+  fill(c, bare ? skin : k.body, torso);
+  c.save();
+  c.beginPath();
+  torso();
+  c.clip();
+  fill(c, 'rgb(40 10 40 / 0.2)', () => c.rect(-70, -150, 46, 200), 0);
+  c.restore();
+  if (bare) {
+    fill(c, k.body, () => (c.moveTo(-50, -26), c.lineTo(52, -30), c.lineTo(66, 58), c.quadraticCurveTo(8, 76, -58, 56), c.closePath()));
+    fill(c, k.trim, () => c.rect(-52, -34, 106, 17), 8);
+    c.beginPath();
+    for (const x of [-22, 6, 32]) (c.moveTo(x, -10), c.lineTo(x * 1.25, 52));
+    c.lineWidth = 5;
+    c.strokeStyle = 'rgb(60 40 30 / 0.4)';
+    c.stroke();
+    if (p.kit === 'boss') fill(c, '#e8b93a', () => c.ellipse(4, -116, 46, 20, 0, 0, TAU), 9);
+  } else {
+    if (p.kit === 'scholar') fill(c, k.trim, () => (c.moveTo(6, -128), c.lineTo(40, -122), c.lineTo(28, -62), c.closePath()), 7);
+    if (p.kit === 'friend') fill(c, k.trim, () => (c.moveTo(8, -130), c.lineTo(42, -120), c.lineTo(38, 10), c.lineTo(20, 10), c.closePath()), 7);
+    if (p.kit === 'soldier' || p.kit === 'captain') {
+      line(c, '#f4efe2', 9, [[-30, -112], [40, -20]]);
+      fill(c, '#2a2028', () => c.rect(-50, -26, 98, 16), 7);
+      for (const y of [-92, -66, -44]) fill(c, '#f0c33c', () => c.arc(34, y, 5.5, 0, TAU), 0);
+      if (p.kit === 'captain') for (const x of [-34, 40]) fill(c, '#f0c33c', () => c.ellipse(x, -118, 20, 10, 0, 0, TAU), 7);
+    }
+  }
+  c.restore();
+  c.save();
+  const neck = turn([12, -128]);
+  c.translate(neck[0] + 6, neck[1] - 66);
+  c.rotate(lean * 0.35 + (p.nod ?? 0));
+  hat(c, p, false);
+  fill(c, skin, () => c.ellipse(0, 0, 92, 88, 0, 0, TAU));
+  fill(c, 'rgb(60 10 40 / 0.13)', () => (c.arc(0, 0, 85, 1.7, 4.5), c.quadraticCurveTo(-40, 0, -10, 84)), 0);
+  fill(c, 'rgb(240 80 90 / 0.28)', () => (c.ellipse(-18, 34, 15, 9, 0, 0, TAU), c.moveTo(88, 32), c.ellipse(73, 32, 13, 9, 0, 0, TAU)), 0);
+  hat(c, p, true);
+  face(c, p);
+  c.restore();
+  // The hero always wears the yellow scarf of the channel.
+  if (p.kit === 'pourer' || p.kit === 'friend') {
+    const [x, y] = turn([8, -122]);
+    line(c, '#ffd60a', 20, [[x - 40, y - 2], [x + 2, y + 10], [x + 42, y - 4]]);
+    const w = Math.sin((p.t ?? 0) * 5) * 10;
+    line(c, '#ffd60a', 17, [[x - 34, y + 4], [x - 62, y + 34 + w], [x - 88, y + 40 - w]]);
+  }
+  arm(1);
+  if (p.mood === 'strain' || p.mood === 'shock')
+    for (let i = 0; i < 3; i++) {
+      const q = ((p.t ?? 0) * 1.6 + i / 3 + (p.n ?? 0) * 0.23) % 1;
+      c.globalAlpha = 1 - q;
+      fill(c, '#7fd0ff', () => c.ellipse(neck[0] - 70 - q * 46, neck[1] - 110 - 40 * Math.sin(q * 3) + i * 26, 8, 12, 0.6, 0, TAU), 5);
+      c.globalAlpha = 1;
+    }
+}

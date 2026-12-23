@@ -1,6 +1,6 @@
-import { SF_FPS, SF_HEIGHT, SF_SETS_3D, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfLook, type SfProp, type SfRole, type SfScene, type SfSetting, type SfPlace, type SfSet3d, type StyleBible, type SubtitleCue } from '@sbos/types';
+import { SF_FPS, SF_HEIGHT, SF_SETS_3D, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfLook, type SfProp, type SfRole, type SfScene, type SfSetting, type SfPlace, type SfSet3d, type StyleBible, type SubtitleCue, type SfCounter } from '@sbos/types';
 import { COAST } from './coast';
-import { theStage, type Mood, type Shot3d, type Stage } from './stage';
+import { theActs, theStage, type Mood, type Shot3d, type Stage } from './stage';
 
 /**
  * The ChronoMischief look, drawn from scratch with shapes: dark stage, one yellow spotlight, round-headed figures
@@ -2736,6 +2736,38 @@ function headline(c: Ctx, text: string, t: number, index: number) {
   c.restore();
 }
 
+/** A big running number; it reaches its end at three quarters of the scene and then gives one kick. */
+export const tallyAt = (n: SfCounter, k: number) => n.from + Math.trunc((n.to - n.from) * Math.min(1, Math.max(0, (k - 0.12) / 0.6)));
+function tally(c: Ctx, n: SfCounter, t: number, dur: number) {
+  const k = t / dur;
+  const hit = Math.max(0, k - 0.72) * dur;
+  const kick = k > 0.72 ? 0.22 * Math.exp(-hit * 7) * Math.cos(hit * 22) : 0;
+  c.save();
+  c.translate(SF_WIDTH / 2, 300);
+  c.scale(1 + kick, 1 + kick);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  for (const [text, px, y] of [[String(tallyAt(n, k)), 250, 0], [n.label.toUpperCase(), 84, 168]] as const) {
+    const s = fitFont(c, text, 900, px);
+    c.lineWidth = s * 0.2;
+    c.strokeStyle = INK;
+    c.strokeText(text, 0, y);
+    c.fillStyle = y ? '#ffffff' : YELLOW;
+    c.fillText(text, 0, y);
+  }
+  c.restore();
+}
+/** Acts follow each other with a quick push into the new picture. */
+function flash(c: Ctx, from: CanvasImageSource, k: number) {
+  c.save();
+  c.globalAlpha = (1 - k) ** 2;
+  c.translate(SF_WIDTH / 2, SF_HEIGHT / 2);
+  c.scale(1 + k * 0.35, 1 + k * 0.35);
+  c.drawImage(from, -SF_WIDTH / 2, -SF_HEIGHT / 2);
+  c.restore();
+}
+
 const CHANGE = 0.3;
 /** How one scene becomes the next: a push, a circle that opens, or a plain cut. */
 function transition(c: Ctx, from: CanvasImageSource, index: number, t: number) {
@@ -3143,6 +3175,19 @@ export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: b
     const side = low ? (project(scene.places!)(low.lat, low.lon)[0] > 540 ? -1 : 1) : two ? (i === 0 ? (all[1].side === 'left' ? 1 : -1) : all[1].side === 'left' ? -1 : 1) : { left: -0.5, center: 0, right: 0.5 }[f.side];
     return { f, x: 540 + side * (setting === 'map' ? 300 : setting === 'horse_meet' ? 262 : two && WIDE[setting] ? 262 : 222) - (QUADS.has(f.role) && f.action === 'run' ? 58 : 0), size: (two ? 1.02 : 1.14) * (BUILD[f.role] ?? 1) * room * (setting === 'map' ? 0.5 : 1), flip: side > 0 && !(QUADS.has(f.role) && ['run', 'push'].includes(f.action)), t: ONCE.has(f.action) || swings(f) ? t : t + i * 0.37, two, enter: 0 };
   });
+  const film = STYLE.deep && stage && scene.act && !opts.picture ? theActs()?.actAt(scene.act, t, dur, scene) : undefined;
+  if (film && stage) {
+    stage.film(film, t);
+    page.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
+    page.drawImage(stage.canvas, 0, 0);
+    page.setTransform(1, 0, 0, 1, 0, 0);
+    film.over?.(page);
+    if (scene.counter) tally(page, scene.counter, t, dur);
+    else if (!index) headline(page, scene.text.toUpperCase(), t, index);
+    if (opts.from && index && t < 0.16) flash(page, opts.from, t / 0.16);
+    if (opts.demo) demoLabel(page);
+    return;
+  }
   if (STYLE.deep && stage && !opts.picture && (SF_SETS_3D as readonly string[]).includes(setting) && !cast.some((x) => x.f.action === 'thrown')) {
     const opening = !!opts.from && !index;
     const now = shotAt(scene, t, dur, opening);

@@ -155,6 +155,19 @@ export function Lessons() {
             </ol>
             <p className="small muted">Gezien op 23 december 2026. Dit zijn aanwijzingen, geen garantie voor views.</p>
           </details>
+          {l.build && (
+            <details className="sf-ideas">
+              <summary>Zo bouwen de grote kanalen hun Shorts</summary>
+              <ol className="sf-rules">
+                {l.build.map((r) => (
+                  <li key={r.rule}>
+                    <strong>{r.rule}</strong> <span className="small muted">{r.proof}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="small muted">Alleen de manier van bouwen. Verhalen, beelden en poppetjes van anderen nemen we nooit over.</p>
+            </details>
+          )}
           {l.prompts && (
             <details className="sf-ideas">
               <summary>De 5 groeiprompts</summary>

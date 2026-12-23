@@ -6,7 +6,7 @@ import '../connectors/connectors.css';
 
 const TEST: Record<ShortSkill['test']['state'], { label: string; tone: 'mint' | 'amber' | 'rose' | 'neutral' }> = { ok: { label: 'werkt', tone: 'mint' }, warn: { label: 'let op', tone: 'amber' }, fail: { label: 'fout', tone: 'rose' }, todo: { label: 'nog niet getest', tone: 'neutral' } };
 
-/** The seventeen fixed skills behind the Shorts: what each may do, may never do, and whether it worked last time. */
+/** The fixed skills behind the Shorts: what each may do, may never do, and whether it worked last time. */
 export function ShortSkills() {
   const list = useApi(() => api.shortSkills(), []);
   if (list.error) return <ErrorState error={list.error} onRetry={list.reload} />;
