@@ -8,6 +8,8 @@ export interface YouTubeProvider {
   stats(): Promise<ChannelStats | undefined>;
   /** Popular public Shorts about a subject (last year), only to see what works. Counts as one of 100 searches a day. */
   popularShorts?(query: string): Promise<SfMarketVideo[]>;
+  /** The newest public Shorts of one channel, hits and flops. Costs 2 of 10,000 units a day. */
+  channelShorts?(channelId: string): Promise<SfMarketVideo[]>;
 }
 
 export class UnconfiguredYouTubeProvider implements YouTubeProvider {
@@ -52,7 +54,17 @@ export class DataApiYouTubeProvider implements YouTubeProvider {
   async popularShorts(query: string): Promise<SfMarketVideo[]> {
     const year = new Date((this.options.now ?? (() => new Date()))().getTime() - 365 * 86_400_000).toISOString().slice(0, 19) + 'Z';
     const found = await this.get<{ items?: { id: { videoId?: string } }[] }>('search', { part: 'id', q: query.slice(0, 120), type: 'video', videoDuration: 'short', order: 'viewCount', relevanceLanguage: 'en', publishedAfter: year, maxResults: '15' });
-    const ids = (found.items ?? []).map((i) => i.id.videoId).filter(Boolean).join(',');
+    return this.publicVideos((found.items ?? []).flatMap((i) => i.id.videoId ?? []));
+  }
+
+  async channelShorts(channelId: string): Promise<SfMarketVideo[]> {
+    // The list with all uploads of a channel has the same id, with UU in front instead of UC.
+    const list = await this.get<{ items?: { contentDetails: { videoId: string } }[] }>('playlistItems', { part: 'contentDetails', playlistId: `UU${channelId.slice(2)}`, maxResults: '50' }).catch(emptyWhenNoUploads);
+    return (await this.publicVideos((list.items ?? []).map((i) => i.contentDetails.videoId))).filter((v) => v.seconds! >= 8 && v.seconds! <= 90);
+  }
+
+  private async publicVideos(list: string[]): Promise<SfMarketVideo[]> {
+    const ids = list.join(',');
     if (!ids) return [];
     type Videos = { items?: { id: string; snippet: { title: string; channelTitle: string; publishedAt: string }; statistics: { viewCount?: string }; contentDetails: { duration?: string } }[] };
     const v = await this.get<Videos>('videos', { part: 'snippet,statistics,contentDetails', id: ids });

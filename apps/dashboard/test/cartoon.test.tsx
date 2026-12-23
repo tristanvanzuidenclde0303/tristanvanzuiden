@@ -47,6 +47,8 @@ describe('the cartoon', () => {
     expect(shots.map((x) => x.close)).toEqual([false, true, false, true]);
     expect(shotAt({ camera: 'close_up' }, 0, 3).close).toBe(true);
     expect(shotAt({ camera: 'static' }, 99, 3).n).toBe(1); // never past the last shot
+    // The very first scene changes after 1.2 seconds.
+    expect([0, 1.1, 1.3, 2.5, 99].map((t) => shotAt({ camera: 'static' }, t, 3.6, true).n)).toEqual([0, 0, 1, 2, 2]);
   });
 
   it('keeps the camera still while a figure jumps about', () => {

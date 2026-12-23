@@ -27,7 +27,7 @@ import { TradingService } from './services/trading';
 import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ReportsPort, type ToolDeps } from '@sbos/agent-core';
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
-import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
+import { CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, seconds as isoSeconds, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -307,9 +307,13 @@ export function createApp(options: AppOptions) {
       const search = providers.youtube.popularShorts?.bind(providers.youtube);
       return mode === 'live' && search && connectors.isOn('youtube-public') ? search : undefined;
     },
+    channelShorts: () => {
+      const read = providers.youtube.channelShorts?.bind(providers.youtube);
+      return mode === 'live' && read && connectors.isOn('youtube-public') ? read : undefined;
+    },
     ownVideos: async () => {
       const st = mode === 'live' && connectors.isOn('youtube-public') ? await youtube.stats() : undefined;
-      return st?.connected ? st.stats.videos.filter((v) => v.isShort).map(({ title, views, likes, comments, publishedAt }) => ({ title, views, likes, comments, publishedAt })) : [];
+      return st?.connected ? st.stats.videos.filter((v) => v.isShort).map(({ id, title, views, likes, comments, publishedAt, duration }) => ({ id, title, views, likes, comments, publishedAt, seconds: isoSeconds(duration) })) : [];
     },
     settings: () => connectors.settings(),
     release: (input) => youtubeReleases.create(input),

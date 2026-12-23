@@ -14,6 +14,8 @@ import {
   type SfCheck,
   type SfGrip,
   type SfMarket,
+  type SfOutlier,
+  type SfStudy,
   type SfTempo,
   type SfConfirm,
   type SfHook,
@@ -74,7 +76,7 @@ export function gripTotal(s: NonNullable<SfGrip['scores']>): number {
 }
 export const GRIP_GOOD = 70;
 /** One bad link lets people go, however good the rest is. */
-export const isWeak = (s: NonNullable<SfGrip['scores']>): boolean => gripTotal(s) < GRIP_GOOD || (s.clarity ?? 4) < 4 || s.hook < 3 || s.tension < 3 || s.payoff < 3;
+export const isWeak = (s: NonNullable<SfGrip['scores']>): boolean => gripTotal(s) < GRIP_GOOD || (s.clarity ?? 4) < 4 || s.hook < 4 || s.tension < 3 || s.payoff < 3;
 
 const HISTORIC = /\b(histor\w*|medieval|middle ages|ancient|victorian|kings?|queens?|emperors?|pharaohs?|popes?|knights?|vikings?|pirates?|sailors?|romans?|rome|egypt\w*|castles?|napoleon\w*|century|1[0-9]{3})\b/i;
 const OTHER = /roblox|minecraft|miku|gacha|anime|\bkids\b|kahani|hindi|nursery|bollywood|reaction|trailer/i;
@@ -84,12 +86,49 @@ export function historyShorts(videos: SfMarket['videos']): SfMarket['videos'] {
   return videos.filter((v) => HISTORIC.test(v.title) && !OTHER.test(v.title) && !/[^\p{Script=Latin}\p{N}\p{P}\p{S}\p{Z}\p{M}\p{Cf}]/u.test(v.title) && (v.seconds ?? 60) <= 90 && !seen.has(v.id) && !!seen.add(v.id));
 }
 
+/** Channels with drawn history or true stories, small and large, chosen on 23 December 2026. Only public titles and numbers are read. */
+export const STUDY_CHANNELS = ['UC-9LEzn38mjOFwdDJABTLhw', 'UCLQLU_8A2AJ4N1gnmSif4YA', 'UC-38JI0OlEmUmtHFqTH2Lqg', 'UCCODtTcd5M1JavPCOr_Uydg', 'UCLjooAUFeibnAfuTcQ3KWIA', 'UCL3rV5PZK_5UYAwmwvyuSqw', 'UCjFilePYOT8stDzOJHfM2UA', 'UC6SMANr0NH7I8wsHGkF-oKw', 'UCoZd78hRUdxxsuGiABuHF_A', 'UCbEzjODN1hfNlCkSdYTYt1g', 'UCJfX3mIPduoHBCh10BpXYsA', 'UCQ_hFsYjyFx_AKO1_uhmIyQ', 'UCNbIrZujPFPbOMJh3_j09sg', 'UC8A5Lj_HMspOWxWYjzmEBqA'];
+
+/** Seen on 23 December 2026 in 731 Shorts of 16 channels and the first eight seconds of eight of them. */
+export const OPENING_RULES: { rule: string; proof: string; en: string }[] = [
+  { rule: 'Het eerste beeld toont al iets vreemds of gevaarlijks, met een voorwerp dat je herkent.', proof: 'Een hand boven een kokende ketel: 2,4 miljoen views op een kanaal met 2.060 abonnees. Een postbode die over een steen struikelt, van hetzelfde kanaal: 1.144.', en: 'The very first picture already shows the strange or dangerous act itself, with one object everybody recognises (a boiling cauldron, a hat being cut open). Something harmless, or people who only stand and talk, makes viewers swipe.' },
+  { rule: 'De eerste zin zegt wat er gebeurt, met een werkwoord. Geen jaartal, plaats of inleiding vooraf.', proof: '“She cut the top off her hat”: 7,5 miljoen views, 160 keer zoveel als normaal op dat kanaal.', en: 'The first sentence tells what somebody does or has to do, with a strong verb, in the present. Never start with a year, a place, a name nobody knows or an introduction; those come second.' },
+  { rule: 'Wat de zin zegt, zie je op hetzelfde moment.', proof: 'Bij de bekeken toppers hoort elk beeld bij het woord dat je hoort.', en: 'Everything the first sentence names is visible at that moment. If it cannot be drawn with the words in the list, choose another first sentence.' },
+  { rule: 'Het beeld verandert snel: bij jou nu na 1,2 seconde.', proof: 'Bij vijf van de zes bekeken toppers verandert het beeld binnen 2,6 seconden. Een Short die ruim drie seconden stilstond, haalde een zesde van normaal.', en: 'Within three seconds there is a second surprise: the person who demands it, what it costs, or an absurd detail.' },
+  { rule: 'Verklap het einde niet.', proof: 'De misser met de postbode laat na drie seconden al het eindresultaat zien.', en: 'Never show or tell the outcome in the opening. The viewer has to wonder: how does this end?' },
+  { rule: 'Kies iemand of iets dat iedereen kent.', proof: 'Titels met een bekende naam, land of oorlog deden het 1,3 keer zo goed als normaal. De vorm van de titel (vraag, “Why”, getal) maakte bijna niets uit.', en: 'Prefer a person, country or war everybody knows. The form of the title (question, "why", a number) hardly matters, the subject does.' },
+];
+
+/** Hits and flops, each compared with the usual number of views of its own channel. */
+export function studyOf(perChannel: SfMarket['videos'][], now: number): SfStudy {
+  const all: SfOutlier[] = [];
+  let channels = 0;
+  for (const list of perChannel) {
+    // A new Short is still growing.
+    const settled = list.filter((v) => now - Date.parse(v.publishedAt) >= 5 * DAY && !OTHER.test(v.title));
+    if (settled.length < 8) continue;
+    channels++;
+    const usual = Math.max(1, settled.map((v) => v.views).sort((a, b) => a - b)[Math.floor(settled.length / 2)]);
+    all.push(...settled.map((v) => ({ ...v, times: Math.round((v.views / usual) * 100) / 100 })));
+  }
+  all.sort((a, b) => b.times - a.times);
+  const few = (list: SfOutlier[]) => {
+    const seen = new Map<string, number>();
+    return list.filter((v) => (seen.set(v.channel, (seen.get(v.channel) ?? 0) + 1), seen.get(v.channel)! <= 2)).slice(0, 12);
+  };
+  return { best: few(all.filter((v) => v.times >= 2)), worst: few(all.filter((v) => v.times <= 0.5).reverse()), channels, shorts: all.length, at: new Date(now).toISOString() };
+}
+
 const DAY = 86_400_000;
 const perDay = (v: { views: number; publishedAt: string }, now: number) => Math.round(v.views / Math.max(1, (now - Date.parse(v.publishedAt)) / DAY));
 
 /** What the numbers say, for the model that thinks up and writes. Views per day, or an old video always wins. */
-export function whatWorks(trends: SfMarket | undefined, own: SfRun['own'], now: number): string {
+export function whatWorks(trends: SfMarket | undefined, own: SfRun['own'], now: number, study?: SfStudy): string {
   const parts: string[] = [];
+  if (study?.best.length) {
+    const row = (v: SfOutlier) => `- ${v.title} (${v.times} times the usual views of its channel${v.seconds ? `, ${v.seconds} seconds` : ''})`;
+    parts.push(`HITS AND FLOPS WITHIN THE SAME CHANNELS (${study.shorts} Shorts; titles and numbers only; learn what kind of subject and promise works, never copy a title, story or format)\nHits:\n${study.best.map(row).join('\n')}\nFlops:\n${study.worst.map(row).join('\n')}`);
+  }
   const seen = (trends?.videos ?? []).filter((v) => Number.isFinite(Date.parse(v.publishedAt))).sort((a, b) => perDay(b, now) - perDay(a, now));
   const line = (v: SfMarket['videos'][number]) => `- ${v.title} (${v.views} views, ${perDay(v, now)} a day${v.seconds ? `, ${v.seconds} seconds` : ''})`;
   if (seen.length >= 6) {
@@ -100,7 +139,21 @@ export function whatWorks(trends: SfMarket | undefined, own: SfRun['own'], now: 
   const settled = (own?.videos ?? []).filter((v) => now - Date.parse(v.publishedAt) > 2 * DAY).sort((a, b) => perDay(b, now) - perDay(a, now));
   if (settled.length)
     parts.push(`OWN SHORTS (measured)\n${settled.slice(0, 15).map((v) => `- ${v.title}: ${v.views} views, ${perDay(v, now)} a day, ${v.likes ?? '?'} likes, ${v.comments ?? '?'} comments`).join('\n')}\n${settled.length < 5 ? 'Too few to draw conclusions: a hint at most.' : 'Do more of what the best ones promise and less of what the weakest ones promise.'}`);
+  const watched = (own?.videos ?? []).filter((v) => v.stayed !== undefined).sort((a, b) => b.stayed! - a.stayed!);
+  if (watched.length)
+    parts.push(`HOW MANY PEOPLE KEPT WATCHING THE OWN SHORTS (the rest swiped away in the first seconds)\n${watched.slice(0, 15).map((v) => `- ${v.stayed}% stayed: ${v.title}${v.hook ? `. First sentence: "${v.hook}"` : ''}${v.avgSec && v.seconds ? `. Watched ${v.avgSec} of ${v.seconds} seconds` : ''}`).join('\n')}\nMake the opening like the ones on top, and unlike the ones at the bottom.`);
   return parts.join('\n\n');
+}
+
+/** What is wrong with the first seconds, worked out without a model. */
+export function openingProblem(first: SfShort['scenes'][number] | undefined): string | undefined {
+  if (!first) return 'Er is geen opening.';
+  if (GREETING.test(first.line)) return 'De Short begint met een begroeting of inleiding.';
+  if (/^(it('s| is| was)|this is|in|on|around|back in)\b[^,.]{0,24}\b(\d{3,4}|century|eve|(nine|eight|seven|six|four)teen|thirteen|fifteen|eighteen|twenty)\b/i.test(first.line)) return 'De Short begint met een jaartal of datum. Begin met wat er gebeurt.';
+  if (words(first.line) > 13) return 'De eerste zin is langer dan 13 woorden.';
+  if ((first.durationSec ?? 0) > 4.5) return `De eerste zin duurt ${nl1(first.durationSec!)} seconden.`;
+  if (first.figures.every((f) => ['idle', 'talk'].includes(f.action) && f.prop === 'none')) return 'In het eerste beeld gebeurt niets: iemand staat of praat alleen.';
+  return undefined;
 }
 
 const c = (id: string, label: string, state: SfCheck['state'], detail: string): SfCheck => ({ id, label, state, detail });
@@ -143,7 +196,6 @@ export function derivedChecks(run: SfRun, s: SfShort): SfCheck[] {
   const dutch = dutchWords(viewerText);
   const title = s.titles[s.titleIndex] ?? '';
   const first = s.scenes[0];
-  const firstSec = first?.durationSec ?? 0;
   const last = s.scenes.at(-1);
   const fastest = Math.max(0, ...s.captions.map((x) => x.text.length / Math.max(0.1, x.end - x.start)));
   const hosts = new Set(s.sources.map((n) => run.sources[n - 1]?.url).filter(Boolean));
@@ -151,7 +203,7 @@ export function derivedChecks(run: SfRun, s: SfShort): SfCheck[] {
   const foreign = s.scenes.some((x) => x.picture);
   const spoken = s.voice.state === 'done';
   const badTitle = title.length > 70 ? 'De titel is langer dan 70 tekens.' : title === title.toUpperCase() && /[A-Z]{6}/.test(title) ? 'De titel staat helemaal in hoofdletters.' : !s.descriptions[0] ? 'De beschrijving ontbreekt.' : s.hashtags.length < 3 || s.hashtags.length > 8 ? 'Gebruik 3 tot 8 hashtags.' : words(s.thumbnailText) > 4 ? 'De thumbnailtekst is langer dan 4 woorden.' : undefined;
-  const badOpening = !first ? 'Er is geen opening.' : GREETING.test(first.line) ? 'De Short begint met een begroeting of inleiding.' : words(first.line) > 14 ? 'De hook is langer dan 14 woorden.' : firstSec > 5.5 ? `De hook duurt ${nl1(firstSec)} seconden.` : undefined;
+  const badOpening = openingProblem(first);
   const places = new Set(s.scenes.map((x) => x.setting)).size;
   const factsState: SfCheck['state'] = s.facts.state === 'todo' ? 'todo' : s.facts.state === 'ok' || has(s, 'facts') ? 'ok' : 'warn';
   return [
@@ -164,7 +216,7 @@ export function derivedChecks(run: SfRun, s: SfShort): SfCheck[] {
     c('watermark', 'Watermerken', !foreign || has(s, 'watermark') ? 'ok' : 'todo', !foreign ? 'Alle beelden zijn door deze app getekend.' : has(s, 'watermark') ? 'Door jou bekeken.' : 'Er zitten beelden van buiten in. Kijk zelf of er een watermerk of vreemde tekst in staat.'),
     c('language', 'Taal', run.language !== 'en' ? 'warn' : dutch.length ? 'fail' : 'ok', run.language !== 'en' ? 'Je koos Nederlands; het kanaal is Engels.' : dutch.length ? `Er staan Nederlandse woorden in: ${dutch.slice(0, 5).join(', ')}.` : 'Alles wat kijkers zien of horen is Engels.'),
     c('metadata', 'Titel en beschrijving', badTitle ? 'warn' : 'ok', badTitle ?? `Titel ${title.length} tekens, ${s.hashtags.length} hashtags.`),
-    c('opening', 'Eerste seconden', badOpening ? 'warn' : 'ok', badOpening ?? `De hook begint meteen en duurt ${nl1(firstSec)} seconden.`),
+    c('opening', 'Eerste seconden', badOpening ? 'warn' : 'ok', badOpening ?? `De hook begint meteen en duurt ${nl1(first?.durationSec ?? 0)} seconden.`),
     c('variety', 'Afwisseling', places < 3 ? 'warn' : 'ok', places < 3 ? `Alles speelt zich af op ${places} ${places === 1 ? 'plek' : 'plekken'}. Maak een scène opnieuw op een andere plek.` : `${places} verschillende plekken.`),
     c('payoff', 'Einde', last && /\?/.test(last.line) ? 'ok' : 'warn', last && /\?/.test(last.line) ? 'Eindigt met de clou en een vraag aan de kijker.' : 'Het einde mist een korte vraag aan de kijker.'),
     c('rights', 'Rechten', !s.rights?.length ? 'todo' : s.rights.every((r) => r.ok) ? 'ok' : 'warn', !s.rights?.length ? 'Nog niet bepaald.' : s.rights.every((r) => r.ok) ? 'Alle onderdelen mogen gepubliceerd worden.' : `Niet publiceren met: ${s.rights.filter((r) => !r.ok).map((r) => r.what.toLowerCase()).join(', ')}.`),

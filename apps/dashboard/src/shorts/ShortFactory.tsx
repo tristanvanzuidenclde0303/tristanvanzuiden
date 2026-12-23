@@ -10,6 +10,7 @@ import { ModePicker } from '../costs/ModePicker';
 import { CostQuestion, useCostly } from './costly';
 import { drawShort } from './draw';
 import { ShortDetail } from './ShortDetail';
+import { Lessons } from './Lessons';
 import { StyleBibleEditor } from './StyleBible';
 import './shorts.css';
 
@@ -624,6 +625,7 @@ export function ShortFactory({ mode, navigate }: SectionProps) {
             <OrderForm demo={demo} onCreated={(r) => navigate('shorts', r.id)} />
             <Panel title="Koppelingen" actions={<a className="small" href="#/settings">Instellen</a>}>{connectors.data ? <Connectors list={connectors.data} /> : connectors.error ? <ErrorState error={connectors.error} onRetry={connectors.reload} /> : <LoadingState />}</Panel>
           </div>
+          {!demo && <Lessons />}
           <details className="sf-ideas" onToggle={(e) => e.currentTarget.open && setStyle(true)}>
             <summary>Style Bible van ChronoMischief TV</summary>
             {style && <StyleBibleEditor />}

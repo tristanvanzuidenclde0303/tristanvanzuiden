@@ -129,3 +129,11 @@
 @media (max-width: 640px) {
   .sf-rights li { grid-template-columns: minmax(0, 1fr); justify-items: start; }
 }
+
+/* what works on YouTube */
+.sf-own li { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; }
+.sf-own li > span:first-child { flex: 1 1 240px; }
+.sf-stayed { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; flex-basis: 100%; }
+.sf-rules { display: grid; gap: 10px; padding-left: 22px; max-width: 78ch; }
+.sf-rules .small { display: block; }
+.sf-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 28px; }

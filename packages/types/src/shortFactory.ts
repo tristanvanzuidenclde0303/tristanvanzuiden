@@ -196,6 +196,41 @@ export interface SfMarket {
   at: string;
 }
 
+/** A Short next to the other Shorts of the same channel: times = views compared with the usual number of that channel. */
+export interface SfOutlier extends SfMarketVideo {
+  times: number;
+}
+/** What separates hits from flops on channels like yours. Big channels do not win here by being big. */
+export interface SfStudy {
+  best: SfOutlier[];
+  worst: SfOutlier[];
+  channels: number;
+  shorts: number;
+  at: string;
+}
+/** One of your own Shorts. stayed and avgSec are read by you in YouTube Studio: the public numbers do not have them. */
+export interface SfOwnVideo {
+  id?: string;
+  title: string;
+  views: number;
+  likes?: number;
+  comments?: number;
+  publishedAt: string;
+  seconds?: number;
+  /** Percentage that kept watching instead of swiping away. */
+  stayed?: number;
+  avgSec?: number;
+  /** The first sentence, when this app made the Short. */
+  hook?: string;
+}
+export interface SfLessons {
+  study?: SfStudy;
+  own: SfOwnVideo[];
+  rules: { rule: string; proof: string }[];
+  /** False without a YouTube key or in Demo Mode. */
+  canRead: boolean;
+}
+
 /** What the strict viewer scores from 1 to 5 before anything is spoken or drawn. */
 export const SF_GRIP_CRITERIA = ['clarity', 'hook', 'stakes', 'tension', 'humor', 'payoff'] as const;
 export type SfGripCriterion = (typeof SF_GRIP_CRITERIA)[number];
@@ -286,6 +321,8 @@ export interface SfShort {
   held?: boolean;
   /** The strict viewer; empty in a test order and in Shorts from before this check. */
   grip?: SfGrip;
+  /** What a viewer who saw only the first second thought of the opening, 1 to 5. An opinion, not a measurement. */
+  stop?: { score: number; why: string };
   facts: { /** Wrong lines were rewritten once. */ corrected?: boolean; state: 'todo' | 'ok' | 'issues'; issues: string[]; claims?: SfClaim[]; strongest?: number; summary?: string };
   voice: { state: 'todo' | 'done' | 'off' | 'failed'; provider?: string; detail: string; testOnly?: boolean };
   /** Own rhythm when empty. */
@@ -355,7 +392,8 @@ export interface SfRun {
   /** What does well now in funny history Shorts, whatever the subject. */
   trends?: SfMarket;
   /** Your own Shorts with their public numbers at that moment. */
-  own?: { videos: { title: string; views: number; likes?: number; comments?: number; publishedAt: string }[]; at: string };
+  own?: { videos: SfOwnVideo[]; at: string };
+  study?: SfStudy;
   style?: StyleBible;
   useVoice: boolean;
   status: SfStatus;

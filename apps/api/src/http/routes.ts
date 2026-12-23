@@ -1296,6 +1296,13 @@ export function buildRouter(app: App): Router {
     sf.create(z.object({ order: z.string().trim().min(3).max(1500), count: z.number().int().min(1).max(3).optional(), language: z.enum(SF_LANGUAGES).optional(), test: z.boolean().optional(), useVoice: z.boolean().optional(), pilot: z.boolean().optional(), pictures: z.number().int().min(0).max(SF_MAX_PICTURES).optional(), mode: z.enum(PRODUCTION_MODES).optional() }).parse(body)),
   );
   r.post('/api/short-factory/own', ({ body }) => sf.own(ownScriptSchema.parse(body)));
+  r.get('/api/short-factory/lessons', () => sf.lessons());
+  r.post('/api/short-factory/lessons', () => sf.lessons(true));
+  r.post('/api/short-factory/stayed', ({ body }) => {
+    const b = z.object({ videoId: z.string().regex(/^[\w-]{6,20}$/), stayed: z.number().min(0).max(100), avgSec: z.number().min(0).max(180).optional() }).strict().parse(body);
+    sf.setStayed(b.videoId, { stayed: b.stayed, avgSec: b.avgSec });
+    return sf.lessons();
+  });
   r.get('/api/short-factory/gate', () => sf.gate());
   r.get('/api/short-factory/style', () => sf.style());
   r.patch('/api/short-factory/style', ({ body }) => sf.setStyle(styleBibleSchema.parse(body)));

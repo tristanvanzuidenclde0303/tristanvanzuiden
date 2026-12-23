@@ -300,6 +300,11 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
       <div id="sf-panel" role="tabpanel" aria-labelledby={`sf-tab-${tab}`} className="sf-panel">
         {tab === 'story' && (
           <>
+            {short.stop && (
+              <p>
+                <strong>Eerste seconde: {short.stop.score} van 5.</strong> {short.stop.why} <span className="small muted">Mening van een testkijker die alleen de eerste zin en het eerste beeld zag.</span>
+              </p>
+            )}
             {short.grip && <Grip grip={short.grip} />}
             {short.held && (
               <p className="sf-warn">

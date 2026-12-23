@@ -1314,7 +1314,12 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
 
 // ---- one picture ----
 /** A scene longer than a few seconds is cut into shots, so the picture never stands still: wide, face, other face, wide. */
-export function shotAt(scene: Pick<SfScene, 'camera'>, t: number, dur: number): { n: number; close: boolean; since: number; length: number } {
+export function shotAt(scene: Pick<SfScene, 'camera'>, t: number, dur: number, first = false): { n: number; close: boolean; since: number; length: number } {
+  // The first seconds decide who stays: a new picture after 1.2 seconds, and then again and again.
+  if (first && dur >= 2.6) {
+    const [n, length] = t < 1.2 ? [0, 1.2] : ((rest) => [1 + Math.min(rest - 1, Math.floor(((t - 1.2) / (dur - 1.2)) * rest)), (dur - 1.2) / rest])(Math.max(1, Math.round((dur - 1.2) / 1.2)));
+    return { n, close: n % 2 === (scene.camera === 'close_up' ? 0 : 1), since: n ? t - 1.2 - (n - 1) * length : t, length };
+  }
   const count = dur < 2.6 ? 1 : Math.min(5, Math.round(dur / 1.7));
   const length = dur / count;
   const k = Math.min(count - 1, Math.floor(t / length));
@@ -1374,8 +1379,8 @@ export function fitFont(c: Pick<Ctx, 'font' | 'measureText'>, text: string, max:
 
 function headline(c: Ctx, text: string, t: number, index: number) {
   if (!text) return;
-  // Pops up, drops in or swings in, in turn.
-  const k = spring(t / 0.34);
+  // Pops up, drops in or swings in, in turn. In the very first picture it is simply there.
+  const k = index ? spring(t / 0.34) : 1;
   const way = index % 3;
   c.save();
   c.translate(SF_WIDTH / 2, 330 - (way === 1 ? 420 * (1 - k) : 0));
@@ -1477,7 +1482,7 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
   if (opts.from && index && index % 3 === 0 && setting !== 'falling') cast.forEach((x) => (x.enter = ONCE.has(x.f.action) ? 0 : (x.flip ? 1 : -1) * 620 * (1 - spring(t / 0.42))));
   // The camera only goes to someone who is still there; a throw is seen from start to end.
   const present = cast.filter((x) => x.f.action !== 'thrown' || setting === 'falling');
-  const shot = shotAt(scene, t, dur);
+  const shot = shotAt(scene, t, dur, !!opts.from && !index);
   const flying = present.length < cast.length && t < 1.4;
   const near = shot.close && present.length && !flying && !(t < LAND + 0.4 && present.some((x) => x.f.action === 'fall'));
   const order = [...present].sort((a, b) => Number(b.f.action === 'talk') - Number(a.f.action === 'talk'));

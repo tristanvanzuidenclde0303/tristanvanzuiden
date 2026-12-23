@@ -102,6 +102,8 @@ export function scripted(answer?: (req: GenerateRequest, n: number) => string | 
           ? JSON.stringify(scriptFor(title))
           : /in three really different ways/.test(req.prompt)
             ? tellings
+          : /WHICH OPENING STOPS/.test(req.prompt)
+            ? JSON.stringify({ openings: [{ hook: 2, picture: 1, stop: 4, why: 'Raar.' }] })
           : /test audience/.test(req.system ?? '')
             ? JSON.stringify({ best: 2, unclear: ['Wie is de ridder?'], better: [] })
           : /CORRECT THE FACTS/.test(req.prompt)

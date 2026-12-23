@@ -4,7 +4,7 @@ import { cartoonArgs, mixTrack, readWav, speedUp, trimSilence, writeWav, type Ca
 import { SF_CRITERIA, SF_MAX_SEC, SF_MIN_SEC, SF_TOPICS, captionsFor, shortDuration, shortReport, tempoFor, type SfRun, type SfSetting } from '@sbos/types';
 import { createApp } from '../src/app';
 import { ownScriptSchema, ideaProblem, ideaTotal, jsonIn, readOrder, sourceStrength } from '../src/services/shortFactory';
-import { derivedChecks, dutchWords, historyShorts, isWeak, whatWorks } from '../src/services/shortFactoryRules';
+import { derivedChecks, dutchWords, historyShorts, isWeak, openingProblem, studyOf, whatWorks } from '../src/services/shortFactoryRules';
 import { NOW, startServer } from './helpers';
 import { approved, dir, draw, engine, judged, liveApp, scriptFor, scripted, voice } from './shortFactoryHelpers';
 
@@ -245,7 +245,7 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(s).toMatchObject({ retentionScore: 100, sources: [1], hashtags: ['#geschiedenis', '#ridder', '#shorts'] });
     expect(s.warnings.join(' ')).toMatch(/Feitencheck: scène 3/);
     expect(s.facts).toMatchObject({ strongest: 1, claims: [{ kind: 'fact', sources: [1] }, { kind: 'disputed' }] });
-    expect(asked).toHaveLength(15); // 1 ideas, and per Short: tellings, audience, script, strict viewer, fact check, correction, fact check: nothing double
+    expect(asked).toHaveLength(17); // 1 ideas, and per Short: tellings, audience, script, first second, strict viewer, fact check, correction, fact check: nothing double
     expect(run.costUsd).toBeGreaterThan(0);
 
     run = await draw(app, run);
@@ -594,6 +594,48 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(text).toMatch(/Ouder: 90 views, 30 a day[\s\S]*Too few to draw conclusions/);
     expect(text).not.toContain('Nieuw');
     expect(whatWorks(undefined, undefined, now)).toBe('');
+  });
+
+  it('compares a Short with its own channel, so a big channel does not win by being big', () => {
+    const now = Date.parse('2026-12-23T12:00:00Z');
+    const list = (channel: string, views: number[], days = 30) => views.map((v, i) => ({ id: `${channel}${i}`, title: `${channel} ${i}`, channel, views: v, publishedAt: new Date(now - days * 86_400_000).toISOString() }));
+    const study = studyOf([list('groot', Array(9).fill(1_000_000)), list('klein', [90_000, 90, 100, 100, 100, 100, 100, 100, 10]), list('nieuw', Array(9).fill(5), 1), []], now);
+    expect(study).toMatchObject({ channels: 2, shorts: 18 });
+    expect(study.best.map((v) => [v.id, v.times])).toEqual([['klein0', 900]]);
+    expect(study.worst.map((v) => v.id)).toEqual(['klein8']);
+    const own = { at: '', videos: [{ title: 'Emmer', views: 66, publishedAt: new Date(now).toISOString(), stayed: 19.2, hook: 'A bucket.' }, { title: 'Caesar', views: 600, publishedAt: new Date(now).toISOString(), stayed: 51.6, avgSec: 29, seconds: 42 }] };
+    expect(whatWorks(undefined, own, now, study)).toMatch(/Hits:\n- klein 0 \(900 times[\s\S]*51.6% stayed: Caesar. Watched 29 of 42 seconds\n- 19.2% stayed: Emmer. First sentence: "A bucket."/);
+  });
+
+  it('sees a weak first second without a model', () => {
+    const first = (line: string, action = 'panic', durationSec = 3) => ({ line, durationSec, text: '', visual: '', setting: 'castle', camera: 'static', sfx: 'none', figures: [{ role: 'knight', expression: 'scared', action, side: 'center', prop: 'none' }] }) as SfRun['shorts'][number]['scenes'][number];
+    expect(openingProblem(first('He plays dead to escape the concert.'))).toBeUndefined();
+    expect(openingProblem(first('In 1325 two cities went to war.'))).toMatch(/jaartal/);
+    expect(openingProblem(first('It is Christmas Eve, nineteen fourteen.'))).toMatch(/jaartal/);
+    expect(openingProblem(first('In the middle of a war, the enemy shouts.'))).toBeUndefined();
+    expect(openingProblem(first('He waits.', 'idle'))).toMatch(/gebeurt niets/);
+    expect(openingProblem(first('He runs.', 'panic', 5))).toMatch(/duurt/);
+  });
+
+  it('lets a viewer of only the first second pick the hook and the picture, and reads the channels once a day', async () => {
+    let read = 0;
+    const channelShorts = async (c: string) => (read++, Array.from({ length: 8 }, (_, i) => ({ id: `${c}${i}`, title: `King ${i}`, channel: c, views: i ? 100 : 5000, publishedAt: '2026-01-01T00:00:00Z', seconds: 40 })));
+    const youtube = { demo: false, check: async () => ({ state: 'connected' as const, id: 'yt', detail: 'ok' }), stats: async () => undefined, channelShorts };
+    const { model, asked } = scripted((req) => (/WHICH OPENING STOPS/.test(req.prompt) ? '{"openings":[{"hook":99,"picture":1,"stop":5,"why":"x"},{"hook":4,"picture":3,"stop":4,"why":"Ik wil weten hoe het afloopt."}]}' : undefined));
+    const { app } = liveApp(undefined, { providers: { model, youtube } });
+    const run = await approved(app, { count: 1 });
+    const [s] = run.shorts;
+    expect(s).toMatchObject({ hookIndex: 3, openingIndex: 2, stop: { score: 4 } });
+    expect(s.scenes[0]).toMatchObject({ line: s.hooks[3].text, setting: 'forest' });
+    expect(asked.find((r) => /MAKE THIS SHORT/.test(r.prompt))!.prompt).toMatch(/THE FIRST SECOND DECIDES/);
+    expect(asked.find((r) => /Come up with 12/.test(r.prompt))!.prompt).toMatch(/50 times the usual views/);
+    const before = read;
+    app.shortFactory.setStayed('abc123', { stayed: 51.6 });
+    expect((await app.shortFactory.lessons()).study?.channels).toBe(before);
+    expect(read).toBe(before);
+    await app.shortFactory.lessons(true);
+    expect(read).toBe(before * 2);
+    app.close();
   });
 
   it('asks one question when the order has no subject', async () => {
