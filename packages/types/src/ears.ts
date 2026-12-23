@@ -13,6 +13,8 @@ const PREROLL = 40;
 const LONGEST = 1000;
 /** After two claps the words come now: do not wait for other people to stop talking. */
 const AFTER_CLAPS = 380;
+/** How long it must be free of other sharp sounds before and after a pair of claps. */
+const ALONE = 60;
 
 /**
  * Hears two things in the sound of the room: two hand claps, and where a sentence begins and ends. A clap is sudden,
@@ -28,6 +30,8 @@ export class Ears {
   private recent: number[] = [];
   private clap?: { at: number; peak: number; tail: number[] };
   private lastClap = -1000;
+  /** The last sharp sounds; clap: it was gone as fast as a clap. */
+  private sharps: { at: number; peak: number; clap: boolean }[] = [];
   private before: Float32Array[] = [];
   private speech?: { frames: Float32Array[]; loud: number; quiet: number; longest: number };
   /** How long you may pause within one sentence, in frames. */
@@ -35,7 +39,7 @@ export class Ears {
 
   constructor(
     private readonly rate: number,
-    private readonly on: { claps(): void; clap?(): void; speech(sound: Float32Array): void },
+    private readonly on: { claps(): void; /** Exactly two, alike and loud, with nothing sharp around them: enough to act on without any words. */ pair?(): void; clap?(): void; speech(sound: Float32Array): void },
     public sensitivity: Sensitivity = 'normal',
   ) {
     this.size = Math.round(rate / 100);
@@ -48,6 +52,7 @@ export class Ears {
     this.before = [];
     this.recent = [];
     this.lastClap = -1000;
+    this.sharps = [];
   }
 
   push(sound: Float32Array): void {
@@ -78,7 +83,16 @@ export class Ears {
     this.recent = [...this.recent, sharp].slice(-5);
   }
 
+  private exactlyTwo(): boolean {
+    const [b, a, before] = this.sharps.toReversed();
+    if (!a || this.frame !== b.at + ALONE || !a.clap || !b.clap) return false;
+    const gap = b.at - a.at;
+    const [soft, hard] = [a.peak, b.peak].sort((x, y) => x - y);
+    return gap >= 13 && gap < ALONE && (!before || a.at - before.at > ALONE) && soft > SENSITIVITY[this.sensitivity].clap * 1.5 && hard < soft * 3;
+  }
+
   private claps(loud: number): void {
+    if (this.on.pair && this.exactlyTwo()) this.on.pair();
     const c = this.clap;
     if (c) {
       c.peak = Math.max(c.peak, this.frame - c.at < 3 ? loud : 0);
@@ -86,7 +100,9 @@ export class Ears {
       if (c.tail.length < TAIL) return;
       this.clap = undefined;
       const end = c.tail.slice(-4).reduce((a, b) => a + b, 0) / 4;
-      if (end > c.peak * 0.35) return;
+      const clap = end <= c.peak * 0.35;
+      this.sharps = [...this.sharps, { at: c.at, peak: c.peak, clap }].slice(-3);
+      if (!clap) return;
       this.on.clap?.();
       const gap = c.at - this.lastClap;
       this.lastClap = c.at;

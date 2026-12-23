@@ -3,7 +3,7 @@ import { SENSITIVITY, type Sensitivity } from '@sbos/types';
 import { Button, Panel } from '@sbos/ui';
 import { useApi } from '../useApi';
 import { api } from '../api';
-import { canListen, follow, setBackground, setWake, setWakeSensitivity, useWake, wakeIsOn, wakeSensitivity } from './wake';
+import { canListen, clapsOnly, follow, setBackground, setClapsOnly, setWake, setWakeSensitivity, useWake, wakeIsOn, wakeSensitivity } from './wake';
 
 const BEHIND = {
   off: '',
@@ -17,6 +17,7 @@ export function WakePanel() {
   const wake = useWake();
   const mac = useApi(() => api.wake(), []);
   const [how, setHow] = useState(wakeSensitivity);
+  const [claps, setClaps] = useState(clapsOnly);
   const [busy, setBusy] = useState(false);
   const inPage = wakeIsOn();
   const background = wake.background ?? mac.data?.background;
@@ -43,7 +44,7 @@ export function WakePanel() {
         <ul className="mini-list small">
           <li>
             <span>
-              <b>Klap twee keer en zeg “Wake up Jarvis”</b>: het beginscherm wordt wakker en je dashboard gaat open.
+              <b>Klap twee keer</b>: je dashboard gaat open. Zeg je er “Wake up Jarvis” bij, dan werkt het ook als de klappen zacht zijn.
             </span>
           </li>
           <li>
@@ -77,6 +78,18 @@ export function WakePanel() {
                 </label>
               ))}
             </fieldset>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={claps}
+                onChange={(e) => {
+                  setClaps(e.target.checked);
+                  setClapsOnly(e.target.checked);
+                  if (behind) void setBackground(true, how);
+                }}
+              />{' '}
+              Twee klappen is genoeg. Gaat hij te vaak vanzelf open, zet dit dan uit.
+            </label>
             <label className="small">
               Gevoeligheid{' '}
               <select

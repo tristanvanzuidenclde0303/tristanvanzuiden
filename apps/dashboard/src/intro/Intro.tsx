@@ -91,6 +91,8 @@ export function Intro() {
     const on = (e: Event) => {
       const target = (e as CustomEvent<WakeTarget>).detail;
       if (target === 'copilot') return setPhase((p) => (p === 'gone' ? p : (sessionStorage.setItem(SEEN_KEY, '1'), 'opening')));
+      // Two claps by themselves wake a sleeping start screen, but never cover the work you have open.
+      if (target === 'claps' && sessionStorage.getItem(SEEN_KEY)) return;
       setSpeaks(false);
       setByVoice(true);
       setPhase((p) => (p === 'opening' ? p : 'awake'));

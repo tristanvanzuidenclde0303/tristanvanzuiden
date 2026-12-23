@@ -24,9 +24,11 @@ interface Deps {
 export class WakeListener {
   private on = false;
   private sensitivity: Sensitivity = 'normal';
+  private clapsOnly = true;
   private ears?: Ears;
   private rate = 0;
   private clapsAt = 0;
+  private openedAt = 0;
   private questionUntil = 0;
   private mic = 'asking';
   private seenAt = 0;
@@ -41,7 +43,8 @@ export class WakeListener {
     if (!deps.app) return;
     if (deps.file && existsSync(deps.file)) {
       try {
-        const saved = JSON.parse(readFileSync(deps.file, 'utf8')) as { sensitivity?: Sensitivity };
+        const saved = JSON.parse(readFileSync(deps.file, 'utf8')) as { sensitivity?: Sensitivity; clapsOnly?: boolean };
+        this.clapsOnly = saved.clapsOnly ?? true;
         this.sensitivity = saved.sensitivity && saved.sensitivity in SENSITIVITY ? saved.sensitivity : 'normal';
         this.on = true;
       } catch {
@@ -57,18 +60,19 @@ export class WakeListener {
   status(): WakeBackground {
     const seen = Date.now() - this.seenAt < LOST_MS;
     const state = !this.on ? 'off' : this.deps.paused() ? 'paused' : !seen || this.mic === 'asking' ? 'starting' : this.mic === 'denied' ? 'denied' : 'listening';
-    return { possible: !!this.deps.app, state, sensitivity: this.sensitivity, last: this.on ? this.last : undefined, error: this.on ? this.error : undefined };
+    return { possible: !!this.deps.app, state, sensitivity: this.sensitivity, clapsOnly: this.clapsOnly, last: this.on ? this.last : undefined, error: this.on ? this.error : undefined };
   }
 
-  set(on: boolean, sensitivity?: Sensitivity): WakeBackground {
+  set(on: boolean, sensitivity?: Sensitivity, clapsOnly = this.clapsOnly): WakeBackground {
     if (on && !this.deps.app) throw Object.assign(new Error('Dit werkt alleen als Second Brain OS op een Mac draait.'), { status: 409 });
     if (sensitivity) this.sensitivity = sensitivity;
+    this.clapsOnly = clapsOnly;
     if (this.ears) this.ears.sensitivity = this.sensitivity;
     const was = this.on;
     this.on = on;
     this.error = this.last = undefined;
     if (this.deps.file) {
-      if (on) writeFileSync(this.deps.file, JSON.stringify({ sensitivity: this.sensitivity }) + '\n');
+      if (on) writeFileSync(this.deps.file, JSON.stringify({ sensitivity: this.sensitivity, clapsOnly }) + '\n');
       else rmSync(this.deps.file, { force: true });
     }
     if (on && !was) void this.launch();
@@ -105,7 +109,7 @@ export class WakeListener {
     if (pcm.length > 1 && rate >= 8_000 && rate <= 192_000) {
       if (!this.ears || this.rate !== rate) {
         this.rate = rate;
-        this.ears = new Ears(rate, { clap: () => (this.last = 'Eén klap gehoord.'), claps: () => ((this.clapsAt = Date.now()), (this.last = 'Twee klappen gehoord. Zeg nu “Wake up Jarvis”.')), speech: (s) => void this.sentence(s, rate) }, this.sensitivity);
+        this.ears = new Ears(rate, { clap: () => (this.last = 'Eén klap gehoord.'), claps: () => this.clapped(), pair: () => this.pair(), speech: (s) => void this.sentence(s, rate) }, this.sensitivity);
       }
       const asking = Date.now() < this.questionUntil;
       this.ears.patience = asking ? 120 : 70;
@@ -116,6 +120,18 @@ export class WakeListener {
     const sound = this.ding || undefined;
     this.ding = false;
     return { state: Date.now() < this.questionUntil ? 'question' : 'listening', sound };
+  }
+
+  private pair(): void {
+    if (!this.clapsOnly) return;
+    this.openedAt = Date.now();
+    this.last = 'Twee klappen gehoord.';
+    this.tell({ target: 'claps' });
+  }
+
+  private clapped(): void {
+    this.clapsAt = Date.now();
+    this.last = 'Twee klappen gehoord. Zeg nu “Wake up Jarvis”.';
   }
 
   private async sentence(sound: Float32Array, rate: number): Promise<void> {
@@ -131,6 +147,8 @@ export class WakeListener {
         this.last = '“Wake up Jarvis” gehoord.';
         return this.tell({ target: 'dashboard' });
       }
+      // The claps already opened it.
+      if (heard.wake === 'wakeup' && Date.now() - this.openedAt < 10_000) return;
       if (heard.wake === 'wakeup') return void (this.last = 'Ik hoorde “Wake up Jarvis”, maar geen twee klappen ervoor.');
       if (heard.wake === 'hey') this.last = '“Hey Jarvis” gehoord.';
       if (heard.text) {

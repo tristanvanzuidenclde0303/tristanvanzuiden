@@ -10,8 +10,8 @@ const clap = (level = 0.6, decay = 0.012) => Float32Array.from({ length: RATE * 
 /** A voice-like tone in syllables. */
 const talk = (sec: number, level = 0.1) => Float32Array.from({ length: RATE * sec }, (_, i) => Math.sin((i / RATE) * 2 * Math.PI * 180) * level * (0.6 + 0.4 * Math.sin((i / RATE) * 2 * Math.PI * 4)));
 const listen = (parts: Float32Array[], how?: 'low' | 'normal' | 'high') => {
-  const out = { claps: 0, speech: [] as number[] };
-  const ears = new Ears(RATE, { claps: () => out.claps++, speech: (s) => out.speech.push(s.length / RATE) }, how);
+  const out = { claps: 0, pairs: 0, speech: [] as number[] };
+  const ears = new Ears(RATE, { claps: () => out.claps++, pair: () => out.pairs++, speech: (s) => out.speech.push(s.length / RATE) }, how);
   for (const p of [quiet(0.5), ...parts, quiet(1)]) for (let i = 0; i < p.length; i += 128) ears.push(p.slice(i, i + 128));
   return out;
 };
@@ -37,6 +37,12 @@ describe('Ears', () => {
     expect(heard).toBe(1);
     expect(speech[0]).toBeGreaterThan(3);
     expect(speech[0]).toBeLessThan(4.5);
+  });
+  it('acts on claps alone only when there are exactly two, alike', () => {
+    expect(listen([clap(), quiet(0.2), clap()]).pairs).toBe(1);
+    expect(listen([clap(), quiet(0.1), clap(), quiet(0.1), clap(), quiet(0.2), clap()]).pairs).toBe(0);
+    expect(listen([clap(), quiet(0.2), clap(0.12)]).pairs).toBe(0);
+    expect(listen([quiet(1), clap(0.3), quiet(0.2), clap(), quiet(0.2), clap()]).pairs).toBe(0);
   });
   it('gives one sentence with a little before and after it, and no knocks', () => {
     const { speech } = listen([talk(1.5)]);
@@ -129,6 +135,7 @@ describe('waking', () => {
 
   it('opens the dashboard after two claps and the words, and not after the words alone', async () => {
     const wake = await start();
+    wake.setClapsOnly(false);
     act(() => wake.setWake(true));
     await screen.findByText('Microfoon luistert naar Jarvis');
     answer = { wake: 'wakeup' };
@@ -137,6 +144,19 @@ describe('waking', () => {
     await say(quiet(0.5), clap(), quiet(0.2), clap(), quiet(1), talk(1));
     await waitFor(() => expect(document.querySelector('.intro')).toHaveAttribute('data-phase', 'awake'));
     expect(window.location.hash).toBe('#/command');
+  });
+
+  it('opens a sleeping start screen on two claps alone, and leaves open work as it is', async () => {
+    const wake = await start();
+    act(() => wake.setWake(true));
+    await screen.findByText('Microfoon luistert naar Jarvis');
+    window.location.hash = '#/trading';
+    await say(quiet(0.5), clap(), quiet(0.2), clap());
+    expect(document.querySelector('.intro')).toBeNull();
+    expect(window.location.hash).toBe('#/trading');
+    sessionStorage.removeItem('sbos.introSeen');
+    await say(quiet(0.5), clap(), quiet(0.2), clap());
+    await waitFor(() => expect(document.querySelector('.intro')).toHaveAttribute('data-phase', 'awake'));
   });
 
   it('asks for the question after "Hey Jarvis" and hands it to the Copilot without sending anything', async () => {
@@ -156,7 +176,7 @@ describe('waking', () => {
   });
 
   it('does in the app what you said to the menu bar listener, and leaves its own microphone closed', async () => {
-    const background = { possible: true, state: 'listening', sensitivity: 'normal' };
+    const background = { possible: true, state: 'listening', sensitivity: 'normal', clapsOnly: true };
     const ask = vi.fn();
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: ask } });
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));

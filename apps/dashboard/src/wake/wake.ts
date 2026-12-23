@@ -6,7 +6,7 @@ import { voiceLevel } from '../voice/jarvis';
 import { playSound } from '../voice/sounds';
 import { Ears, toWav, type Sensitivity, type WakeBackground, type WakeEvent } from '@sbos/types';
 
-export type WakeTarget = 'dashboard' | 'copilot';
+export type WakeTarget = WakeEvent['target'];
 export const WAKE_EVENT = 'sbos:wake';
 export const ASK_EVENT = 'sbos:ask';
 
@@ -22,6 +22,7 @@ export interface Wake {
 
 const ON = 'sbos.wake';
 const HOW = 'sbos.wakeSensitivity';
+const WORDS = 'sbos.wakeWords';
 /** After two claps you have this long to say the words. */
 const CLAPS_COUNT_MS = 6_000;
 const QUESTION_MS = 10_000;
@@ -45,6 +46,9 @@ export function setWakeSensitivity(s: Sensitivity): void {
   localStorage.setItem(HOW, s);
   if (ears) ears.sensitivity = s;
 }
+/** Two claps are enough, unless you chose that the words must follow. */
+export const clapsOnly = (): boolean => localStorage.getItem(WORDS) !== '1';
+export const setClapsOnly = (on: boolean): void => (on ? localStorage.removeItem(WORDS) : localStorage.setItem(WORDS, '1'));
 export const canListen = (): boolean => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof AudioWorkletNode !== 'undefined';
 
 let ears: Ears | undefined;
@@ -81,7 +85,7 @@ export async function startWake(): Promise<void> {
     const module = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
     await c.audioWorklet.addModule(module).finally(() => URL.revokeObjectURL(module));
     if (mine !== turn) return;
-    ears = new Ears(c.sampleRate, { clap: () => set({ last: 'Eén klap gehoord.' }), claps: heardClaps, speech: (x) => void heardSpeech(x, c.sampleRate) }, wakeSensitivity());
+    ears = new Ears(c.sampleRate, { clap: () => set({ last: 'Eén klap gehoord.' }), claps: heardClaps, pair: heardPair, speech: (x) => void heardSpeech(x, c.sampleRate) }, wakeSensitivity());
     const tap = new AudioWorkletNode(c, 'tap');
     tap.port.onmessage = (e: MessageEvent<Float32Array>) => listen(e.data);
     c.createMediaStreamSource(s).connect(tap).connect(c.destination);
@@ -129,6 +133,12 @@ function listen(sound: Float32Array): void {
   ears?.push(sound);
 }
 
+function heardPair(): void {
+  if (!clapsOnly()) return;
+  set({ last: 'Twee klappen gehoord.' });
+  wakeByClaps();
+}
+
 function heardClaps(): void {
   clapsAt = Date.now();
   set({ last: 'Twee klappen gehoord. Zeg nu “Wake up Jarvis”.' });
@@ -163,6 +173,12 @@ const front = () => {
   if (inApp()) void api.wakeOpen().catch(() => undefined);
 };
 const tell = (target: WakeTarget) => window.dispatchEvent(new CustomEvent(WAKE_EVENT, { detail: target }));
+
+/** Work that is already on the screen stays as it is. */
+function wakeByClaps(): void {
+  front();
+  tell('claps');
+}
 
 export function wakeDashboard(): void {
   front();
@@ -246,6 +262,7 @@ async function loop(): Promise<void> {
 }
 
 function obey(e: WakeEvent): void {
+  if (e.target === 'claps') return wakeByClaps();
   if (e.target === 'dashboard') return wakeDashboard();
   if (e.text) return wakeCopilot(e.text);
   waitForQuestion();
@@ -254,7 +271,7 @@ function obey(e: WakeEvent): void {
 export async function setBackground(on: boolean, sensitivity = wakeSensitivity()): Promise<void> {
   if (on) setWake(false);
   try {
-    follow(await api.wakeBackground(on, sensitivity));
+    follow(await api.wakeBackground(on, sensitivity, clapsOnly()));
     set({ error: undefined });
   } catch (e) {
     set({ error: (e as Error).message });

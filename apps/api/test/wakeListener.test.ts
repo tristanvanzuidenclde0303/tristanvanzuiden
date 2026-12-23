@@ -51,7 +51,7 @@ describe('listening while the dashboard is closed', () => {
 
   it('opens the dashboard after two claps and the words, not after the words alone', async () => {
     const { x, w, say } = setup();
-    w.set(true);
+    w.set(true, 'normal', false);
     x.answer = { wake: 'wakeup' };
     await say(quiet(0.5), talk());
     expect(x.opened).toBe(0);
@@ -60,6 +60,21 @@ describe('listening while the dashboard is closed', () => {
     const { events } = await w.next(0, 0);
     expect(events).toMatchObject([{ target: 'dashboard' }]);
     expect((await w.next(events[0].id, 0)).events).toEqual([]);
+    w.close();
+  });
+
+  it('opens it on two claps alone, when they are alike', async () => {
+    const { x, w, say, make } = setup();
+    w.set(true);
+    await say(quiet(0.5), clap(), quiet(0.2), clap().map((v) => v * 0.2));
+    expect(x.opened).toBe(0);
+    await say(quiet(0.5), clap(), quiet(0.2), clap());
+    expect((await w.next(0, 0)).events).toMatchObject([{ target: 'claps' }]);
+    expect(x.opened).toBe(1);
+    w.set(true, 'normal', false);
+    const again = make();
+    expect(again.status().clapsOnly).toBe(false);
+    again.close();
     w.close();
   });
 
