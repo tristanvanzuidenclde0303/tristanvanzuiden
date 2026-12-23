@@ -324,14 +324,7 @@ const SETTINGS: Record<SfSetting, (c: Ctx, t: number) => void> = {
     limb(c, '#6b4428', 24, [190, 446 + y, 890, 446 + y]);
   },
   arena: (c, t) => {
-    for (let r = 0; r < 4; r++) {
-      flat(c, r % 2 ? '#8a6a4a' : '#a07c55', () => c.rect(-200, 560 + r * 130, SF_WIDTH + 400, 130));
-      for (let i = 0; i < 13; i++) {
-        const y = 640 + r * 130 - 9 * Math.abs(Math.sin(t * 5 + i * 1.7 + r));
-        flat(c, ['#b3372f', '#f4f1e8', '#2f6db3', YELLOW, '#3d8f6a'][(i + r * 2) % 5], () => c.roundRect(i * 92 - 40 + (r % 2) * 40, y, 60, 60, 20));
-        flat(c, ['#f3c9a2', '#c98f5e', '#8f5c31'][(i + r) % 3], () => oval(c, i * 92 - 10 + (r % 2) * 40, y - 12, 24));
-      }
-    }
+    crowd(c, t, 4);
     flat(c, '#5d4029', () => c.rect(-200, 1080, SF_WIDTH + 400, 200));
     [130, 540, 950].forEach((x, i) => flat(c, '#b3372f', () => poly(c, [x - 40, 1080, x + 40, 1080, x + 40, 1210, x + 6 * Math.sin(t * 3 + i), 1240, x - 40, 1210])));
   },
@@ -392,7 +385,73 @@ const SETTINGS: Record<SfSetting, (c: Ctx, t: number) => void> = {
     airTank(c, 960, 1010, 0.7, t);
     airTank(c, 500, 1200, 2.15, t);
   },
+  theater: (c, t) => {
+    crowd(c, t, 3);
+    flat(c, '#c9b48c', () => c.rect(-200, 1060, SF_WIDTH + 400, 240));
+    [70, 1010].forEach((x) => {
+      shape(c, '#e8dfca', () => c.rect(x - 46, 560, 92, 720));
+      shape(c, '#e8dfca', () => c.rect(x - 66, 520, 132, 50));
+      shape(c, '#8e2f7c', () => poly(c, [x - 90, 470, x + 90, 470, x + 70, 1000 + 12 * Math.sin(t * 2 + x), x - 70, 1000 - 12 * Math.sin(t * 2 + x)]));
+    });
+    shape(c, '#8e2f7c', () => c.rect(-200, 440, SF_WIDTH + 400, 70));
+  },
+  chariot_race: (c, t) => {
+    crowd(c, t, 4);
+    flat(c, '#5d4029', () => c.rect(-200, 1080, SF_WIDTH + 400, 200));
+  },
+  no_mans_land: (c, t) => snowField(c, t, false),
+  no_mans_night: (c, t) => snowField(c, t, true),
+  trench_night: (c, t) => {
+    night(c);
+    SETTINGS.trench(c, t);
+  },
 };
+
+/** Rows of people who watch and move a little. */
+function crowd(c: Ctx, t: number, rows: number) {
+  for (let r = 0; r < rows; r++) {
+    flat(c, r % 2 ? '#8a6a4a' : '#a07c55', () => c.rect(-200, 560 + r * 130, SF_WIDTH + 400, 130));
+    for (let i = 0; i < 13; i++) {
+      const y = 640 + r * 130 - 9 * Math.abs(Math.sin(t * 5 + i * 1.7 + r));
+      flat(c, ['#b3372f', '#f4f1e8', '#2f6db3', YELLOW, '#3d8f6a'][(i + r * 2) % 5], () => c.roundRect(i * 92 - 40 + (r % 2) * 40, y, 60, 60, 20));
+      flat(c, ['#f3c9a2', '#c98f5e', '#8f5c31'][(i + r) % 3], () => oval(c, i * 92 - 10 + (r % 2) * 40, y - 12, 24));
+    }
+  }
+}
+
+/** A dark sky with a moon, also in the looks that are drawn by day. */
+function night(c: Ctx) {
+  const air = AIR;
+  AIR = undefined;
+  flat(c, '#16244a', () => c.rect(-400, -400, SF_WIDTH + 800, GROUND + 400));
+  flat(c, '#ffffff', () => {
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 197) % 1080;
+      const y = 60 + ((i * 131) % 560);
+      c.moveTo(x + 4, y);
+      oval(c, x, y, 4);
+    }
+  });
+  flat(c, '#fff3c4', () => oval(c, 850, 470, 62));
+  AIR = air;
+}
+
+/** The field between two trenches: snow, wire, and on the far side small Christmas trees with candles. */
+function snowField(c: Ctx, t: number, dark: boolean) {
+  if (dark) night(c);
+  flat(c, dark ? '#51648f' : '#dfe9f3', () => (oval(c, 220, GROUND + 60, 700, 300), oval(c, 900, GROUND + 60, 640, 260)));
+  for (let x = -1; x < 9; x++) shape(c, dark ? '#6d6652' : '#b89f70', () => oval(c, x * 140, 1010, 80, 32), 6);
+  [150, 420, 690, 960].forEach((x, i) => {
+    shape(c, dark ? '#2f6a4c' : '#3d8f6a', () => poly(c, [x - 52, 985, x, 830, x + 52, 985]), 6);
+    [[-22, 960], [16, 925], [0, 880]].forEach(([dx, y], k) => flat(c, YELLOW, () => oval(c, x + dx, y, 8 + 2 * Math.sin(t * 6 + i + k))));
+  });
+  [40, 1040].forEach((x) => limb(c, '#5d4029', 16, [x, 1290, x + 10, 1120, x - 30, 1010]));
+  c.beginPath();
+  for (let x = -200; x < 1280; x += 64) (c.moveTo(x + 26, 1175), oval(c, x, 1175, 26, 20));
+  c.lineWidth = 5;
+  c.strokeStyle = dark ? '#aab6d0' : '#7b8599';
+  c.stroke();
+}
 
 /** A tank made of air: it wobbles, and a seam and a valve give it away. */
 function airTank(c: Ctx, x: number, y: number, s: number, t: number) {
@@ -434,6 +493,26 @@ const FRONTS: Partial<Record<SfSetting, (c: Ctx, t: number) => void>> = {
       oval(c, x, y, 9);
     }));
   },
+  chariot_race: (c, t) => {
+    // Ten horses, because that is the joke: far more than the chariot needs.
+    for (let i = 9; i >= 0; i--) {
+      const x = 1040 - (i % 5) * 92 - (i > 4 ? 40 : 0);
+      const y = (i > 4 ? 1290 : 1400) - 16 * Math.abs(Math.sin(t * 9 + i));
+      const col = ['#a8703f', '#f3ede2', '#6b4428'][i % 3];
+      [-34, 34].forEach((d, k) => limb(c, '#4a3020', 16, [x + d, y + 30, x + d + 26 * Math.sin(t * 14 + i + k * 2), y + 100]));
+      shape(c, col, () => oval(c, x, y, 74, 46), 7);
+      shape(c, col, () => poly(c, [x + 34, y - 6, x + 62, y - 104, x + 126, y - 84, x + 118, y - 52, x + 86, y - 50, x + 74, y + 14]), 7);
+      flat(c, INK, () => oval(c, x + 84, y - 82, 6));
+    }
+    solid(c, '#c9a04a', () => (c.moveTo(230, 1130), c.quadraticCurveTo(430, 1080, 610, 1130), c.lineTo(580, 1390), c.lineTo(260, 1390), c.closePath()), () => c.rect(230, 1300, 400, 100));
+    shape(c, '#7a4d2b', () => oval(c, 420, 1410, 92));
+    shape(c, '#e2c07a', () => oval(c, 420, 1410, 66));
+    for (let k = 0; k < 4; k++) {
+      const [dx, dy] = [64 * Math.cos(t * 7 + k * 0.785), 64 * Math.sin(t * 7 + k * 0.785)];
+      limb(c, '#7a4d2b', 12, [420 - dx, 1410 - dy, 420 + dx, 1410 + dy]);
+    }
+  },
+  trench_night: (c, t) => FRONTS.trench!(c, t),
   trench: (c) => {
     for (let x = -1; x < 8; x++) shape(c, '#a58c5f', () => oval(c, x * 170, 1440, 100, 42));
     for (let x = -1; x < 8; x++) shape(c, '#b89f70', () => oval(c, x * 170 + 85, 1500, 100, 42));
@@ -468,10 +547,10 @@ const FRONTS: Partial<Record<SfSetting, (c: Ctx, t: number) => void>> = {
     shape(c, '#fff', () => (c.moveTo(850, 1100), c.quadraticCurveTo(850 + 6 * Math.sin(t * 2), 1010, 910, 970), c.quadraticCurveTo(910, 1050, 858, 1100), c.closePath()), 6);
   },
 };
-const OUTSIDE = new Set<SfSetting>(['castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck']);
-const FLOOR: Partial<Record<SfSetting, string>> = { battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236' };
+const OUTSIDE = new Set<SfSetting>(['castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night']);
+const FLOOR: Partial<Record<SfSetting, string>> = { battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236', theater: '#d8c49a', chariot_race: '#c49a5e', no_mans_land: '#e6eef6', no_mans_night: '#7f90b5', trench_night: '#5d4029' };
 /** A little colour of its own for every kind of place. */
-const TINT: Partial<Record<SfSetting, string>> = { castle: '#1b2547', throne_room: '#38173a', village: '#1c2a45', church: '#1b2150', battlefield: '#3b1f22', market: '#2c2348', courtroom: '#2d2030', street: '#1a2a48', forest: '#12302e', sea: '#15304f', desert: '#40291a', rome: '#33244a', egypt: '#40291f', laboratory: '#1b2c33', dung_heap: '#1a2a4a', road: '#1b2f55', trench: '#26364f', longship: '#1f4468', arena: '#3a6ea0', temple: '#3f78ab', tank_camp: '#22364a', pirate_ship: '#1f4468', island: '#2a5f86', speaker_truck: '#22364a' };
+const TINT: Partial<Record<SfSetting, string>> = { castle: '#1b2547', throne_room: '#38173a', village: '#1c2a45', church: '#1b2150', battlefield: '#3b1f22', market: '#2c2348', courtroom: '#2d2030', street: '#1a2a48', forest: '#12302e', sea: '#15304f', desert: '#40291a', rome: '#33244a', egypt: '#40291f', laboratory: '#1b2c33', dung_heap: '#1a2a4a', road: '#1b2f55', trench: '#26364f', longship: '#1f4468', arena: '#3a6ea0', temple: '#3f78ab', tank_camp: '#22364a', pirate_ship: '#1f4468', island: '#2a5f86', speaker_truck: '#22364a', theater: '#33244a', chariot_race: '#3a6ea0', no_mans_land: '#6f94b8', no_mans_night: '#16244a', trench_night: '#16244a' };
 
 // ---- figures ----
 interface Pose {
@@ -556,6 +635,9 @@ function poseOf(action: Move, t: number, setting: SfSetting): Pose {
       return { ...p, rot: 0.13 + 0.03 * s(0.3), stretch: 0.96 + 0.04 * s(0.3), left: 0.15, right: 0.15, mouth: 0.26 + 0.12 * s(0.3) };
     case 'hide':
       return { ...p, left: Math.PI + 0.33, right: Math.PI + 0.33 - 0.22 * Math.max(0, s(0.45)), rot: 0.04 * s(0.45), stretch: 0.93 };
+    case 'play_dead':
+      // Flat on the back, as stiff as a board.
+      return { ...p, x: -40, y: 180, rot: Math.PI / 2, left: 0.12, right: 0.12, stretch: 1 };
     case 'explain':
       return { ...p, left: 1.45 + 0.3 * s(0.8), right: 1.35 - 0.3 * s(0.8), rot: -0.05 + 0.04 * s(0.8), mouth: speak(t) };
     case 'glance':
@@ -646,6 +728,10 @@ const LOOKS: Record<SfRole, Look> = {
   caesar: { body: '#fbf8f0', trim: '#8e2f7c' },
   artist: { body: '#77805a', trim: '#4a4f38' },
   cyclist: { body: '#f4f1e8', trim: '#2b4c8c' },
+  nero: { body: '#8e2f7c', trim: '#e8b92e' },
+  officer: { body: '#a88a58', trim: '#6b5230' },
+  german: { body: '#7f8a94', trim: '#4a525b' },
+  longhair: { body: '#7f8a94', trim: '#4a525b' },
   chicken: { body: '#f6f0e2', trim: '#ddd2b8', skin: '#f6f0e2' },
   cow: { body: '#7c8a5a', trim: '#4e5a34', skin: '#f3ede2' },
   horse: { body: '#4f6b75', trim: '#33474e', skin: '#a8703f' },
@@ -661,6 +747,7 @@ function backOfHead(c: Ctx, role: SfRole, skin: string) {
   if (role === 'queen') shape(c, '#c9672c', () => c.roundRect(-150, -100, 300, 290, 110));
   if (role === 'judge') shape(c, '#eceaf2', () => [-1, 1].forEach((k) => [0, 1, 2].forEach((i) => (c.moveTo(k * 128 + 40, -10 + i * 62), oval(c, k * 128, -10 + i * 62, 40)))));
   if (role === 'pharaoh') shape(c, '#2f6db3', () => poly(c, [-130, -90, 130, -90, 190, 150, 110, 150, 90, 0, -90, 0, -110, 150, -190, 150]));
+  if (role === 'longhair') shape(c, '#d9a83c', () => c.roundRect(-150, -110, 300, 260, 100));
   if (role === 'pig') ears(88, -106, 34, 52, 0.5);
   if (role === 'cow') ears(146, -34, 54, 28, -0.3);
   if (role === 'horse') ears(62, -140, 24, 56, 0.15);
@@ -788,6 +875,30 @@ function frontOfHead(c: Ctx, role: SfRole) {
     case 'trooper':
       shape(c, '#66704c', () => (c.moveTo(-138, -44), c.quadraticCurveTo(-140, -186, 0, -186), c.quadraticCurveTo(140, -186, 138, -44), c.quadraticCurveTo(0, -76, -138, -44)));
       shape(c, '#58613f', () => oval(c, 0, -58, 172, 22));
+      break;
+    case 'nero':
+      // The red curls and the beard under the chin that his statues show, and a wreath he gave himself.
+      shape(c, '#b5532a', () => [-112, -76, -38, 0, 38, 76, 112].forEach((x) => (c.moveTo(x + 32, -100 - (112 - Math.abs(x)) * 0.35), oval(c, x, -100 - (112 - Math.abs(x)) * 0.35, 32))));
+      shape(c, '#b5532a', () => (c.moveTo(-126, 30), c.quadraticCurveTo(-96, 170, 0, 164), c.quadraticCurveTo(96, 170, 126, 30), c.quadraticCurveTo(70, 128, 0, 120), c.quadraticCurveTo(-70, 128, -126, 30)));
+      shape(c, '#e8b92e', () => [-1, 1].forEach((k) => [0, 1, 2, 3].forEach((i) => (c.moveTo(k * (136 - i * 32) + 28, -62 - i * 32), oval(c, k * (136 - i * 32), -62 - i * 32, 28, 13, k * (1 - i * 0.22))))), 6);
+      break;
+    case 'officer':
+      shape(c, '#a88a58', () => (c.moveTo(-128, -84), c.quadraticCurveTo(-176, -186, 0, -186), c.quadraticCurveTo(176, -186, 128, -84), c.closePath()));
+      shape(c, '#6b5230', () => c.roundRect(-130, -104, 260, 34, 10));
+      shape(c, '#3a2a1c', () => oval(c, 0, -66, 112, 18));
+      shape(c, '#5b3c22', () => [-1, 1].forEach((k) => (c.moveTo(0, 34), c.quadraticCurveTo(k * 40, 20, k * 66, 42), c.quadraticCurveTo(k * 36, 58, 0, 50))), 6);
+      break;
+    case 'german':
+      // The spiked helmet of 1914: you see at once who is who.
+      shape(c, '#e8b92e', () => poly(c, [-16, -176, 0, -262, 16, -176]), 7);
+      shape(c, '#3d434b', () => (c.moveTo(-138, -58), c.quadraticCurveTo(-134, -188, 0, -188), c.quadraticCurveTo(134, -188, 138, -58), c.closePath()));
+      shape(c, '#e8b92e', () => oval(c, 0, -112, 30, 26), 6);
+      shape(c, '#2b3036', () => oval(c, 0, -60, 150, 18));
+      shape(c, '#c98a35', () => [-1, 1].forEach((k) => (c.moveTo(0, 36), c.quadraticCurveTo(k * 60, 44, k * 96, 4), c.quadraticCurveTo(k * 76, 72, 0, 54))), 6);
+      break;
+    case 'longhair':
+      shape(c, '#d9a83c', () => (c.moveTo(-136, 10), c.quadraticCurveTo(-150, -158, 0, -156), c.quadraticCurveTo(150, -158, 136, 10), c.quadraticCurveTo(96, -70, 0, -66), c.quadraticCurveTo(-96, -70, -136, 10)));
+      shape(c, '#c98a35', () => [-1, 1].forEach((k) => (c.moveTo(0, 36), c.quadraticCurveTo(k * 60, 44, k * 96, 4), c.quadraticCurveTo(k * 76, 72, 0, 54))), 6);
       break;
     case 'angel':
       shape(c, '#f0c65a', () => (c.moveTo(-134, 10), c.quadraticCurveTo(-160, -150, 0, -150), c.quadraticCurveTo(160, -150, 134, 10), c.quadraticCurveTo(90, -76, 0, -70), c.quadraticCurveTo(-90, -76, -134, 10)));
@@ -975,6 +1086,44 @@ function prop(c: Ctx, p: SfProp, t: number) {
       shape(c, '#3a3644', () => oval(c, -45, 142, 44));
       flat(c, '#8d97ab', () => oval(c, -58, 126, 10));
       break;
+    case 'lyre':
+      c.beginPath();
+      [-24, -8, 8, 24].forEach((x) => (c.moveTo(x, -150), c.lineTo(x, 10)));
+      c.lineWidth = 5;
+      c.strokeStyle = '#f4f1e8';
+      c.stroke();
+      [-1, 1].forEach((k) => limb(c, YELLOW, 20, [k * 30, 30, k * 96, -60, k * 50, -190]));
+      shape(c, YELLOW, () => c.roundRect(-62, -164, 124, 22, 8), 7);
+      shape(c, YELLOW, () => c.roundRect(-50, 4, 100, 44, 20), 7);
+      break;
+    case 'scissors': {
+      const a = 0.12 + 0.24 * Math.abs(Math.sin(t * 7));
+      [-1, 1].forEach((k) => {
+        c.save();
+        c.rotate(k * a);
+        shape(c, '#e6ebf4', () => poly(c, [-10, 0, 0, -170, 12, 0]), 6);
+        shape(c, '#d8392f', () => (oval(c, k * 16, 40, 24, 32), c.moveTo(k * 16 + 11, 40), c.ellipse(k * 16, 40, 11, 18, 0, 0, TAU, true)), 6);
+        c.restore();
+      });
+      break;
+    }
+    case 'cigar':
+      limb(c, '#7a4d2b', 26, [-30, -20, 60, -50]);
+      flat(c, '#ff7b2e', () => oval(c, 66, -52, 13));
+      c.beginPath();
+      c.moveTo(70, -70);
+      c.bezierCurveTo(70 + 30 * Math.sin(t * 3), -110, 70 - 30 * Math.sin(t * 3), -150, 84, -190);
+      c.lineWidth = 10;
+      c.strokeStyle = 'rgb(240 240 245 / 0.7)';
+      c.stroke();
+      break;
+    case 'crown':
+      shape(c, '#6fae4e', () => [0, 1, 2, 3, 4, 5, 6, 7].forEach((i) => {
+        const a = (i / 8) * TAU;
+        c.moveTo(Math.cos(a) * 58 + 26, -50 + Math.sin(a) * 58);
+        oval(c, Math.cos(a) * 58, -50 + Math.sin(a) * 58, 26, 13, a + 1.2);
+      }), 6);
+      break;
     case 'bread':
       shape(c, '#c98a45', () => oval(c, 0, -14, 78, 36, -0.4));
       break;
@@ -1080,7 +1229,7 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
   // A quick squash on every cut: nobody ever just appears.
   const stretch = p.stretch * (1 + 0.13 * Math.exp(-t * 8) * Math.cos(t * 20));
   const away = 1 - (p.size - 0.2) / 0.8;
-  const robe = ['angel', 'king', 'queen', 'pope', 'monk', 'judge', 'scholar', 'doctor', 'pharaoh'].includes(f.role);
+  const robe = ['angel', 'king', 'queen', 'pope', 'monk', 'judge', 'scholar', 'doctor', 'pharaoh', 'nero'].includes(f.role);
   c.save();
   c.translate(x + (540 - x) * 0.45 * away, GROUND + 6 - 330 * away - 260 * Math.sin(Math.min(1, away) * Math.PI * 0.6));
   c.scale(size * p.size, size * p.size);
@@ -1133,7 +1282,7 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
   backOfHead(c, f.role, skin);
   solid(c, skin, () => oval(c, 0, 0, 132, 128), () => oval(c, -128, 34, 62, 120));
   if (f.role === 'horse' || f.role === 'cow') shape(c, f.role === 'cow' ? '#f0b4ae' : '#8f5c31', () => oval(c, 0, 76, 88, 56));
-  face(c, f.expression, p.mouth, t, f.role, toOther, ['laugh', 'cheer'].includes(f.action) && f.expression === 'happy', f.action === 'sleep' || f.action === 'facepalm');
+  face(c, f.expression, p.mouth, t, f.role, toOther, ['laugh', 'cheer'].includes(f.action) && f.expression === 'happy', f.action === 'sleep' || f.action === 'facepalm' || (f.action === 'play_dead' && t % 2.4 < 1.5));
   frontOfHead(c, f.role);
   signs(c, f, t, flip, setting);
   c.restore();

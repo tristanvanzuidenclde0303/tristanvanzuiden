@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { cartoonArgs, mixTrack, readWav, speedUp, trimSilence, writeWav, type CartoonEngine, type VoiceProvider } from '@sbos/providers';
 import { SF_CRITERIA, SF_MAX_SEC, SF_MIN_SEC, SF_TOPICS, captionsFor, shortDuration, shortReport, tempoFor, type SfRun, type SfSetting } from '@sbos/types';
 import { createApp } from '../src/app';
-import { ideaProblem, ideaTotal, jsonIn, readOrder, sourceStrength } from '../src/services/shortFactory';
+import { ownScriptSchema, ideaProblem, ideaTotal, jsonIn, readOrder, sourceStrength } from '../src/services/shortFactory';
 import { derivedChecks, dutchWords, historyShorts, isWeak, whatWorks } from '../src/services/shortFactoryRules';
 import { NOW, startServer } from './helpers';
 import { approved, dir, draw, engine, judged, liveApp, scriptFor, scripted, voice } from './shortFactoryHelpers';
@@ -509,6 +509,25 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(Math.abs(ups * 2 - 220)).toBeLessThan(8); // still 220 waves a second
     expect(Math.max(...mid)).toBeLessThan(0.6); // and no louder where pieces meet
     expect(Math.max(...mid)).toBeGreaterThan(0.4);
+  });
+
+  it('takes your own script for free and speaks it only after your yes', async () => {
+    const { app } = liveApp();
+    const scene = (line: string) => ({ line, text: 'NERO', setting: 'theater', camera: 'static', figures: [{ role: 'nero', expression: 'smug', action: 'talk', side: 'left', prop: 'lyre' }] });
+    const lines = ['People pretended to be dead to escape this concert.', 'That man is Nero.', 'The gates are locked.', 'Nero wants to win the Olympics.', 'Would you clap?'];
+    const script = { topic: 'Emperor Nero', titles: ['They Played Dead'], description: 'A true story.', hashtags: ['nero'], notes: 'Suetonius, Nero 23.', sources: [{ title: 'Suetonius', url: 'https://www.gutenberg.org/files/6400/' }], scenes: lines.map(scene) };
+    expect(() => ownScriptSchema.parse({ ...script, scenes: script.scenes.map((x) => ({ ...x, setting: 'moon' })) })).toThrow();
+    const run = app.shortFactory.own(ownScriptSchema.parse(script));
+    const short = run.shorts[0];
+    expect(short.scenes.map((x) => x.line)).toEqual(lines);
+    expect(short).toMatchObject({ held: true, voice: { state: 'todo' } });
+    expect((await app.shortFactory.idle(run.id)).costUsd ?? 0).toBe(0);
+    expect(() => app.shortFactory.redo(run.id, short.id, { part: 'voice' })).toThrow(/kost/);
+    app.shortFactory.redo(run.id, short.id, { part: 'voice', costOk: true });
+    const [spoken] = (await app.shortFactory.idle(run.id)).shorts;
+    expect(spoken.held).toBe(false);
+    expect(spoken.voice.state).toBe('done');
+    expect(spoken.scenes.map((x) => x.line)).toEqual(lines);
   });
 
   it('changes the tempo without speaking again', async () => {

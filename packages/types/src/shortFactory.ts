@@ -4,11 +4,11 @@ import type { RenderLayer, SubtitleCue } from './video';
 
 /** Short Factory: one order → research, ideas, scripts, cartoon scenes, voice, a 9:16 render and your review. */
 
-export const SF_ROLES = ['narrator', 'king', 'queen', 'pope', 'knight', 'monk', 'peasant', 'jester', 'scholar', 'merchant', 'soldier', 'doctor', 'judge', 'roman', 'viking', 'pirate', 'pharaoh', 'clerk', 'noble', 'angel', 'greek', 'general', 'trooper', 'caesar', 'artist', 'cyclist', 'pig', 'chicken', 'cow', 'horse', 'dog', 'cat', 'rat'] as const;
+export const SF_ROLES = ['narrator', 'king', 'queen', 'pope', 'knight', 'monk', 'peasant', 'jester', 'scholar', 'merchant', 'soldier', 'doctor', 'judge', 'roman', 'viking', 'pirate', 'pharaoh', 'clerk', 'noble', 'angel', 'greek', 'general', 'trooper', 'caesar', 'artist', 'cyclist', 'nero', 'officer', 'german', 'longhair', 'pig', 'chicken', 'cow', 'horse', 'dog', 'cat', 'rat'] as const;
 export const SF_EXPRESSIONS = ['happy', 'shocked', 'angry', 'smug', 'confused', 'scared', 'sad', 'dizzy'] as const;
-export const SF_ACTIONS = ['idle', 'talk', 'walk', 'run', 'jump', 'point', 'wave', 'panic', 'dance', 'fall', 'think', 'fight', 'laugh', 'thrown', 'push', 'bow', 'sneak', 'cry', 'clap', 'shrug', 'facepalm', 'cheer', 'sleep', 'hide'] as const;
-export const SF_PROPS = ['none', 'bucket', 'sword', 'scroll', 'coin', 'book', 'torch', 'mug', 'bread', 'quill', 'letter', 'bag', 'ball', 'needle', 'brush', 'chains'] as const;
-export const SF_SETTINGS = ['castle', 'throne_room', 'village', 'church', 'battlefield', 'market', 'courtroom', 'dungeon', 'tavern', 'street', 'forest', 'sea', 'desert', 'rome', 'egypt', 'laboratory', 'window', 'falling', 'dung_heap', 'office', 'road', 'trench', 'longship', 'arena', 'temple', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck'] as const;
+export const SF_ACTIONS = ['idle', 'talk', 'walk', 'run', 'jump', 'point', 'wave', 'panic', 'dance', 'fall', 'think', 'fight', 'laugh', 'thrown', 'push', 'bow', 'sneak', 'cry', 'clap', 'shrug', 'facepalm', 'cheer', 'sleep', 'hide', 'play_dead'] as const;
+export const SF_PROPS = ['none', 'bucket', 'sword', 'scroll', 'coin', 'book', 'torch', 'mug', 'bread', 'quill', 'letter', 'bag', 'ball', 'needle', 'brush', 'chains', 'lyre', 'scissors', 'cigar', 'crown'] as const;
+export const SF_SETTINGS = ['castle', 'throne_room', 'village', 'church', 'battlefield', 'market', 'courtroom', 'dungeon', 'tavern', 'street', 'forest', 'sea', 'desert', 'rome', 'egypt', 'laboratory', 'window', 'falling', 'dung_heap', 'office', 'road', 'trench', 'longship', 'arena', 'temple', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night'] as const;
 export const SF_CAMERAS = ['static', 'zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'shake', 'close_up'] as const;
 export const SF_SFX = ['none', 'pop', 'whoosh', 'boing', 'splash', 'thud', 'bell', 'drum', 'sting'] as const;
 
@@ -22,7 +22,7 @@ export type SfSfx = (typeof SF_SFX)[number];
 
 export const SF_SETTING_LABELS: Record<SfSetting, string> = {
   castle: 'Kasteel', throne_room: 'Troonzaal', village: 'Dorp', church: 'Kerk', battlefield: 'Slagveld', market: 'Markt', courtroom: 'Rechtszaal', dungeon: 'Kelder',
-  tavern: 'Herberg', street: 'Straat', forest: 'Bos', sea: 'Zee', desert: 'Woestijn', rome: 'Rome', egypt: 'Egypte', laboratory: 'Werkplaats', window: 'Zaal met raam', falling: 'Vallend langs de muur', dung_heap: 'Mesthoop', office: 'Schrijfkamer', road: 'Onderweg', trench: 'Loopgraaf', longship: 'Vikingschip', arena: 'Renbaan of arena', temple: 'Griekse tempel', tank_camp: 'Kamp met opblaastanks', pirate_ship: 'Piratenschip', island: 'Eiland', speaker_truck: 'Vrachtwagen met luidsprekers',
+  tavern: 'Herberg', street: 'Straat', forest: 'Bos', sea: 'Zee', desert: 'Woestijn', rome: 'Rome', egypt: 'Egypte', laboratory: 'Werkplaats', window: 'Zaal met raam', falling: 'Vallend langs de muur', dung_heap: 'Mesthoop', office: 'Schrijfkamer', road: 'Onderweg', trench: 'Loopgraaf', longship: 'Vikingschip', arena: 'Renbaan of arena', temple: 'Griekse tempel', tank_camp: 'Kamp met opblaastanks', pirate_ship: 'Piratenschip', island: 'Eiland', speaker_truck: 'Vrachtwagen met luidsprekers', theater: 'Romeins theater', chariot_race: 'Wagenrennen met tien paarden', no_mans_land: 'Niemandsland, overdag', no_mans_night: 'Niemandsland, nacht', trench_night: 'Loopgraaf, nacht',
 };
 /** How a whole Short is drawn. Every new Short gets the look that was used least, so the channel does not show the same picture again and again. */
 export const SF_LOOKS = ['sunny', 'storybook', 'night'] as const;

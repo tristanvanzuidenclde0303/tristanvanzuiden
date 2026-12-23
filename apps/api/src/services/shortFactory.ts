@@ -201,6 +201,21 @@ const scriptSchema = z.object({
 });
 type Script = z.infer<typeof scriptSchema>;
 
+const strictFigure = z.object({ role: z.enum(SF_ROLES), expression: z.enum(SF_EXPRESSIONS), action: z.enum(SF_ACTIONS), side: z.enum(['left', 'center', 'right']), prop: z.enum(SF_PROPS).default('none') });
+/** Your own script: a wrong word is an error here, never a silent default. */
+export const ownScriptSchema = z.object({
+  topic: z.string().trim().min(3).max(200),
+  titles: z.array(z.string().trim().min(3).max(100)).min(1).max(5),
+  description: z.string().trim().min(3).max(900),
+  hashtags: z.array(tag).max(8),
+  look: z.enum(SF_LOOKS).optional(),
+  /** What the sources say; the fact check reads it. */
+  notes: z.string().trim().max(6000),
+  sources: z.array(z.object({ title: z.string().trim().min(1).max(200), url: z.url({ protocol: /^https?$/ }).max(500) })).min(1).max(10),
+  scenes: z.array(z.object({ line: z.string().trim().min(3).max(260), text: z.string().trim().max(28), visual: z.string().trim().max(240).default(''), setting: z.enum(SF_SETTINGS), figures: z.array(strictFigure).min(1).max(2), camera: z.enum(SF_CAMERAS), sfx: z.enum(SF_SFX).default('none') })).min(4).max(12),
+});
+type OwnScript = z.infer<typeof ownScriptSchema>;
+
 /** The JSON object or list in a model answer, also when words stand around it. */
 export function jsonIn(answer: string): unknown {
   const starts = [answer.indexOf('{'), answer.indexOf('[')].filter((i) => i >= 0);
@@ -276,10 +291,10 @@ side: left, center, right (at most 2 figures in a scene, never on the same spot)
 How it is drawn:
 - The picture has to show what the line says at that moment, so a viewer without sound can follow the story. Never two scenes in a row in the same setting unless the story really stays there.
 - Give the hero the same role in every scene. clerk is a secretary or writer with a quill behind his ear, noble a lord with a feathered hat, king also an emperor.
-- thrown: the figure is hurled away and is gone after one second; put the one who throws next to him with push. falling is a setting: a fall along a castle wall, use it right after thrown. fall drops from above, lands with a thud and sits dizzy, for example in dung_heap. window is a room with a big open window. For the World Wars: trench, tank_camp (inflatable tanks), battlefield, speaker_truck (a truck with giant loudspeakers), with trooper (a soldier with a steel helmet), artist (a soldier with a beret, a good hero because everybody recognises him), general and cyclist (a Frenchman with a striped shirt); soldier is an old soldier with a musket time uniform and never fits a World War; for Vikings: longship and viking; for Greece: temple, arena (also a race track) and greek; for Rome: rome, arena, roman (a soldier) and caesar (young Julius Caesar in a white toga); for pirates: pirate_ship, island, sea and pirate.
-- Only show props that are in the list. needle is a big sewing needle, brush a paintbrush, chains are handcuffs with an iron ball for a prisoner. Do not write a line that depends on a thing you cannot show.
+- thrown: the figure is hurled away and is gone after one second; put the one who throws next to him with push. falling is a setting: a fall along a castle wall, use it right after thrown. fall drops from above, lands with a thud and sits dizzy, for example in dung_heap. window is a room with a big open window. For the World Wars: trench, tank_camp (inflatable tanks), battlefield, speaker_truck (a truck with giant loudspeakers), with trooper (a soldier with a steel helmet), artist (a soldier with a beret, a good hero because everybody recognises him), general, officer (British, a good hero), german (grey coat, spiked helmet of 1914), longhair (a German with long hair), cyclist (a Frenchman with a striped shirt), and the places no_mans_land, no_mans_night and trench_night (Christmas 1914, snow); soldier is an old soldier with a musket time uniform and never fits a World War; for Vikings: longship and viking; for Greece: temple, arena (also a race track) and greek; for Rome: rome, arena, theater (a stage with an audience), chariot_race (one driver in a chariot with ten horses), roman (a soldier), caesar (young Julius Caesar in a white toga) and nero (a vain emperor, lyre in hand); for pirates: pirate_ship, island, sea and pirate.
+- Only show props that are in the list. needle is a big sewing needle, brush a paintbrush, chains are handcuffs with an iron ball for a prisoner, crown is a winner's wreath. Do not write a line that depends on a thing you cannot show.
 - Draw the person the line is about. When a line says somebody else is thrown out, that somebody is in the picture with thrown, not the hero. Other people keep their own role too, so the viewer never mixes them up.
-- Let the movement tell the line: clap, cheer, shrug (no idea, or does not care), facepalm (how stupid), sleep (bored or asleep), hide (hands before the eyes) and laugh say more than talk. A figure never does the same action two scenes in a row, and panic is for at most two scenes in the whole Short. Change the camera between scenes; shake is one hit when something lands or breaks, not a mood.
+- Let the movement tell the line: clap, cheer, shrug (no idea, or does not care), facepalm (how stupid), sleep (bored or asleep), hide (hands before the eyes), play_dead (flat on the ground, peeking) and laugh say more than talk. A figure never does the same action two scenes in a row, and panic is for at most two scenes in the whole Short. Change the camera between scenes; shake is one hit when something lands or breaks, not a mood.
 - Two figures react to each other: give them different expressions and actions. Use idle only for a dry joke. The camera already cuts to faces by itself; close_up starts on a face.`;
 
 const LOOK_SHAPE = '"text":"max 24 characters on screen","visual":"what the figures do","setting":"","figures":[{"role":"","expression":"","action":"","side":"","prop":""}],"camera":"","sfx":""';
@@ -298,7 +313,7 @@ const MAX_WORDS = 140;
 const wordsIn = (scenes: Pick<SfScene, 'line'>[]) => scenes.reduce((n, x) => n + x.line.split(/\s+/).filter(Boolean).length, 0);
 const asks = (scenes: SfScene[]) => /\?["”')\s]*$/.test(scenes.at(-1)?.line ?? '?');
 /** No musket soldiers in a World War, whatever the script says. */
-const MODERN = new Set<string>(['trench', 'tank_camp', 'speaker_truck', 'trooper', 'artist', 'general']);
+const MODERN = new Set<string>(['trench', 'trench_night', 'no_mans_land', 'no_mans_night', 'officer', 'german', 'tank_camp', 'speaker_truck', 'trooper', 'artist', 'general']);
 function rightClothes<T extends Pick<SfScene, 'setting' | 'figures'>>(all: Pick<SfScene, 'setting' | 'figures'>[], scenes: T[]): T[] {
   if (!all.some((x) => MODERN.has(x.setting) || x.figures.some((f) => MODERN.has(f.role)))) return scenes;
   return scenes.map((x) => ({ ...x, figures: x.figures.map((f) => (f.role === 'soldier' ? { ...f, role: 'trooper' as const } : f)) }));
@@ -548,6 +563,44 @@ export class ShortFactoryService {
       updatedAt: at,
     });
     return test ? this.start(run.id) : run;
+  }
+
+  /** A script you bring yourself. Free: it waits, held, until you agree to the price of the fact check and the voice. */
+  own(input: OwnScript): SfRun {
+    const at = this.iso();
+    const sources = input.sources.map((s) => ({ ...s, strength: sourceStrength(s.url) }));
+    const numbers = sources.map((_, i) => i + 1);
+    const none = Object.fromEntries(SF_CRITERIA.map((c) => [c, 0])) as SfIdea['scores'];
+    const idea: SfIdea = { id: newId('sfi'), title: input.titles[0], angle: input.topic, scores: none, total: 0, sources: numbers, selected: true, notes: input.notes };
+    const why = 'Eigen script, geen score van een model.';
+    const [first, ...rest] = input.scenes;
+    const { line, ...opening } = first;
+    const hook = { text: line, why, scores: Object.fromEntries(SF_HOOK_CRITERIA.map((c) => [c, 0])) as Record<(typeof SF_HOOK_CRITERIA)[number], number> };
+    const built = this.build(idea, { titles: input.titles, hooks: [hook], openings: [opening], scenes: rest.slice(0, -1), endings: rest.slice(-1), descriptions: [input.description], hashtags: input.hashtags, thumbnailTexts: [first.text], seoScore: 0, retentionScore: 0, scoreWhy: why, why }, numbers);
+    const mode = this.deps.usage.settings().mode;
+    return this.save({
+      id: newId('sfr'),
+      order: `Eigen script: ${input.topic}`,
+      topic: input.topic,
+      count: 1,
+      language: 'en',
+      test: this.deps.demo,
+      pictures: 0,
+      mode,
+      voiceId: this.fit(mode, { pictures: 0 }, true, this.deps.demo).voice?.id,
+      style: this.style(),
+      useVoice: true,
+      status: 'review',
+      step: 'review',
+      sources,
+      ideas: [idea],
+      shorts: [{ ...built, look: input.look ?? built.look, held: true }],
+      estimate: { low: 0, high: 0, lines: [], warnings: [] },
+      log: [{ at, text: 'Eigen script toegevoegd. De feitencheck en de stem wachten op jouw akkoord.' }],
+      origin: this.deps.demo ? 'demo' : 'user',
+      createdAt: at,
+      updatedAt: at,
+    });
   }
 
   /** The voice and pictures that belong to a mode. */
