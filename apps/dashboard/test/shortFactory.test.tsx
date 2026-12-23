@@ -64,7 +64,7 @@ function show(path: string, r?: SfRun, mode: 'live' | 'demo' = 'live') {
   vi.spyOn(api, 'assets').mockResolvedValue([]);
   vi.spyOn(api, 'sfGate').mockResolvedValue({ open: false, detail: 'Doe eerst een proef met één Short.' });
   vi.spyOn(api, 'youtubeStats').mockResolvedValue({ connected: true, stats: { title: 'Chrono Mischief TV', subscribers: 0, views: 0, videoCount: 0, origin: 'external', fetchedAt: '' } } as never);
-  vi.spyOn(api, 'sfLessons').mockResolvedValue({ canRead: true, series: [{ series: 'myth', count: 4, stayed: 30, verdict: 'pause' }], rules: [{ rule: 'Toon iets vreemds.', proof: 'Bewijs.' }], own: [{ id: 'abc123', title: 'Caesar', views: 600, publishedAt: '', seconds: 42 }] });
+  vi.spyOn(api, 'sfLessons').mockResolvedValue({ canRead: true, series: [{ series: 'myth', count: 4, stayed: 30, verdict: 'pause' }], rules: [{ rule: 'Toon iets vreemds.', proof: 'Bewijs.' }], prompts: [{ name: 'Titel en omslag', does: 'Samen één belofte.' }], own: [{ id: 'abc123', title: 'Caesar', views: 600, publishedAt: '', seconds: 42 }] });
   vi.spyOn(api, 'videoAssetUrl').mockResolvedValue('blob:x');
   if (r) vi.spyOn(api, 'sfRun').mockResolvedValue(r);
   const navigate = vi.fn();
@@ -87,6 +87,7 @@ describe('Short Factory page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Cijfer invullen voor Caesar' }));
     fireEvent.change(screen.getByLabelText('Bleef kijken (%)'), { target: { value: '51.6' } });
     expect(screen.getByText(/Even stoppen/)).toBeTruthy();
+    expect(screen.getByText('Titel en omslag')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Serie'), { target: { value: 'myth' } });
     fireEvent.change(screen.getByLabelText('Gemiddeld gekeken (seconden)'), { target: { value: '29' } });
     fireEvent.click(screen.getByRole('button', { name: 'Opslaan' }));

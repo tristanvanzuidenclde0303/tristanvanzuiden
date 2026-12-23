@@ -4,7 +4,7 @@ import { cartoonArgs, mixTrack, readWav, speedUp, trimSilence, writeWav, type Ca
 import { SF_CRITERIA, SF_MAX_SEC, SF_MIN_SEC, SF_TOPICS, captionsFor, shortDuration, shortReport, tempoFor, type SfRun, type SfSetting } from '@sbos/types';
 import { createApp } from '../src/app';
 import { ownScriptSchema, ideaProblem, ideaTotal, jsonIn, readOrder, sourceStrength } from '../src/services/shortFactory';
-import { derivedChecks, dutchWords, historyShorts, isWeak, lostAt, openingProblem, seriesScores, studyOf, whatWorks } from '../src/services/shortFactoryRules';
+import { GROWTH_PROMPTS, derivedChecks, dutchWords, historyShorts, isWeak, lostAt, openingProblem, seriesScores, studyOf, whatWorks } from '../src/services/shortFactoryRules';
 import { NOW, startServer } from './helpers';
 import { approved, dir, draw, engine, judged, liveApp, scriptFor, scripted, voice } from './shortFactoryHelpers';
 
@@ -290,6 +290,21 @@ describe('Short Factory: live order with a scripted model', () => {
     app.close();
   });
 
+  it('keeps every title together with its own cover, also after the facts are corrected', async () => {
+    const eight = [1, 2, 3, 4, 5, 6, 7, 8];
+    let checks = 0;
+    const { app } = liveApp((req) => {
+      if (/MAKE THIS SHORT/.test(req.prompt)) return JSON.stringify({ ...scriptFor('Loki'), titles: eight.map((n) => `Titel ${n}`), covers: eight.map((n) => ({ text: `COVER ${n}`, picture: `Beeld ${n}` })) });
+      if (/strict fact checker/.test(req.system ?? '')) return JSON.stringify({ issues: checks++ ? [] : ['titel 1 klopt niet'], claims: [], jokes: [], strongest: 1, summary: 'Goed.' });
+      if (/CORRECT THE FACTS/.test(req.prompt)) return JSON.stringify({ lines: [], titles: eight.map((n) => `Beter ${n}`), descriptions: ['a', 'b', 'c'] });
+      return undefined;
+    });
+    const run = await approved(app, { count: 1 });
+    expect(run.shorts[0]).toMatchObject({ thumbnailText: 'COVER 1', titles: eight.map((n) => `Beter ${n}`) });
+    expect(app.shortFactory.choose(run.id, run.shorts[0].id, { titleIndex: 3 }).shorts[0]).toMatchObject({ titleIndex: 3, thumbnailText: 'COVER 4' });
+    app.close();
+  });
+
   it('keeps jokes apart from facts, but not a joke with a number', async () => {
     const check = (jokes: string[], issues: string[] = []) => (req: { system?: string }) =>
       /strict fact checker/.test(req.system ?? '') ? JSON.stringify({ issues, claims: [{ text: 'Er was een oorlog.', kind: 'fact', sources: [1] }], jokes, strongest: 1, summary: 'Goed.' }) : undefined;
@@ -303,7 +318,10 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(funny.facts).toMatchObject({ state: 'ok', issues: [], claims: [{ kind: 'fact' }, { text: 'De rat zucht.', kind: 'joke', sources: [] }] });
     const script = funny.asked.find((r) => /MAKE THIS SHORT/.test(r.prompt))!;
     expect(script.system).toMatch(/stand-up comedian/);
-    expect(script.prompt).toMatch(/at most 9 words[\s\S]*titles of at most 50 characters[\s\S]*3 descriptions/);
+    expect(script.prompt).toMatch(/at most 9 words[\s\S]*8 titles of at most 50 characters[\s\S]*3 descriptions/);
+    // The five growth prompts go along.
+    for (const part of ['script', 'hook', 'cover', 'description'] as const) expect(script.prompt).toContain(GROWTH_PROMPTS[part].en);
+    expect(funny.asked.find((r) => /12 different ideas/.test(r.prompt))!.prompt).toContain(GROWTH_PROMPTS.idea.en);
     expect((await facts(check(['De ridder betaalde 40 munten.']))).facts).toMatchObject({ state: 'issues', issues: [expect.stringMatching(/Grap met een getal/)], claims: [{ kind: 'fact' }] });
     // A real mistake still counts, however funny the rest is.
     expect((await facts(check(['De rat zucht.'], ['scène 2: staat niet in de bron']))).facts.state).toBe('issues');

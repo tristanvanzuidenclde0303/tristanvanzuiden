@@ -27,11 +27,16 @@ const play = (s: SfScene, look?: SfLook) => {
 };
 
 describe('the cartoon', () => {
-  it('draws every place, role, action, feeling and prop from start to end', () => {
+  it('draws every place with every camera from start to end', () => {
     for (const setting of SF_SETTINGS) for (const camera of SF_CAMERAS) expect(play(scene({ setting, camera }))).toBeGreaterThan(100);
+  });
+
+  it('draws every role, action, feeling and prop from start to end', () => {
     for (const role of SF_ROLES) for (const expression of SF_EXPRESSIONS) play(scene({ figures: [fig({ role, expression })] }));
     for (const action of SF_ACTIONS) for (const setting of ['window', 'falling'] as const) play(scene({ setting, sfx: 'thud', figures: [fig({ action }), fig({ role: 'noble', action: 'push', side: 'right' })] }));
     for (const prop of SF_PROPS) play(scene({ figures: [fig({ prop })] }));
+    // Horses have a gait of their own.
+    for (const role of ['mare', 'stallion', 'foal'] as const) for (const action of ['run', 'walk', 'push', 'jump', 'talk'] as const) play(scene({ setting: 'horse_chase', camera: 'close_up', figures: [fig({ role, action })] }));
     // The veil only hangs at the feast, and lifts there.
     for (const expression of ['happy', 'burning'] as const) play(scene({ setting: 'feast_hall', figures: [fig({ role: 'bride', expression })] }));
   });

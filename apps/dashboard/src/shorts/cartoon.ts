@@ -648,7 +648,127 @@ const SETTINGS: Record<SfSetting, (c: Ctx, t: number) => void> = {
     flame(c, 540, 706, t + 0.6, 2.6);
     shape(c, '#3a3644', () => (c.moveTo(440, 694), c.lineTo(640, 694), c.quadraticCurveTo(610, 780, 540, 780), c.quadraticCurveTo(470, 780, 440, 694)), 7);
   },
+  price_sky: (c, t) => {
+    SETTINGS.asgard(c, t);
+    // Sun and moon hear that they are for sale.
+    [[210, '#ffc928', 0], [870, '#dfe6f5', 1.3]].forEach(([x0, col, ph]) => {
+      const x = +x0;
+      const y = 590 + 12 * Math.sin(t * 1.6 + +ph);
+      if (!ph)
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * TAU + t * 0.3;
+          limb(c, '#ff9f1c', 14, [x + Math.cos(a) * 146, y + Math.sin(a) * 146, x + Math.cos(a) * 178, y + Math.sin(a) * 178]);
+        }
+      shape(c, col as string, () => oval(c, x, y, 122), 8);
+      if (ph) flat(c, '#b9c3da', () => (oval(c, x - 66, y + 58, 22), c.moveTo(x + 88, y + 54), oval(c, x + 68, y + 54, 20), c.moveTo(x + 24, y - 88), oval(c, x + 4, y - 88, 20)));
+      [-1, 1].forEach((k) => {
+        shape(c, '#ffffff', () => oval(c, x + k * 40, y - 16, 28, 34), 6);
+        flat(c, INK, () => oval(c, x + k * 40 + (ph ? -8 : 8), y - 10, 10, 12));
+      });
+      shape(c, '#5a1420', () => oval(c, x, y + 52, 20, 16 + 5 * Math.sin(t * 5 + +ph)), 6);
+      c.save();
+      c.translate(x, y + 84);
+      c.rotate(0.16 * Math.sin(t * 2.4 + +ph) + (ph ? 0.2 : -0.2));
+      limb(c, '#8a5a34', 6, [0, 0, 0, 46]);
+      shape(c, '#d8392f', () => c.roundRect(-84, 44, 168, 84, 14), 7);
+      c.font = `800 52px ${FONT}`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = '#ffffff';
+      c.fillText('SOLD?', 0, 88);
+      c.restore();
+    });
+  },
+  wall_build: (c, t) => {
+    SETTINGS.giant_land(c, t);
+    stones(c, -260, 620, 3);
+    stones(c, 620, 1340, 5);
+    // Scaffolding, with a rope that swings.
+    [600, 760, 920].forEach((x) => limb(c, '#8a5a34', 16, [x, GROUND, x, 690]));
+    [820, 1010].forEach((y) => limb(c, '#a8703f', 16, [570, y, 960, y]));
+    limb(c, '#c9a25c', 8, [840, 700, 840 + 20 * Math.sin(t * 1.6), 860]);
+  },
+  wall_gate: (c, t) => {
+    flat(c, '#fff3b8', () => oval(c, 540, 860, 300));
+    [[430, 380], [650, 460]].forEach(([x, h]) => {
+      shape(c, '#e0b040', () => c.rect(x - 70, GROUND - h, 140, h), 7);
+      shape(c, '#b9822a', () => poly(c, [x - 96, GROUND - h, x, GROUND - h - 130, x + 96, GROUND - h]), 7);
+    });
+    stones(c, -260, 330, 9);
+    stones(c, 750, 1340, 9);
+    // The hole where a gate should be, with an arrow in case somebody missed it.
+    [330, 750].forEach((x) => shape(c, '#a7b1c4', () => c.roundRect(x - 34, 640, 68, GROUND - 640, 10), 8));
+    shape(c, '#a7b1c4', () => (c.moveTo(280, 660), c.quadraticCurveTo(540, 380, 800, 660), c.lineTo(716, 700), c.quadraticCurveTo(540, 510, 364, 700), c.closePath()), 8);
+    const y = 690 + 22 * Math.sin(t * 5);
+    shape(c, '#d8392f', () => poly(c, [512, y, 568, y, 568, y + 90, 612, y + 90, 540, y + 170, 468, y + 90, 512, y + 90]), 8);
+  },
+  horse_meet: (c, t) => {
+    night(c);
+    flat(c, '#24406a', () => [90, 420, 760, 1060].forEach((x, i) => (c.moveTo(x + 330, GROUND), oval(c, x, GROUND, 330, 260 + i * 20))));
+    [[-30, 1.25], [250, 0.85], [820, 0.9], [1110, 1.3]].forEach(([x, s]) => tree(c, x, s, '#1f5a52'));
+    // Moonlight picks out exactly the wrong horse.
+    flat(c, 'rgb(255 243 196 / 0.24)', () => poly(c, [820, 480, 900, 480, 1080, GROUND + 60, 480, GROUND + 60]));
+    for (let i = 0; i < 16; i++) flat(c, `rgb(255 236 140 / ${0.45 + 0.45 * Math.sin(t * 2.4 + i * 1.9)})`, () => oval(c, ((i * 173) % 1060) + 26 * Math.sin(t * 0.7 + i), 720 + ((i * 97) % 520) + 18 * Math.sin(t * 0.9 + i * 2), 8));
+  },
+  horse_chase: (c, t) => {
+    night(c);
+    // Three layers at three speeds: the forest flies past.
+    const strip = (speed: number, gap: number, draw: (x: number, i: number) => void) => {
+      const n = Math.ceil(1900 / gap);
+      const first = Math.floor((t * speed) / gap);
+      for (let i = first; i <= first + n; i++) draw(i * gap - t * speed - 400, i);
+    };
+    strip(70, 420, (x, i) => flat(c, '#2b4a7c', () => oval(c, x, GROUND, 330, 230 + (((i * 7) % 5) + 5) % 5 * 24)));
+    strip(230, 260, (x, i) => tree(c, x, 0.72 + (((i * 5) % 4) + 4) % 4 * 0.09, '#27605f'));
+    strip(560, 520, (x, i) => tree(c, x, 1.25 + (((i * 3) % 3) + 3) % 3 * 0.12, '#1b4a48'));
+  },
+  horse_chase_man: (c, t) => {
+    SETTINGS.horse_chase(c, t);
+    // The builder never gives up. He never gets closer either.
+    c.save();
+    c.translate(130 + 22 * Math.sin(t * 0.9), 985);
+    c.scale(0.44, 0.44);
+    c.translate(0, -GROUND);
+    const air = AIR;
+    AIR = undefined;
+    figure(c, { role: 'builder', expression: 'shocked', action: 'panic', side: 'left', prop: 'none' }, 0, 1, false, t, 'horse_chase_man', false);
+    AIR = air;
+    c.restore();
+  },
+  stable: (c, t) => {
+    flat(c, '#9a6236', () => c.rect(-300, -100, SF_WIDTH + 600, GROUND + 100));
+    for (let x = -2; x < 11; x++) flat(c, '#7f4d28', () => c.rect(x * 124, -100, 9, GROUND + 100));
+    shape(c, '#8fd0f5', () => c.roundRect(380, 540, 320, 270, 150), 12);
+    ['#d8392f', '#f2cf3a', '#4f9a4c', '#2f6db3'].forEach((col, i) => {
+      c.beginPath();
+      c.arc(540, 830, 190 - i * 22, 1.12 * Math.PI, 1.88 * Math.PI);
+      c.lineWidth = 23;
+      c.strokeStyle = aired(col);
+      c.stroke();
+    });
+    limb(c, '#6b4428', 16, [540, 548, 540, 804]);
+    [-300, 700].forEach((x) => shape(c, '#6b4428', () => c.rect(x, 960, 680, 34), 7));
+    [[130, 1], [950, -1]].forEach(([x, k]) => {
+      limb(c, '#3a2a1c', 9, [x, 420, x + 14 * k * Math.sin(t * 1.5), 560]);
+      shape(c, YELLOW, () => c.roundRect(x - 36 + 14 * k * Math.sin(t * 1.5), 556, 72, 98, 18), 8);
+      flame(c, x + 14 * k * Math.sin(t * 1.5), 640, t, 0.9);
+    });
+    [[60, 210], [1010, 230]].forEach(([x, w]) => {
+      solid(c, '#e8bd4a', () => (c.moveTo(x - w, GROUND), c.quadraticCurveTo(x - w * 0.6, 1130, x, 1120), c.quadraticCurveTo(x + w * 0.7, 1130, x + w, GROUND), c.closePath()), () => c.rect(x - w, 1240, w * 2, 80));
+      for (let i = 0; i < 9; i++) limb(c, '#fbe08a', 7, [x - w * 0.6 + i * w * 0.15, 1240 - (i % 3) * 30, x - w * 0.5 + i * w * 0.15, 1205 - (i % 3) * 30]);
+    });
+  },
 };
+
+/** A wall of big rough blocks, wavy at the end that is not finished. */
+function stones(c: Ctx, from: number, to: number, rows: number) {
+  for (let r = 0; r < rows; r++) {
+    const y = GROUND - 78 * (r + 1);
+    for (let x = from - (r % 2) * 66, i = 0; x < to - 20; x += 132, i++)
+      shape(c, ['#8d99b0', '#9faabf', '#7f8ba3'][(i * 2 + r) % 3], () => c.roundRect(Math.max(from, x), y, Math.min(132, to - x, x + 132 - from), 78, 14), 6);
+  }
+  flat(c, '#f3f8ff', () => c.roundRect(from, GROUND - 78 * rows - 14, to - from, 26, 13));
+}
 
 /** An ocean liner seen from the side, middle of the waterline at (0,0). White is the hospital ship. */
 function liner(c: Ctx, x: number, y: number, s: number, rot = 0, white = false, lit = false) {
@@ -866,6 +986,14 @@ const FRONTS: Partial<Record<SfSetting, (c: Ctx, t: number) => void>> = {
       flat(c, INK, () => oval(c, x + 114, h - 74, 7));
     });
   },
+  horse_chase: (c, t) => {
+    // Grass and dust shoot past in front of the hooves.
+    for (let i = 0; i < 9; i++) {
+      const x = 1400 - ((i * 211 + t * 1150) % 1800);
+      shape(c, '#2f7a5e', () => poly(c, [x - 46, 1440, x - 34, 1366, x - 8, 1420, x + 6, 1340, x + 22, 1420, x + 52, 1372, x + 58, 1440]), 6);
+    }
+  },
+  horse_chase_man: (c, t) => FRONTS.horse_chase!(c, t),
   lifeboat: (c, t) => lifeboat(c, t, '#2f7fb0'),
   lifeboat_night: (c, t) => lifeboat(c, t, '#16305a'),
   propellers: (c, t) => lifeboat(c, t, '#2f7fb0'),
@@ -953,10 +1081,10 @@ function lifeboat(c: Ctx, t: number, water: string) {
 }
 
 const AFLOAT = new Set<SfSetting>(['sea', 'longship', 'falling', 'lifeboat', 'lifeboat_night', 'sinking_ship', 'propellers', 'cargo_sinking', 'raft', 'raft_ship', 'raft_fish', 'raft_plane', 'raft_sunset', 'raft_rescue']);
-const OUTSIDE = new Set<SfSetting>(['ship_deck', 'ship_rammed', 'iceberg_night', 'castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night', 'asgard', 'giant_land', 'goat_cart']);
-const FLOOR: Partial<Record<SfSetting, string>> = { battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236', theater: '#d8c49a', chariot_race: '#c49a5e', no_mans_land: '#e6eef6', no_mans_night: '#7f90b5', trench_night: '#5d4029', asgard: '#e9d9a6', giant_land: '#dfe9f3', goat_cart: '#dfe9f3', feast_hall: '#6b4428', giant_throne: '#7fa9c6', navy_office: '#8f9bb0', ship_deck: '#b98550', ship_rammed: '#b98550', iceberg_night: '#7a5a3c', ship_cabin: '#7d2f36' };
+const OUTSIDE = new Set<SfSetting>(['ship_deck', 'ship_rammed', 'iceberg_night', 'castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night', 'asgard', 'giant_land', 'goat_cart', 'price_sky', 'wall_build', 'wall_gate', 'horse_meet', 'horse_chase', 'horse_chase_man']);
+const FLOOR: Partial<Record<SfSetting, string>> = { battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236', theater: '#d8c49a', chariot_race: '#c49a5e', no_mans_land: '#e6eef6', no_mans_night: '#7f90b5', trench_night: '#5d4029', asgard: '#e9d9a6', giant_land: '#dfe9f3', goat_cart: '#dfe9f3', feast_hall: '#6b4428', giant_throne: '#7fa9c6', navy_office: '#8f9bb0', ship_deck: '#b98550', ship_rammed: '#b98550', iceberg_night: '#7a5a3c', ship_cabin: '#7d2f36', price_sky: '#e9d9a6', wall_build: '#dfe9f3', wall_gate: '#cfe0c0', horse_meet: '#2f6a5a', horse_chase: '#2f6a5a', horse_chase_man: '#2f6a5a', stable: '#c99a55' };
 /** A little colour of its own for every kind of place. */
-const TINT: Partial<Record<SfSetting, string>> = { castle: '#1b2547', throne_room: '#38173a', village: '#1c2a45', church: '#1b2150', battlefield: '#3b1f22', market: '#2c2348', courtroom: '#2d2030', street: '#1a2a48', forest: '#12302e', sea: '#15304f', desert: '#40291a', rome: '#33244a', egypt: '#40291f', laboratory: '#1b2c33', dung_heap: '#1a2a4a', road: '#1b2f55', trench: '#26364f', longship: '#1f4468', arena: '#3a6ea0', temple: '#3f78ab', tank_camp: '#22364a', pirate_ship: '#1f4468', island: '#2a5f86', speaker_truck: '#22364a', theater: '#33244a', chariot_race: '#3a6ea0', no_mans_land: '#6f94b8', no_mans_night: '#16244a', trench_night: '#16244a', asgard: '#3a6ea0', giant_land: '#2d4a70', goat_cart: '#2d4a70', feast_hall: '#2b1d18', giant_throne: '#1b2f48', ship_deck: '#2a5f86', ship_rammed: '#2a5f86', iceberg_night: '#16244a', lifeboat: '#2a5f86', lifeboat_night: '#16244a', sinking_ship: '#2a5f86', propellers: '#2a5f86' };
+const TINT: Partial<Record<SfSetting, string>> = { castle: '#1b2547', throne_room: '#38173a', village: '#1c2a45', church: '#1b2150', battlefield: '#3b1f22', market: '#2c2348', courtroom: '#2d2030', street: '#1a2a48', forest: '#12302e', sea: '#15304f', desert: '#40291a', rome: '#33244a', egypt: '#40291f', laboratory: '#1b2c33', dung_heap: '#1a2a4a', road: '#1b2f55', trench: '#26364f', longship: '#1f4468', arena: '#3a6ea0', temple: '#3f78ab', tank_camp: '#22364a', pirate_ship: '#1f4468', island: '#2a5f86', speaker_truck: '#22364a', theater: '#33244a', chariot_race: '#3a6ea0', no_mans_land: '#6f94b8', no_mans_night: '#16244a', trench_night: '#16244a', asgard: '#3a6ea0', giant_land: '#2d4a70', goat_cart: '#2d4a70', feast_hall: '#2b1d18', giant_throne: '#1b2f48', ship_deck: '#2a5f86', ship_rammed: '#2a5f86', iceberg_night: '#16244a', lifeboat: '#2a5f86', lifeboat_night: '#16244a', price_sky: '#3a6ea0', wall_build: '#2d4a70', wall_gate: '#3a6ea0', horse_meet: '#16244a', horse_chase: '#16244a', horse_chase_man: '#16244a', stable: '#2b1d18', sinking_ship: '#2a5f86', propellers: '#2a5f86' };
 
 // ---- figures ----
 interface Pose {
@@ -1146,6 +1274,11 @@ const LOOKS: Record<SfRole, Look> = {
   violet: { body: '#2f4a7a', trim: '#f4f1e8' },
   captain: { body: '#2b3550', trim: '#1d2438' },
   castaway: { body: '#fbf8f0', trim: '#3f6f9f' },
+  trickster: { body: '#3d8f7a', trim: '#2a2230' },
+  builder: { body: '#7d6a8f', trim: '#4e4060' },
+  mare: { body: '#f6efe2', trim: '#2a2230' },
+  stallion: { body: '#a35a2a', trim: '#2b1a12' },
+  foal: { body: '#aab4c4', trim: '#5d667a' },
   chicken: { body: '#f6f0e2', trim: '#ddd2b8', skin: '#f6f0e2' },
   gull: { body: '#aebccb', trim: '#7f8fa3', skin: '#ffffff' },
   cow: { body: '#7c8a5a', trim: '#4e5a34', skin: '#f3ede2' },
@@ -1155,9 +1288,11 @@ const LOOKS: Record<SfRole, Look> = {
   rat: { body: '#5a5366', trim: '#3a3544', skin: '#a9a3b5' },
 };
 /** A giant towers over the others, the bride is broad for a bride. */
-const BUILD: Partial<Record<SfRole, number>> = { giant: 1.17, thor: 1.06, bride: 1.06 };
+const BUILD: Partial<Record<SfRole, number>> = { giant: 1.17, thor: 1.06, bride: 1.06, builder: 1.05, stallion: 1.08, mare: 0.96, foal: 0.84 };
 const ANIMALS = new Set<SfRole>(['pig', 'chicken', 'gull', 'cow', 'horse', 'dog', 'cat', 'rat']);
 
+/** Drawn from the side, on four legs. The foal has more. */
+const QUADS = new Set<SfRole>(['mare', 'stallion', 'foal']);
 const BIRDS = new Set<SfRole>(['chicken', 'gull']);
 
 /** Behind the head: hair, ears, veils. Head centre is (0,0), radius 130. */
@@ -1169,7 +1304,7 @@ function backOfHead(c: Ctx, role: SfRole, skin: string) {
   if (role === 'longhair') shape(c, '#d9a83c', () => c.roundRect(-150, -110, 300, 260, 100));
   if (role === 'thor' || role === 'bride') shape(c, '#c4481f', () => poly(c, [-120, -70, -186, -58, -146, -10, -190, 40, -140, 66, -160, 130, -90, 120, 90, 120, 160, 130, 140, 66, 190, 40, 146, -10, 186, -58, 120, -70]));
   if (role === 'bride') shape(c, '#ffffff', () => (c.moveTo(0, -178), c.quadraticCurveTo(-190, -170, -206, 60), c.quadraticCurveTo(-216, 220, -250, 300), c.lineTo(250, 300), c.quadraticCurveTo(216, 220, 206, 60), c.quadraticCurveTo(190, -170, 0, -178)));
-  if (role === 'loki') shape(c, '#2a2230', () => c.roundRect(-150, -110, 300, 250, 90));
+  if (role === 'loki' || role === 'trickster') shape(c, '#2a2230', () => c.roundRect(-150, -110, 300, 250, 90));
   if (role === 'freyja') (shape(c, '#e6bb4a', () => c.roundRect(-152, -112, 304, 240, 110)), [-1, 1].forEach((k) => [0, 1, 2, 3].forEach((i) => shape(c, '#e6bb4a', () => oval(c, k * 138, 110 + i * 46, 34 - i * 3, 30)))));
   // Thick hair: it saved her skull, she joked.
   if (role === 'violet') shape(c, '#8a4a24', () => (c.roundRect(-162, -124, 324, 258, 120), c.moveTo(66, -170), oval(c, 0, -170, 66, 54)));
@@ -1341,6 +1476,17 @@ function frontOfHead(c: Ctx, role: SfRole) {
           flat(c, '#e8b92e', () => oval(c, x, y, 10));
         });
       }
+      break;
+    case 'trickster':
+      shape(c, '#2a2230', () => (c.moveTo(-134, 10), c.quadraticCurveTo(-156, -160, 0, -160), c.quadraticCurveTo(156, -160, 134, 10), c.quadraticCurveTo(110, -70, 30, -90), c.quadraticCurveTo(-40, -50, -134, 10)));
+      shape(c, '#2a2230', () => (c.moveTo(-6, -150), c.quadraticCurveTo(20, -226, 84, -206), c.quadraticCurveTo(50, -186, 62, -140), c.closePath()), 7);
+      shape(c, '#e8b92e', () => (c.moveTo(-138, -56), c.quadraticCurveTo(0, -136, 138, -56), c.lineTo(136, -32), c.quadraticCurveTo(0, -108, -136, -32), c.closePath()), 6);
+      shape(c, '#2a2230', () => (c.moveTo(-30, 104), c.lineTo(30, 104), c.lineTo(0, 176), c.closePath()), 7);
+      break;
+    case 'builder':
+      shape(c, '#5d4a3a', () => (c.moveTo(-130, 14), c.lineTo(-124, 120), c.lineTo(-70, 176), c.lineTo(-34, 150), c.lineTo(0, 206), c.lineTo(34, 150), c.lineTo(70, 176), c.lineTo(124, 120), c.lineTo(130, 14), c.quadraticCurveTo(84, 104, 0, 104), c.quadraticCurveTo(-84, 104, -130, 14)));
+      shape(c, '#5d4a3a', () => [-1, 1].forEach((k) => (c.moveTo(0, 34), c.quadraticCurveTo(k * 50, 16, k * 92, 50), c.quadraticCurveTo(k * 46, 62, 0, 50))), 6);
+      shape(c, '#4e4060', () => (c.moveTo(-146, -16), c.quadraticCurveTo(-160, -196, 0, -196), c.quadraticCurveTo(160, -196, 146, -16), c.quadraticCurveTo(110, -92, 0, -92), c.quadraticCurveTo(-110, -92, -146, -16)));
       break;
     case 'loki':
       shape(c, '#2a2230', () => (c.moveTo(-134, 10), c.quadraticCurveTo(-150, -156, 0, -156), c.quadraticCurveTo(150, -156, 134, 10), c.quadraticCurveTo(110, -70, 30, -90), c.quadraticCurveTo(-40, -50, -134, 10)));
@@ -1779,13 +1925,205 @@ function motion(c: Ctx, f: SfFigure, p: Pose, t: number, setting: SfSetting) {
   if (f.action === 'fall' && hit > 0 && hit < 0.6) for (let i = 0; i < 8; i++) flat(c, `rgb(225 215 190 / ${0.75 * (1 - hit / 0.6)})`, () => oval(c, (i - 3.5) * (50 + hit * 190), -20 - hit * 170 * (1 - Math.abs(i - 3.5) / 5), 34 + hit * 60));
 }
 
+/** Middle of a horse's head, in the units of the figure. */
+const HORSE_HEAD = { x: 128, y: -452 };
+const gait = (f: SfFigure, t: number) => {
+  const fast = f.action === 'run';
+  const rate = fast ? 2.3 : f.action === 'walk' ? 1.1 : f.action === 'push' ? 0.9 : 0;
+  const a = TAU * rate * t;
+  const hop = f.action === 'jump' || f.action === 'cheer' || f.action === 'dance' ? Math.abs(Math.sin(TAU * 0.95 * t)) : 0;
+  return { fast, rate, a, hop, y: fast ? -34 - 34 * Math.sin(a) : -hop * 110, rot: fast ? 0.085 * Math.cos(a) : f.action === 'push' ? 0.1 + 0.02 * Math.sin(a * 2) : hop ? -0.1 * Math.cos(TAU * 0.95 * t) * hop : 0, x: fast ? 26 * Math.sin(t * 1.3) : 0 };
+};
+
+/** A horse from the side, looking right. Neck, legs, mane and tail each keep their own time. */
+function horse(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: number, setting: SfSetting) {
+  const { body, trim } = LOOKS[f.role];
+  const g = gait(f, t);
+  const foal = f.role === 'foal';
+  const love = f.role === 'stallion' && f.expression === 'happy';
+  const far = mix(body, '#1a1230', 0.32);
+  const stretch = 1 + 0.12 * Math.exp(-t * 8) * Math.cos(t * 20) + 0.012 * Math.sin(t * 2.4);
+  c.save();
+  c.translate(x, GROUND + 6);
+  c.scale(size, size);
+  flat(c, 'rgb(0 0 0 / 0.36)', () => oval(c, g.x, 6, 230 + g.y * 0.5, 24));
+  if (flip) c.scale(-1, 1);
+  if (g.fast)
+    for (let i = 0; i < 6; i++) {
+      const k = (t * 2.3 + i / 6) % 1;
+      flat(c, `rgb(226 214 190 / ${0.6 * (1 - k)})`, () => oval(c, -150 - k * 240, -14 - k * 70 - (i % 2) * 14, 18 + k * 42));
+    }
+  if (f.action === 'push') {
+    // The rock, the sled and the man who does nothing.
+    c.save();
+    c.translate(5 * Math.sin(g.a), 4 * Math.sin(g.a * 2));
+    limb(c, '#c9a25c', 13, [-300, -70, -190, -150, -40, -210]);
+    limb(c, '#6b4428', 26, [-640, -22, -300, -22]);
+    solid(c, '#8d99b0', () => poly(c, [-640, -40, -668, -190, -590, -330, -440, -372, -330, -290, -296, -150, -320, -40]), () => c.rect(-700, -150, 460, 130));
+    limb(c, '#6b7690', 8, [-560, -250, -520, -200, -540, -140]);
+    c.translate(-480, -352);
+    c.scale(0.56, 0.56);
+    c.translate(0, -GROUND - 6);
+    figure(c, { role: 'builder', expression: 'smug', action: 'point', side: 'left', prop: 'none' }, 0, 1, false, t, setting, false);
+    c.restore();
+  }
+  c.translate(g.x, g.y);
+  c.translate(-20, -230);
+  c.rotate(g.rot);
+  c.translate(20, 230);
+  c.scale(2 - stretch, stretch);
+
+  const leg = (hip: number, phase: number, col: string) => {
+    const s = Math.sin(g.a + phase);
+    const lift = Math.max(0, Math.cos(g.a + phase));
+    const tuck = g.hop * 60;
+    const reach = g.fast ? 118 : g.rate ? 46 : 0;
+    const fx = hip + reach * s + (hip > -20 ? tuck : -tuck) * 0.7;
+    const fy = -18 - (g.fast ? 92 : g.rate ? 34 : 0) * lift - tuck * 0.5;
+    // The knee points forward in front and backward behind.
+    const bend = (hip > -20 ? 1 : -1) * (10 + (g.fast ? 52 : 22) * lift);
+    limb(c, col, 40, [hip, -180, (hip + fx) / 2 + bend, (-180 + fy) / 2, fx, fy]);
+    shape(c, '#2a2018', () => c.roundRect(fx - 27, fy - 8, 58, 28, 9), 7);
+  };
+  /** All eight at once, one after the other: nobody may miss them. */
+  const little = (n: number, col: string) => {
+    const k = n - 3.5;
+    const wave = TAU * 1.3 * t - n * 0.8;
+    const still = f.action === 'idle' || f.action === 'talk' ? 0.35 : 1;
+    const fx = k * 56 - 24 + 20 * still * Math.sin(wave) - g.hop * k * 8;
+    const fy = -18 - 46 * still * Math.max(0, Math.cos(wave));
+    limb(c, col, 24, [k * 38 - 24, -170, k * 50 - 24 + 14, (-170 + fy) / 2, fx, fy]);
+    shape(c, '#2a2018', () => c.roundRect(fx - 19, fy - 8, 42, 26, 9), 7);
+  };
+  if (foal) [1, 3, 4, 6].forEach((n) => little(n, far));
+  else [-104, 78].forEach((h, i) => leg(h, (h > -20 ? 0.5 : 3.5) + i * 0.4, far));
+  // Tail
+  const wag = (g.fast ? 0.35 : 1) * 34 * Math.sin(t * 3.4);
+  const flow = g.fast ? 1 : 0;
+  shape(c, trim, () => (c.moveTo(-150, -286), c.quadraticCurveTo(-250, -330 - 20 * flow, -290 - 70 * flow, -150 - 150 * flow + wag), c.quadraticCurveTo(-230 - 40 * flow, -170 - 70 * flow + wag, -200, -70 - 170 * flow + wag * 0.6), c.quadraticCurveTo(-190, -190, -140, -226), c.closePath()));
+  // Body and neck are one shape, so no line runs through the shoulder.
+  const nod = 0.05 * Math.sin(t * 2.1) + (g.fast ? 0.09 * Math.sin(g.a + 0.8) : 0) + (f.action === 'push' ? 0.12 : 0);
+  solid(c, body, () => {
+    c.moveTo(-160, -276);
+    c.quadraticCurveTo(-60, -318, 20, -292);
+    c.quadraticCurveTo(66, -340, 72, -420);
+    c.lineTo(178, -400);
+    c.quadraticCurveTo(170, -290, 124, -210);
+    c.quadraticCurveTo(80, -138, -30, -144);
+    c.quadraticCurveTo(-150, -132, -176, -186);
+    c.quadraticCurveTo(-190, -240, -160, -276);
+  }, () => oval(c, -40, -130, 190, 50));
+  if (f.role === 'mare') {
+    // His green coat came along as a blanket.
+    shape(c, '#3d8f7a', () => (c.moveTo(-122, -296), c.quadraticCurveTo(-50, -316, 16, -296), c.quadraticCurveTo(24, -230, 8, -172), c.quadraticCurveTo(-60, -156, -118, -174), c.quadraticCurveTo(-134, -236, -122, -296)), 8);
+    flat(c, '#e8b92e', () => c.roundRect(-120, -196, 128, 13, 6));
+  }
+  if (foal) [0, 2, 5, 7].forEach((n) => little(n, body));
+  else [-142, 100].forEach((h, i) => leg(h, (h > -20 ? 0 : 3) + i * 0.4, body));
+  // The yellow scarf every ChronoMischief figure wears.
+  shape(c, YELLOW, () => poly(c, [66, -352, 176, -330, 166, -284, 54, -308]), 8);
+  shape(c, YELLOW, () => poly(c, [66, -310, 108, -300, 84 - 60 * flow, -214 - 40 * flow + 12 * Math.sin(t * 7), 34 - 60 * flow, -230 - 50 * flow + 12 * Math.sin(t * 7)]), 7);
+
+  // Head: big and round, like everybody on this channel.
+  c.save();
+  c.translate(HORSE_HEAD.x, HORSE_HEAD.y);
+  c.rotate(nod);
+  const sway = 12 * Math.sin(t * 4.2);
+  shape(c, trim, () => (c.moveTo(20, -128), c.quadraticCurveTo(-110, -150, -130 - 60 * flow, -40 + sway), c.quadraticCurveTo(-90, -30, -150 - 60 * flow, 60 + sway), c.quadraticCurveTo(-90, 60, -110 - 40 * flow, 140 + sway * 0.6), c.quadraticCurveTo(-40, 120, -30, 40), c.closePath()));
+  [-38, 44].forEach((ex, i) => shape(c, i ? body : far, () => (c.moveTo(ex - 26, -92), c.quadraticCurveTo(ex - 22, -168, ex + 8 + 5 * Math.sin(t * 5 + i), -190), c.quadraticCurveTo(ex + 40, -150, ex + 30, -88), c.closePath()), 8));
+  solid(c, body, () => oval(c, 0, -20, 112, 104), () => oval(c, -96, 10, 60, 100));
+  const muzzle = mix(body, f.role === 'stallion' ? '#f3c9a2' : '#e7a9a0', 0.5);
+  const talk = f.action === 'talk' || f.expression === 'shocked' || f.expression === 'scared' ? Math.max(0.25, speak(t)) : love || f.action === 'cheer' || (f.expression === 'happy' && f.action !== 'idle') ? 0.5 + 0.2 * Math.sin(t * 5) : 0;
+  if (talk) shape(c, '#5a1420', () => oval(c, 72, 84, 50, 14 + 34 * talk), 8);
+  shape(c, muzzle, () => oval(c, 84, 46, 84, 56, 0.08));
+  flat(c, INK, () => (oval(c, 122, 28, 9, 12), c.moveTo(94, 24), oval(c, 86, 24, 8, 11)));
+  if (!talk) {
+    c.beginPath();
+    c.moveTo(48, 70);
+    c.quadraticCurveTo(90, f.expression === 'happy' || f.expression === 'smug' ? 96 : 66, 136, 58);
+    c.lineWidth = 9;
+    c.lineCap = 'round';
+    c.strokeStyle = INK;
+    c.stroke();
+  }
+  if (love) {
+    // Tongue out, brain off.
+    shape(c, '#ff7b89', () => (c.moveTo(58, 98), c.lineTo(98, 96), c.quadraticCurveTo(96 - 50 * flow, 168, 66 - 60 * flow, 156 + 8 * Math.sin(t * 8)), c.closePath()), 7);
+  }
+  // The goatee of a man who should not be a horse.
+  if (f.role === 'mare') shape(c, '#2a2230', () => (c.moveTo(64, 96), c.lineTo(116, 92), c.lineTo(80 - 16 * flow, 164), c.closePath()), 7);
+  const wide = f.expression === 'shocked' || f.expression === 'scared';
+  const blink = t % 2.6 > 2.48 || f.action === 'sleep';
+  const heart = (hx: number, hy: number, r: number, line = 7) => shape(c, '#ff3b5c', () => (c.moveTo(hx, hy + r), c.bezierCurveTo(hx - r * 1.7, hy - r * 0.1, hx - r * 0.9, hy - r * 1.3, hx, hy - r * 0.35), c.bezierCurveTo(hx + r * 0.9, hy - r * 1.3, hx + r * 1.7, hy - r * 0.1, hx, hy + r)), line);
+  [[-18, 0], [56, 1]].forEach(([ex, i]) => {
+    const ey = -42;
+    if (love) return heart(ex, ey, 36 + 5 * Math.sin(t * 9 + i));
+    if (blink) return limb(c, INK, 4, [ex - 26, ey, ex + 26, ey]);
+    shape(c, '#ffffff', () => oval(c, ex, ey, wide ? 38 : 32, wide ? 48 : 40), 8);
+    flat(c, INK, () => oval(c, ex + (f.expression === 'scared' ? -12 : 10), ey + (f.expression === 'sad' ? 12 : 3), wide ? 11 : 16, wide ? 13 : 20));
+    flat(c, '#ffffff', () => oval(c, ex + (f.expression === 'scared' ? -8 : 15), ey - 6, 5));
+    if (f.expression === 'smug') shape(c, mix(body, '#7a5a8f', 0.45), () => (c.arc(ex, ey, 34, Math.PI, 0), c.closePath()), 6);
+    // Lashes make the disguise complete.
+    if (f.role === 'mare') [-1, 0, 1].forEach((k) => limb(c, INK, 1, [ex + k * 20, ey - 38, ex + k * 32, ey - 60 + Math.abs(k) * 6]));
+    else if (f.expression === 'angry') limb(c, INK, 3, [ex - 28, ey - (i ? 34 : 60), ex + 28, ey - (i ? 60 : 34)]);
+  });
+  // Forelock
+  shape(c, trim, () => (c.moveTo(-20, -126), c.quadraticCurveTo(40, -176, 66, -110), c.quadraticCurveTo(44, -96, 30, -74 + 5 * Math.sin(t * 4)), c.quadraticCurveTo(6, -92, -20, -126)), 7);
+  if (f.role === 'mare') shape(c, '#e8b92e', () => (c.moveTo(-104, -66), c.quadraticCurveTo(0, -132, 100, -78), c.lineTo(102, -58), c.quadraticCurveTo(0, -108, -108, -44), c.closePath()), 5);
+  if (f.role === 'mare' && setting === 'horse_chase') {
+    // The first picture has to say which horse is which.
+    c.save();
+    c.translate(6, -236 - 12 * Math.abs(Math.sin(t * 4)));
+    c.rotate(-nod);
+    shape(c, '#d8392f', () => poly(c, [-118, -84, 118, -84, 118, 4, 34, 4, 0, 46, -34, 4, -118, 4]), 8);
+    c.font = `800 74px ${FONT}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#ffffff';
+    c.fillText('LOKI', 0, -37);
+    c.restore();
+  }
+  if (love)
+    [0, 1, 2].forEach((i) => {
+      const k = (t * 0.6 + i / 3) % 1;
+      c.save();
+      c.globalAlpha = Math.min(1, k * 5) * (1 - k);
+      heart(-60 - 130 * k + 26 * Math.sin(k * 6 + i), -130 - 150 * k, 20 + 26 * k);
+      c.restore();
+    });
+  if (f.expression === 'scared')
+    [0, 1, 2].forEach((i) => {
+      const k = (t * 1.3 + i / 3) % 1;
+      shape(c, '#7fd0ff', () => oval(c, -90 - 90 * k, -90 - 60 * Math.sin(k * Math.PI) + i * 24, 12, 16), 5);
+    });
+  c.restore();
+  c.restore();
+}
+
 /** Where a figure's head is on the stage, so the camera can follow it. */
 function headAt(f: SfFigure, x: number, size: number, flip: boolean, t: number, setting: SfSetting) {
+  if (QUADS.has(f.role)) {
+    const g = gait(f, t);
+    return { x: x + (flip ? -1 : 1) * (HORSE_HEAD.x + 20 + g.x) * size, y: GROUND + 6 + (HORSE_HEAD.y + g.y) * size };
+  }
   const p = poseAt(f, t, setting);
   return { x: x + (flip ? -1 : 1) * (p.x + Math.sin(p.rot) * 200) * size, y: GROUND + 6 + (p.y - 250 - 202 * Math.cos(p.rot)) * size * STYLE.tall };
 }
 
 function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: number, setting: SfSetting, toOther: boolean) {
+  if (QUADS.has(f.role)) return horse(c, f, x, size, flip, t, setting);
+  if (f.role === 'builder' && f.expression === 'burning') {
+    // So angry that his disguise bursts: after a second he is the giant he always was.
+    const grow = spring((t - 1) / 0.45);
+    if (t >= 1) {
+      figure(c, { ...f, role: 'giant' }, x, size * (0.9 + 0.2 * grow), flip, t, setting, toOther);
+      const k = (t - 1) / 0.7;
+      if (k < 1) for (let i = 0; i < 12; i++) flat(c, `rgb(236 230 245 / ${0.85 * (1 - k)})`, () => oval(c, x + Math.cos(i * 2.4) * (40 + (i % 3) * 70 + 230 * k), 960 + Math.sin(i * 2.4) * (60 + (i % 3) * 90 + 230 * k), 80 + (i % 2) * 40 + 40 * k));
+      return;
+    }
+    x += 9 * Math.sin(t * 34) * Math.min(1, t);
+    f = { ...f, expression: 'angry' };
+  }
   const look = LOOKS[f.role];
   const skin = look.skin ?? SKIN;
   const p = poseAt(f, t, setting);
@@ -1938,7 +2276,8 @@ export function steadyHead(at: (t: number) => { x: number; y: number }, t: numbe
 function camera(c: Ctx, scene: SfScene, t: number, dur: number, shot: { n: number; since: number }, depth: number, first: boolean) {
   const k = ease(t / Math.max(0.1, dur));
   // The Short opens on the faces and pulls back; later wide shots come closer and lean a little.
-  const punch = (first ? 0.42 : 0.06) * (1 - ease(t / (first ? 0.7 : 0.3))) + (shot.n ? 0.14 : 0);
+  // Two horses need the whole width from the first picture on.
+  const punch = (first && scene.setting !== 'horse_chase' ? 0.42 : 0.06) * (1 - ease(t / (first ? 0.7 : 0.3))) + (shot.n ? 0.14 : 0);
   const zoom = { static: 1.02, zoom_in: 1.02 + 0.16 * k, zoom_out: 1.18 - 0.16 * k, pan_left: 1.1, pan_right: 1.1, shake: 1.06, close_up: 1.08 }[scene.camera] * 1.09 + punch;
   // One hit that dies out within half a second.
   const jolt = scene.camera === 'shake' ? 26 * Math.exp(-t * 8) : 0;
@@ -2058,8 +2397,10 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
   const cast = scene.figures.slice(0, 2).map((f, i, all) => {
     const two = all.length > 1;
     // Two figures never share a spot, whatever the script says.
+    // A horse is long and needs room; so do a sun and a moon with a price tag.
+    const room = f.role === 'mare' || f.role === 'stallion' ? 0.76 : setting === 'price_sky' ? 0.8 : 1;
     const side = two ? (i === 0 ? (all[1].side === 'left' ? 1 : -1) : all[1].side === 'left' ? -1 : 1) : { left: -0.5, center: 0, right: 0.5 }[f.side];
-    return { f, x: 540 + side * 222, size: (two ? 1.02 : 1.14) * (BUILD[f.role] ?? 1), flip: side > 0, t: ONCE.has(f.action) ? t : t + i * 0.37, two, enter: 0 };
+    return { f, x: 540 + side * (setting === 'horse_meet' ? 262 : 222) - (QUADS.has(f.role) && f.action === 'run' ? 58 : 0), size: (two ? 1.02 : 1.14) * (BUILD[f.role] ?? 1) * room, flip: side > 0 && !(QUADS.has(f.role) && ['run', 'push'].includes(f.action)), t: ONCE.has(f.action) ? t : t + i * 0.37, two, enter: 0 };
   });
   // On a plain cut they hop in from their own side; the very first picture is complete at once.
   if (opts.from && index && index % 3 === 0 && setting !== 'falling') cast.forEach((x) => (x.enter = ONCE.has(x.f.action) ? 0 : (x.flip ? 1 : -1) * 620 * (1 - spring(t / 0.42))));

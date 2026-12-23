@@ -155,6 +155,19 @@ export function Lessons() {
             </ol>
             <p className="small muted">Gezien op 23 december 2026. Dit zijn aanwijzingen, geen garantie voor views.</p>
           </details>
+          {l.prompts && (
+            <details className="sf-ideas">
+              <summary>De 5 groeiprompts</summary>
+              <ol className="sf-rules">
+                {l.prompts.map((p) => (
+                  <li key={p.name}>
+                    <strong>{p.name}</strong> <span className="small muted">{p.does}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="small muted">Worden bij elke nieuwe opdracht automatisch gebruikt. Ze helpen, maar geven geen garantie voor views.</p>
+            </details>
+          )}
           {s && (
             <details className="sf-ideas">
               <summary>Toppers en missers</summary>

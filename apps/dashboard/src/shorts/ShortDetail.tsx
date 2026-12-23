@@ -406,7 +406,15 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
               {short.titles.map((t, i) => (
                 <label key={t}>
                   <input type="radio" name="sf-title" checked={i === short.titleIndex} onChange={() => pick({ titleIndex: i })} />
-                  <span>{t}</span>
+                  <span>
+                    {t}
+                    {short.covers?.[i] && (
+                      <span className="small muted">
+                        {' '}
+                        Omslag: “{short.covers[i].text}”. {short.covers[i].picture}
+                      </span>
+                    )}
+                  </span>
                 </label>
               ))}
             </fieldset>

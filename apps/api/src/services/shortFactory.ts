@@ -73,7 +73,7 @@ import { BudgetError, PausedError, currentMode, tierFor, withUsage, type UsageSe
 import type { Load } from './costPlan';
 import type { VideoService } from './video';
 import { overlap } from './youtubeFactory';
-import { GRIP_GOOD, OPENING_RULES, STUDY_CHANNELS, studyOf, lostAt, seriesScores, derivedChecks, gripTotal, hookTotal, historyShorts, ideaProblem, ideaTotal, isWeak, mayUse, measuredChecks, policyChecks, rightsOf, whatWorks } from './shortFactoryRules';
+import { GRIP_GOOD, GROWTH_PROMPTS, OPENING_RULES, STUDY_CHANNELS, studyOf, lostAt, seriesScores, derivedChecks, gripTotal, hookTotal, historyShorts, ideaProblem, ideaTotal, isWeak, mayUse, measuredChecks, policyChecks, rightsOf, whatWorks } from './shortFactoryRules';
 import { DEMO_IDEAS, DEMO_SHORTS, DEMO_SOURCES } from './shortFactoryDemo';
 
 export { ideaProblem, ideaTotal } from './shortFactoryRules';
@@ -181,6 +181,8 @@ const sceneSchema = z.object({
   camera: oneOf(SF_CAMERAS, 'static'),
   sfx: oneOf(SF_SFX, 'none'),
 });
+/** Nice to have: a Short without them keeps its three thumbnail texts. */
+const coversSchema = z.array(z.object({ text: text(32), picture: text(240) })).optional().catch(undefined);
 const hookSchema = z.object({ text: text(160), why: text(240), scores: z.object(Object.fromEntries(SF_HOOK_CRITERIA.map((c) => [c, score5])) as Record<(typeof SF_HOOK_CRITERIA)[number], typeof score5>) });
 const openingSchema = sceneSchema.omit({ line: true });
 const tag = z.string().trim().transform((t) => `#${t.replace(/[^\p{L}\p{N}_]/gu, '').toLowerCase()}`).refine((t) => t.length > 1);
@@ -193,7 +195,8 @@ const scriptSchema = z.object({
   openings: z.array(openingSchema).min(3).transform((o) => o.slice(0, 3)),
   scenes: z.array(sceneSchema).min(3).max(10),
   endings: z.array(sceneSchema).min(2).transform((e) => e.slice(0, 2)),
-  titles: z.array(text(100)).min(5).transform((t) => t.slice(0, 5)),
+  titles: z.array(text(100)).min(5).transform((t) => t.slice(0, 8)),
+  covers: coversSchema,
   descriptions: z.array(text(900)).min(3).transform((d) => d.slice(0, 3)),
   hashtags: z.array(tag).min(3).transform((t) => [...new Set(t)].slice(0, 8)),
   thumbnailTexts: z.array(text(32)).min(3).transform((t) => t.slice(0, 3)),
@@ -210,7 +213,7 @@ const strictFigure = z.object({ role: z.enum(SF_ROLES), expression: z.enum(SF_EX
 /** Your own script: a wrong word is an error here, never a silent default. */
 export const ownScriptSchema = z.object({
   topic: z.string().trim().min(3).max(200),
-  titles: z.array(z.string().trim().min(3).max(100)).min(1).max(5),
+  titles: z.array(z.string().trim().min(3).max(100)).min(1).max(8),
   description: z.string().trim().min(3).max(900),
   hashtags: z.array(tag).max(8),
   look: z.enum(SF_LOOKS).optional(),
@@ -302,7 +305,7 @@ side: left, center, right (at most 2 figures in a scene, never on the same spot)
 How it is drawn:
 - The picture has to show what the line says at that moment, so a viewer without sound can follow the story. Never two scenes in a row in the same setting unless the story really stays there.
 - Give the hero the same role in every scene. clerk is a secretary or writer with a quill behind his ear, noble a lord with a feathered hat, king also an emperor.
-- thrown: the figure is hurled away and is gone after one second; put the one who throws next to him with push. falling is a setting: a fall along a castle wall, use it right after thrown. fall drops from above, lands with a thud and sits dizzy, for example in dung_heap. window is a room with a big open window. For the World Wars: trench, tank_camp (inflatable tanks), battlefield, speaker_truck (a truck with giant loudspeakers), with trooper (a soldier with a steel helmet), artist (a soldier with a beret, a good hero because everybody recognises him), general, officer (British, a good hero), german (grey coat, spiked helmet of 1914), longhair (a German with long hair), cyclist (a Frenchman with a striped shirt), and the places no_mans_land, no_mans_night and trench_night (Christmas 1914, snow); soldier is an old soldier with a musket time uniform and never fits a World War; for Vikings: longship and viking; for Viking myths: asgard (golden hall of the gods), giant_land (icy mountains), goat_cart (Thor's cart with two goats, the figures stand in it), feast_hall (a long table with a roast ox and salmon; the bride's veil is down there and lifts with expression burning), giant_throne (an ice throne between torches), with thor (red beard), bride (Thor in a wedding dress and veil, beard visible), loki (dressed as a maid), freyja (golden necklace) and giant (much bigger than the others), and the props hammer and fish (a salmon); expression burning gives eyes of fire, for one scene only; for ocean liners around 1912: ship_deck, ship_cabin, ship_rammed (a warship hits the liner), iceberg_night, lifeboat, lifeboat_night (a sinking liner behind it), sinking_ship (the figure is in the sea; fall drops them into the water) and propellers (a lifeboat close to giant propellers), with violet (a stewardess, a good hero) and captain, and the props toothbrush and baby; for somebody lost at sea in the Second World War: cargo_sinking (a cargo ship goes down, the figure is in the water), raft, raft_ship (a ship comes close and sails away), raft_fish (fish drying on a line), raft_plane (planes come over, one dives and leaves), raft_sunset, raft_rescue (a fishing boat on the right, put the fisherman there) and navy_office (a medical check, with a poster of flat feet), with castaway (barefoot, white shirt, a good hero) and gull, and the props flashlight, flashlight_rod (a flashlight on a fishing line), fish_hook (a hook made of a spring) and medal; for Greece: temple, arena (also a race track) and greek; for Rome: rome, arena, theater (a stage with an audience), chariot_race (one driver in a chariot with ten horses), roman (a soldier), caesar (young Julius Caesar in a white toga) and nero (a vain emperor, lyre in hand); for pirates: pirate_ship, island, sea and pirate.
+- thrown: the figure is hurled away and is gone after one second; put the one who throws next to him with push. falling is a setting: a fall along a castle wall, use it right after thrown. fall drops from above, lands with a thud and sits dizzy, for example in dung_heap. window is a room with a big open window. For the World Wars: trench, tank_camp (inflatable tanks), battlefield, speaker_truck (a truck with giant loudspeakers), with trooper (a soldier with a steel helmet), artist (a soldier with a beret, a good hero because everybody recognises him), general, officer (British, a good hero), german (grey coat, spiked helmet of 1914), longhair (a German with long hair), cyclist (a Frenchman with a striped shirt), and the places no_mans_land, no_mans_night and trench_night (Christmas 1914, snow); soldier is an old soldier with a musket time uniform and never fits a World War; for Vikings: longship and viking; for Viking myths: asgard (golden hall of the gods), giant_land (icy mountains), goat_cart (Thor's cart with two goats, the figures stand in it), feast_hall (a long table with a roast ox and salmon; the bride's veil is down there and lifts with expression burning), giant_throne (an ice throne between torches), with thor (red beard), bride (Thor in a wedding dress and veil, beard visible), loki (dressed as a maid), freyja (golden necklace) and giant (much bigger than the others), and the props hammer and fish (a salmon); expression burning gives eyes of fire, for one scene only; for the myth of the wall of Asgard: price_sky (sun and moon with price tags), wall_build (snow, half a wall), wall_gate (the wall is done, only the gate is missing), horse_meet (a moonlit clearing), horse_chase (running through the night, for mare and stallion with run), horse_chase_man (the same, the builder runs far behind) and stable, with trickster (Loki as himself, a good hero), builder (a bearded man; with expression burning he turns into a giant), mare (Loki as a horse, with his goatee), stallion (push: he drags a huge rock with the builder on top) and foal (eight legs); for ocean liners around 1912: ship_deck, ship_cabin, ship_rammed (a warship hits the liner), iceberg_night, lifeboat, lifeboat_night (a sinking liner behind it), sinking_ship (the figure is in the sea; fall drops them into the water) and propellers (a lifeboat close to giant propellers), with violet (a stewardess, a good hero) and captain, and the props toothbrush and baby; for somebody lost at sea in the Second World War: cargo_sinking (a cargo ship goes down, the figure is in the water), raft, raft_ship (a ship comes close and sails away), raft_fish (fish drying on a line), raft_plane (planes come over, one dives and leaves), raft_sunset, raft_rescue (a fishing boat on the right, put the fisherman there) and navy_office (a medical check, with a poster of flat feet), with castaway (barefoot, white shirt, a good hero) and gull, and the props flashlight, flashlight_rod (a flashlight on a fishing line), fish_hook (a hook made of a spring) and medal; for Greece: temple, arena (also a race track) and greek; for Rome: rome, arena, theater (a stage with an audience), chariot_race (one driver in a chariot with ten horses), roman (a soldier), caesar (young Julius Caesar in a white toga) and nero (a vain emperor, lyre in hand); for pirates: pirate_ship, island, sea and pirate.
 - Only show props that are in the list. needle is a big sewing needle, brush a paintbrush, chains are handcuffs with an iron ball for a prisoner, crown is a winner's wreath. Do not write a line that depends on a thing you cannot show.
 - Draw the person the line is about. When a line says somebody else is thrown out, that somebody is in the picture with thrown, not the hero. Other people keep their own role too, so the viewer never mixes them up.
 - Let the movement tell the line: clap, cheer, shrug (no idea, or does not care), facepalm (how stupid), sleep (bored or asleep), hide (hands before the eyes), play_dead (flat on the ground, peeking) and laugh say more than talk. A figure never does the same action two scenes in a row, and panic is for at most two scenes in the whole Short. Change the camera between scenes; shake is one hit when something lands or breaks, not a mood.
@@ -318,6 +321,9 @@ const planText = (p: NonNullable<SfShort['plan']>) => `Hero: ${p.hero}\nWants: $
 
 /** The scenes as they are made: hook on the chosen opening, the story, the chosen ending. */
 const compose = (hook: string, opening: SfOpening, middle: SfScene[], ending: SfScene): SfScene[] => [{ line: hook, ...opening }, ...middle, ending];
+
+/** The first title brings its own cover text; every text stays there to choose. */
+const withCovers = (covers: SfShort['covers'], texts: string[]): Pick<SfShort, 'covers' | 'thumbnailText' | 'thumbnailTexts'> => ({ covers, thumbnailText: covers?.[0]?.text ?? texts[0], thumbnailTexts: [...new Set([...(covers ?? []).map((x) => x.text), ...texts])] });
 
 /** Spoken words that fit in about 45 seconds. */
 const MAX_WORDS = 140;
@@ -471,13 +477,13 @@ export class ShortFactoryService {
     const cost = (input: number, output: number, tier: ModelTier = 'standard') => this.deps.usage.price(this.models[tierFor(mode, tier)] ?? '', input, output) ?? 0;
     const perChar = voice?.paid ? voiceUsd(1000, this.deps.settings().voice.model) / 1000 : 0;
     const search = mode === 'free' ? 0 : WEB_SEARCH_USD;
-    return { cost, search, ideas: cost(8000, 7000, mode === 'full' ? 'standard' : 'fast'), extra: 2 * search + cost(15_000, 1500), script: cost(7000, 5500), facts: cost(7000, 1500), story: cost(7000, 2200) + cost(1500, 500) + 2 * cost(1500, 900), correct: cost(7000, 1200) + cost(7000, 1500) + cost(1800, 500), judge: cost(2500, 900), grip: 2 * cost(2500, 900) + cost(9000, 5500), voice: 780 * perChar, line: 130 * perChar, picture: this.deps.images() && mode !== 'free' ? imageUsd(this.deps.settings().images.quality) : 0 };
+    return { cost, search, ideas: cost(8000, 7000, mode === 'full' ? 'standard' : 'fast'), extra: 2 * search + cost(15_000, 1500), script: cost(7600, 6100), facts: cost(7000, 1500), story: cost(7000, 2200) + cost(1500, 500) + 2 * cost(1500, 900), correct: cost(7000, 1600) + cost(7000, 1500) + cost(1800, 500), judge: cost(2500, 900), grip: 2 * cost(2500, 900) + cost(9000, 5500), voice: 780 * perChar, line: 130 * perChar, picture: this.deps.images() && mode !== 'free' ? imageUsd(this.deps.settings().images.quality) : 0 };
   }
 
   private redoUsd(run: SfRun, mode = this.mode(run)): NonNullable<SfRun['redoUsd']> {
     // Speaking the voice again uses the voice that is switched on now; other parts keep the voice of the order.
     const p = this.prices(this.voiceOf(run), mode);
-    return { title: p.cost(7000, 600) + p.judge, hook: p.cost(7000, 1500) + p.judge + p.facts + p.line, scene: p.cost(7000, 500) + p.judge + p.facts + p.line, short: p.extra + p.story + p.script + p.grip + p.facts + p.correct + p.voice + (run.pictures ?? 0) * p.picture, voice: this.prices(mode === 'free' ? this.deps.freeVoice() : this.deps.voice(), mode).voice + (run.shorts.some((s) => s.held) ? p.facts + p.correct : 0), line: p.line, picture: p.picture };
+    return { title: p.cost(7000, 1000) + p.judge, hook: p.cost(7000, 1500) + p.judge + p.facts + p.line, scene: p.cost(7000, 500) + p.judge + p.facts + p.line, short: p.extra + p.story + p.script + p.grip + p.facts + p.correct + p.voice + (run.pictures ?? 0) * p.picture, voice: this.prices(mode === 'free' ? this.deps.freeVoice() : this.deps.voice(), mode).voice + (run.shorts.some((s) => s.held) ? p.facts + p.correct : 0), line: p.line, picture: p.picture };
   }
 
   /** Nothing that costs money starts without your yes for that amount. */
@@ -952,7 +958,7 @@ export class ShortFactoryService {
 
   async lessons(again = false): Promise<SfLessons> {
     const [study, own] = await Promise.all([this.study(again), this.ownShorts().catch(() => [])]);
-    return { study, own, series: seriesScores(own), rules: OPENING_RULES.map(({ rule, proof }) => ({ rule, proof })), canRead: !!this.deps.channelShorts() };
+    return { study, own, series: seriesScores(own), rules: OPENING_RULES.map(({ rule, proof }) => ({ rule, proof })), prompts: Object.values(GROWTH_PROMPTS).map(({ name, does }) => ({ name, does })), canRead: !!this.deps.channelShorts() };
   }
 
   /** An extra that may fail; only a limit or a pause stops the order. */
@@ -1029,13 +1035,13 @@ export class ShortFactoryService {
       {
         system: STYLE,
         maxTokens: 2500,
-        prompt: `${this.context(run, s)}\n\nTitles: ${s.titles.join(' | ')}\nDescriptions: ${s.descriptions.join(' | ')}\n\nCORRECT THE FACTS. The fact checker found:\n${issues.map((x) => `- ${x}`).join('\n')}\n\nRewrite only what is really wrong, with what the sources do say. An obvious joke or thought of the hero may stay. The story has to stay just as clear, funny and exciting: no "according to sources", no lecture, no extra facts. If the surprise itself was wrong, use the true version, told as the surprise. A line never gets longer than it was; the whole script stays under ${MAX_WORDS} words and the last line stays a question.\nlines: only the scenes that change, with their number. titles and descriptions: all of them, changed where needed.\nShape: {"lines":[{"scene":1,"line":""}],"titles":[""],"descriptions":[""]}`,
+        prompt: `${this.context(run, s)}\n\nTitles: ${s.titles.join(' | ')}\nDescriptions: ${s.descriptions.join(' | ')}\n\nCORRECT THE FACTS. The fact checker found:\n${issues.map((x) => `- ${x}`).join('\n')}\n\nRewrite only what is really wrong, with what the sources do say. An obvious joke or thought of the hero may stay. The story has to stay just as clear, funny and exciting: no "according to sources", no lecture, no extra facts. If the surprise itself was wrong, use the true version, told as the surprise. A line never gets longer than it was; the whole script stays under ${MAX_WORDS} words and the last line stays a question.\nlines: only the scenes that change, with their number. titles and descriptions: all of them in the same order, changed where needed; keep the line breaks.\nShape: {"lines":[{"scene":1,"line":""}],"titles":[""],"descriptions":[""]}`,
       },
-      z.object({ lines: z.array(z.object({ scene: z.coerce.number().int(), line: text(400) })).default([]), titles: texts(100, 5), descriptions: texts(600, 3) }),
+      z.object({ lines: z.array(z.object({ scene: z.coerce.number().int(), line: text(400) })).default([]), titles: texts(100, 8), descriptions: texts(900, 3) }),
     );
     return {
       ...this.withLines(s, res.lines),
-      ...(res.titles.length === 5 ? { titles: res.titles } : {}),
+      ...(res.titles.length === s.titles.length ? { titles: res.titles } : {}),
       ...(res.descriptions.length ? { descriptions: res.descriptions } : {}),
     };
   }
@@ -1122,7 +1128,7 @@ export class ShortFactoryService {
             maxTokens: 9000,
             // Ideas are a list to choose from: outside full production the cheapest model does that well enough.
             tier: this.mode(run) === 'full' ? 'standard' : 'fast',
-            prompt: `Order from the maker: ${run.order}\nSubject: ${run.topic}\n\n${this.basis(run)}\n${run.market?.videos.length ? `\nPOPULAR PUBLIC VIDEOS AROUND THIS SUBJECT (only to judge interest and competition; never copy a title, story order or format)\n${run.market.videos.map((v) => `- ${v.title} (${v.views} views)`).join('\n')}\n` : ''}${this.works(run)}\nCome up with 12 different ideas for a Short of ${SF_MIN_SEC} to ${SF_MAX_SEC} seconds${have.length ? `, other than: ${have.join('; ')}` : ''}. ${LANG[run.language]} Prefer absurd, visual stories that make people laugh, need no local knowledge and could become a series: one person wants something, it goes wrong, it gets worse, and it ends in a way nobody expects. The surprise has to be true and in the sources. worldwide = has a viewer in any country already heard of this event, person or people: World War Two, Vikings, Julius Caesar are a 5, a local clerk or village is a 1. Look for the biggest and best known part of the subject, and in it for the true detail almost nobody knows. Say in the angle who we follow, what is at stake and what the surprise is. retention = would a stranger need to know how it ends; give 4 or 5 only when there is a real surprise at the end. No list of facts and no idea that is only informative. humor = would a stranger laugh out loud; give 4 or 5 only when the story itself is funny.\nScore each idea strictly from 1 to 5 on: ${SF_CRITERIA.join(', ')}. reliability = how well the sources carry it. searchInterest, competition, retention, comments and shares are your estimate. For competition, copyrightRisk and monetizationRisk 1 is low (good) and 5 is high. Give the numbers of the sources that carry the idea, as many as really do.\nShape: [{"title":"","angle":"","scores":{${SF_CRITERIA.map((c) => `"${c}":1`).join(',')}},"sources":[1]}]`,
+            prompt: `Order from the maker: ${run.order}\nSubject: ${run.topic}\n\n${this.basis(run)}\n${run.market?.videos.length ? `\nPOPULAR PUBLIC VIDEOS AROUND THIS SUBJECT (only to judge interest and competition; never copy a title, story order or format)\n${run.market.videos.map((v) => `- ${v.title} (${v.views} views)`).join('\n')}\n` : ''}${this.works(run)}\nCome up with 12 different ideas for a Short of ${SF_MIN_SEC} to ${SF_MAX_SEC} seconds${have.length ? `, other than: ${have.join('; ')}` : ''}. ${LANG[run.language]} Prefer absurd, visual stories that make people laugh, need no local knowledge and could become a series: one person wants something, it goes wrong, it gets worse, and it ends in a way nobody expects. The surprise has to be true and in the sources. worldwide = has a viewer in any country already heard of this event, person or people: World War Two, Vikings, Julius Caesar are a 5, a local clerk or village is a 1. Look for the biggest and best known part of the subject, and in it for the true detail almost nobody knows. ${GROWTH_PROMPTS.idea.en} Say in the angle who we follow, what is at stake and what the surprise is. retention = would a stranger need to know how it ends; give 4 or 5 only when there is a real surprise at the end. No list of facts and no idea that is only informative. humor = would a stranger laugh out loud; give 4 or 5 only when the story itself is funny.\nScore each idea strictly from 1 to 5 on: ${SF_CRITERIA.join(', ')}. reliability = how well the sources carry it. searchInterest, competition, retention, comments and shares are your estimate. For competition, copyrightRisk and monetizationRisk 1 is low (good) and 5 is high. Give the numbers of the sources that carry the idea, as many as really do.\nShape: [{"title":"","angle":"","scores":{${SF_CRITERIA.map((c) => `"${c}":1`).join(',')}},"sources":[1]}]`,
           },
           z.array(ideaSchema).min(1),
         );
@@ -1180,8 +1186,7 @@ export class ShortFactoryService {
       scenes: compose(hooks[hookIndex].text, openings[0], middle, endings[0]),
       descriptions: s.descriptions,
       hashtags: s.hashtags,
-      thumbnailText: s.thumbnailTexts[0],
-      thumbnailTexts: s.thumbnailTexts,
+      ...withCovers(s.covers, s.thumbnailTexts),
       seoScore: s.seoScore,
       retentionScore: s.retentionScore,
       scoreWhy: s.scoreWhy,
@@ -1220,21 +1225,22 @@ export class ShortFactoryService {
     const told = weak ? undefined : await this.tryTo(() => this.tell(run, idea, words, note));
     const prompt = `Order from the maker: ${run.order}\n\n${this.basis(run, idea)}\n\n${styleText(run.style ?? this.style())}\n${this.works(run)}\n${told ? `THE STORY, as told out loud and chosen by a test audience\n${told.text}\n\nStory plan\n${planText(told.plan)}\n${told.remarks.length ? `What the test audience missed or wanted, solve this:\n${told.remarks.map((x) => `- ${x}`).join('\n')}\n` : ''}\n` : ''}MAKE THIS SHORT\nTitle of the idea: ${idea.title}\nAngle: ${idea.angle}\nSources for this idea: ${idea.sources.join(', ')}\n${note ? `Wish of the maker: ${note}\n` : ''}Already made in this series (do not repeat): ${run.shorts.map((s) => s.titles[0]).join('; ') || 'nothing'}\n\n${LANG[run.language]} ${NOTES}\nRequirements:
 ${told ? '- The story above is the script. Keep its order, its explanation of who and why, its surprise and its tone, and improve it with the remarks. Cut it into the hook (the first sentence), the scenes and the ending; a scene is one or two sentences that belong together. Do not make the sentences shorter and do not lose the words that link them.\n' : ''}- plan: make this first and write the script from it. hero: the one person we follow, by preference a real one from the sources. want: what they want. stakes: what they lose when it goes wrong. question: the one question the viewer keeps waiting on. runningJoke: one joke that comes back three times. payoff: the true surprise near the end. If the order already gives a story, keep its order and its surprise, as far as the sources confirm it.
-- hooks: ${SF_MIN_HOOKS} different opening lines of at most ${HOOK_WORDS} words, scored honestly from 1 to 5 on ${SF_HOOK_CRITERIA.join(', ')}. ${OPENING}\n  The viewer must know in two seconds what is strange and why to stay. Start in the middle of the trouble with the most absurd confirmed fact. Best is a contradiction that cannot be true but is, so the viewer needs the explanation. Do not give away the payoff. No greeting, no introduction, no date or background first, no false promise.
+- hooks: ${SF_MIN_HOOKS} different opening lines of at most ${HOOK_WORDS} words, scored honestly from 1 to 5 on ${SF_HOOK_CRITERIA.join(', ')}. ${OPENING}\n  The viewer must know in two seconds what is strange and why to stay. Start in the middle of the trouble with the most absurd confirmed fact. Best is a contradiction that cannot be true but is, so the viewer needs the explanation. Do not give away the payoff. No greeting, no introduction, no date or background first, no false promise. ${GROWTH_PROMPTS.hook.en}
 - openings: 3 different opening pictures in the middle of the action; the chosen hook is spoken over them. In each one somebody does something strange or dangerous with a prop, and at least one person reacts to it.
-- scenes: 6 to 8 scenes between the opening and the ending. One story about the hero of the plan, not a list of facts. Seconds 2 to 9: who this is, who the others are and why they do it, so plainly that someone who knows nothing can retell it. Then every scene makes it worse and raises a question that the next scene answers; link scenes with "but" or "so", never "and then". Around two thirds: the moment it seems lost, in a very short line. Then the payoff. An explanation comes only after the payoff, in one line.
+- scenes: 6 to 8 scenes between the opening and the ending. One story about the hero of the plan, not a list of facts. ${GROWTH_PROMPTS.script.en} Seconds 2 to 9: who this is, who the others are and why they do it, so plainly that someone who knows nothing can retell it. Then every scene makes it worse and raises a question that the next scene answers; link scenes with "but" or "so", never "and then". Around two thirds: the moment it seems lost, in a very short line. Then the payoff. An explanation comes only after the payoff, in one line.
 - The running joke comes back three times, each time different. Other scenes need no joke: tension is enough. Take out every scene the story can do without.
 - Every scene shows something new: another place, camera or action than the scene before, and at least three different places in the Short. Spoken sentences of 5 to 16 words that follow from each other, now and then a very short one. Talk to the viewer as "you" where it fits. Say a legend or an uncertainty in a funny way, and leave out what nobody knows instead of saying that nobody knows it.
 - endings: 2 different last scenes, strongest first: a punchline that brings back the hook, so the video can loop, then one short, funny question to the viewer.
 - Hook, scenes and one ending together are ${words} spoken words. Write years in "line" in words.
-- 5 titles of at most ${TITLE_CHARS} characters: funny and curious, without giving away the twist. 3 descriptions, strongest first: two short sentences with the joke and the words people search for, then a question for the comments. 5 hashtags, 3 thumbnailTexts of at most 4 words.
+- 8 titles of at most ${TITLE_CHARS} characters, strongest first: funny and curious, without giving away the twist. ${GROWTH_PROMPTS.cover.en} 3 thumbnailTexts of at most 3 words.
+- 3 descriptions, strongest first. ${GROWTH_PROMPTS.description.en}
 - seoScore and retentionScore from 0 to 100 are estimates; explain them in scoreWhy. In "why" explain why the title and the hook are strong.
 - invented: everything you made up on purpose, each in a few words: the hero with the silly name, the sidekick, their goal. Nothing made up? Give an empty list.
 - Never draw living people or brands.
 
 ${VOCAB}
 
-Shape: {"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","payoff":""},"hooks":[${HOOK_SHAPE}],"openings":[{${LOOK_SHAPE}}],"scenes":[${SCENE_SHAPE}],"endings":[${SCENE_SHAPE}],"titles":[""],"descriptions":[""],"hashtags":[""],"thumbnailTexts":[""],"seoScore":0,"retentionScore":0,"scoreWhy":"","why":"","invented":[""],"sources":[1]}${weak ? `\n\nYOUR EARLIER VERSION\n${weak.scenes.map((x, i) => `${i + 1}. ${x.line}`).join('\n')}\n\nAN IMPATIENT VIEWER SCORED IT ${weak.grip?.score}/100${weak.grip?.leaveAt ? ` AND SWIPED AWAY AT SCENE ${weak.grip.leaveAt}` : ''}\n${[weak.grip?.why, ...(weak.grip?.fixes ?? [])].filter(Boolean).join('\n')}\n\nWrite the whole Short again so this viewer stays until the end. Change the story, not only the words. The rules about facts stay: never solve it by making something up.` : ''}`;
+Shape: {"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","payoff":""},"hooks":[${HOOK_SHAPE}],"openings":[{${LOOK_SHAPE}}],"scenes":[${SCENE_SHAPE}],"endings":[${SCENE_SHAPE}],"titles":[""],"covers":[{"text":"","picture":""}],"descriptions":[""],"hashtags":[""],"thumbnailTexts":[""],"seoScore":0,"retentionScore":0,"scoreWhy":"","why":"","invented":[""],"sources":[1]}${weak ? `\n\nYOUR EARLIER VERSION\n${weak.scenes.map((x, i) => `${i + 1}. ${x.line}`).join('\n')}\n\nAN IMPATIENT VIEWER SCORED IT ${weak.grip?.score}/100${weak.grip?.leaveAt ? ` AND SWIPED AWAY AT SCENE ${weak.grip.leaveAt}` : ''}\n${[weak.grip?.why, ...(weak.grip?.fixes ?? [])].filter(Boolean).join('\n')}\n\nWrite the whole Short again so this viewer stays until the end. Change the story, not only the words. The rules about facts stay: never solve it by making something up.` : ''}`;
     let script = await this.ask({ system: STYLE, prompt, maxTokens: 9000 }, scriptSchema);
     const made = (): SfShort => ({ ...(told ? { story: { text: told.text, told: told.told, remarks: told.remarks } } : {}), ...this.build(idea, script, [...new Set([...idea.sources, ...script.sources])].filter((n) => n >= 1 && n <= run.sources.length)), grip: { state: 'todo', fresh: true } });
     const length = shortDuration(made().scenes);
@@ -1663,7 +1669,7 @@ Shape: {"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","
       isShort: true,
       videoAssetId: s.render.assetId,
       thumbnailAssetId: s.render.posterId,
-      thumbnailConcept: s.thumbnailText,
+      thumbnailConcept: [s.thumbnailText, s.covers?.find((x) => x.text === s.thumbnailText)?.picture].filter(Boolean).join('. '),
       from: { kind: 'short_factory', id: run.id, label: `Short Factory: ${s.titles[s.titleIndex]}` },
       sources: sources.map((x) => ({ label: x.title, detail: x.url })),
     });
@@ -1698,7 +1704,7 @@ Shape: {"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","
     const newEnding = endingIndex !== undefined && endingIndex !== s.endingIndex;
     if (newHook || newEnding) this.agree(run, (this.redoUsd(run).line ?? 0) * (newHook && newEnding ? 2 : 1), pick.costOk);
     if (titleIndex !== undefined || thumbnailIndex !== undefined)
-      this.patch(id, (r) => ({ shorts: r.shorts.map((x) => (x.id === shortId ? this.judged(r, { ...x, titleIndex: titleIndex ?? x.titleIndex, thumbnailText: thumbnailIndex !== undefined ? x.thumbnailTexts![thumbnailIndex] : x.thumbnailText, ...(titleIndex !== undefined && titleIndex !== x.titleIndex ? { releaseId: undefined } : {}) }) : x)) }), titleIndex !== undefined ? `Titel gekozen: ${s.titles[titleIndex]}` : 'Andere thumbnailtekst gekozen.');
+      this.patch(id, (r) => ({ shorts: r.shorts.map((x) => (x.id === shortId ? this.judged(r, { ...x, titleIndex: titleIndex ?? x.titleIndex, thumbnailText: thumbnailIndex !== undefined ? x.thumbnailTexts![thumbnailIndex] : ((titleIndex !== undefined && x.covers?.[titleIndex]?.text) || x.thumbnailText), ...(titleIndex !== undefined && titleIndex !== x.titleIndex ? { releaseId: undefined } : {}) }) : x)) }), titleIndex !== undefined ? `Titel gekozen: ${s.titles[titleIndex]}` : 'Andere thumbnailtekst gekozen.');
     if (pick.look && pick.look !== (s.look ?? 'night')) {
       this.patchShort(id, shortId, (x) => (x.held ? { look: pick.look } : { ...this.changed(x, x.scenes), facts: x.facts, look: pick.look }), `Tekenstijl gekozen: ${SF_LOOK_LABELS[pick.look]}.`);
       if (!s.held) this.resumeWork(id, 'Tekenstijl aanpassen', () => this.finish(id));
@@ -1769,8 +1775,8 @@ Shape: {"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","
     const s = this.shortOf(run, shortId);
     // Test text has five titles: take the next one.
     if (run.test) return void this.patchShort(id, shortId, () => ({ titleIndex: (s.titleIndex + 1) % s.titles.length }), 'Volgende titel (test).');
-    const res = await this.ask({ system: STYLE, tier: 'fast', maxTokens: 1500, prompt: `${this.context(run, s, note)}\n\nWrite 5 new titles of at most ${TITLE_CHARS} characters, funny and curious, without giving away the twist, strongest first, other than: ${s.titles.join(' | ')}. No false promises.\nShape: {"titles":[""],"why":"why the first one is strong"}` }, z.object({ titles: z.array(text(100)).min(5), why: text(400) }));
-    this.patchShort(id, shortId, () => ({ titles: res.titles.slice(0, 5), titleIndex: 0, why: res.why, releaseId: undefined, facts: { state: 'todo', issues: [] } }), 'Nieuwe titels.');
+    const res = await this.ask({ system: STYLE, tier: 'fast', maxTokens: 2500, prompt: `${this.context(run, s, note)}\n\nWrite 8 new titles of at most ${TITLE_CHARS} characters, funny and curious, without giving away the twist, strongest first, other than: ${s.titles.join(' | ')}. ${GROWTH_PROMPTS.cover.en}\nShape: {"titles":[""],"covers":[{"text":"","picture":""}],"why":"why the first one is strong"}` }, z.object({ titles: z.array(text(100)).min(5), covers: coversSchema, why: text(400) }));
+    this.patchShort(id, shortId, () => ({ titles: res.titles.slice(0, 8), titleIndex: 0, ...withCovers(res.covers, s.thumbnailTexts ?? [s.thumbnailText]), why: res.why, releaseId: undefined, facts: { state: 'todo', issues: [] } }), 'Nieuwe titels.');
   }
 
   private async redoHook(id: string, shortId: string, note?: string): Promise<void> {
@@ -1780,7 +1786,7 @@ Shape: {"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","
       const next = (s.hookIndex + 1) % s.hooks.length;
       return void this.patchShort(id, shortId, (x) => ({ ...this.changed(x, setHook(x, x.hooks[next].text)), hookIndex: next }), 'Volgende hook (test).');
     }
-    const res = await this.ask({ system: STYLE, maxTokens: 3000, prompt: `${this.context(run, s, note)}\n\nWrite ${SF_MIN_HOOKS} new opening hooks of at most ${HOOK_WORDS} words that start in the middle of the trouble, by preference a contradiction that is true, without giving away the payoff, other than: ${s.hooks.map((h) => h.text).join(' | ')}.\n${OPENING}\nScore them honestly from 1 to 5.\nShape: {"hooks":[${HOOK_SHAPE}]}` }, z.object({ hooks: z.array(hookSchema).min(SF_MIN_HOOKS) }));
+    const res = await this.ask({ system: STYLE, maxTokens: 3000, prompt: `${this.context(run, s, note)}\n\nWrite ${SF_MIN_HOOKS} new opening hooks of at most ${HOOK_WORDS} words that start in the middle of the trouble. ${GROWTH_PROMPTS.hook.en} By preference a contradiction that is true, without giving away the payoff, other than: ${s.hooks.map((h) => h.text).join(' | ')}.\n${OPENING}\nScore them honestly from 1 to 5.\nShape: {"hooks":[${HOOK_SHAPE}]}` }, z.object({ hooks: z.array(hookSchema).min(SF_MIN_HOOKS) }));
     const hooks = res.hooks.map((h) => ({ ...h, score: hookTotal(h.scores) }));
     const best = bestOf(hooks);
     this.patchShort(id, shortId, (x) => ({ ...this.changed(x, setHook(x, hooks[best].text)), hooks, hookIndex: best }), 'Nieuwe hooks.');

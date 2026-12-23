@@ -55,7 +55,7 @@
 .sf-facts div { display: flex; gap: 8px; }
 .sf-facts dt { color: var(--muted); min-width: 58px; }
 .sf-facts dd { margin: 0; }
-.sf-descriptions { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.sf-descriptions { margin: 0; padding-left: 20px; display: grid; gap: 6px; white-space: pre-line; }
 .sf-checks { display: grid; gap: 8px; }
 .sf-checks li { display: grid; grid-template-columns: 24px 130px minmax(0, 1fr); gap: 8px; align-items: baseline; }
 .sf-checks__sign { font-weight: 800; text-align: center; color: var(--muted); }
