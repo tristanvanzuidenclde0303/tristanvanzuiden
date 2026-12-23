@@ -49,6 +49,7 @@ describe('acted scenes', () => {
     const n = { from: 172, to: 86, label: 'men' };
     expect([0, 0.8, 1].map((k) => tallyAt(n, k))).toEqual([172, 86, 86]);
     expect([0.5, 0.7, 0.73].map((k) => tallyAt({ from: 80, to: 81, label: 'men' }, k))).toEqual([80, 80, 81]); // the last one is the surprise
+    expect([0, 0.5, 0.65, 0.8, 0.9].map((k) => tallyAt({ from: 60, to: 81, label: 'men' }, k, true))).toEqual([60, 78, 79, 80, 81]);
     const f = frameOf([[6.4, -47.1], [7.1, -46.5]]);
     expect(f.zoom).toBeGreaterThan(1);
     expect(0.7 * f.zoom).toBeLessThanOrEqual(2.51);

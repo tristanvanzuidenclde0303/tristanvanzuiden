@@ -2736,19 +2736,24 @@ function headline(c: Ctx, text: string, t: number, index: number) {
   c.restore();
 }
 
+/** Counting people out loud: quick at first, then the last three one by one with the voice. */
+const ALOUD = [0.43, 0.6, 0.75, 0.86] as const;
 /** A big running number; it reaches its end at three quarters of the scene and then gives one kick. */
-export const tallyAt = (n: SfCounter, k: number) => n.from + Math.trunc((n.to - n.from) * Math.min(1, Math.max(0, (k - 0.12) / 0.6)));
-function tally(c: Ctx, n: SfCounter, t: number, dur: number) {
+export const tallyAt = (n: SfCounter, k: number, aloud = false) => aloud
+  ? (k >= ALOUD[0] ? n.to - 3 + ALOUD.filter((at) => k >= at).length - 1 : n.from + Math.trunc(((n.to - 3 - n.from) * k) / ALOUD[0]))
+  : n.from + Math.trunc((n.to - n.from) * Math.min(1, Math.max(0, (k - 0.12) / 0.6)));
+function tally(c: Ctx, n: SfCounter, t: number, dur: number, aloud: boolean) {
+  const end = aloud ? ALOUD[3] : 0.72;
   const k = t / dur;
-  const hit = Math.max(0, k - 0.72) * dur;
-  const kick = k > 0.72 ? 0.22 * Math.exp(-hit * 7) * Math.cos(hit * 22) : 0;
+  const hit = Math.max(0, k - end) * dur;
+  const kick = k > end ? 0.22 * Math.exp(-hit * 7) * Math.cos(hit * 22) : 0;
   c.save();
   c.translate(SF_WIDTH / 2, 300);
   c.scale(1 + kick, 1 + kick);
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.lineJoin = 'round';
-  for (const [text, px, y] of [[String(tallyAt(n, k)), 250, 0], [n.label.toUpperCase(), 84, 168]] as const) {
+  for (const [text, px, y] of [[String(tallyAt(n, k, aloud)), 250, 0], [n.label.toUpperCase(), 84, 168]] as const) {
     const s = fitFont(c, text, 900, px);
     c.lineWidth = s * 0.2;
     c.strokeStyle = INK;
@@ -3182,7 +3187,7 @@ export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: b
     page.drawImage(stage.canvas, 0, 0);
     page.setTransform(1, 0, 0, 1, 0, 0);
     film.over?.(page);
-    if (scene.counter) tally(page, scene.counter, t, dur);
+    if (scene.counter) tally(page, scene.counter, t, dur, scene.act === 'alps_count');
     else if (!index) headline(page, scene.text.toUpperCase(), t, index);
     if (opts.from && index && t < 0.16) flash(page, opts.from, t / 0.16);
     if (opts.demo) demoLabel(page);

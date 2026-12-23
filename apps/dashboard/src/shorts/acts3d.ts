@@ -520,7 +520,7 @@ function alps(): Act {
     alps_march: (t) => [[0, [6.4 + t * 0.9, 1.0, 5.4], [2.4 + t * 0.9, 1.4, 0]], [0.4, [8 + t * 0.9, 1.5, 7], [1.6 + t * 0.9, 1.7, -0.4]], [1, [9 + t * 0.9, 4.4, 11], [-1.6 + t * 0.9, 1.5, -0.6]]],
     alps_wait: () => [[0, [2.6, 1.3, 9.6], [0, 1.9, -0.5]], [1, [0.6, 1.5, 7.6], [0, 1.6, -0.5]]],
     alps_goat: () => [[0, [1.2, 1.1, 5.2], [0.45, 1.3, 0]], [0.4, [0.7, 1.15, 6], [0.5, 1.2, 0]], [1, [0.7, 1.05, 6.8], [0.75, 1.15, 0]]],
-    alps_count: () => [[0, [-2.6, 1.5, 5], [-3.4, 1.5, 0]], [0.62, [1.6, 1.45, 4.7], [1.0, 1.5, 0]], [0.76, [3.7, 1.55, 3.9], [3.55, 1.6, 0]], [1, [3.9, 1.6, 3.5], [3.6, 1.62, 0]]],
+    alps_count: () => [[0, [-2.6, 1.5, 5], [-3.4, 1.5, 0]], [0.74, [1.6, 1.45, 4.7], [1.0, 1.5, 0]], [0.88, [3.7, 1.55, 3.9], [3.55, 1.6, 0]], [1, [3.9, 1.6, 3.5], [3.6, 1.62, 0]]],
     alps_who: () => [[0, [0.7, 1.5, 4.6], [0, 1.45, 0]], [1, [-0.4, 1.5, 4.0], [0, 1.45, 0]]],
     alps_home: () => [[0, [0.4, 1.4, 4.6], [0, 1.5, 0]], [0.5, [0, 2.2, 8.4], [0, 1.9, -0.6]], [1, [-0.8, 3.2, 10.6], [0, 2.3, -1]]],
   };
@@ -546,7 +546,7 @@ function alps(): Act {
       types.forEach((s, i) => s.draw((c) => {
         const phase = (t * 1.15 + (i % 2) * 0.5) % 1;
         const cheer = act === 'alps_home';
-        const other = act === 'alps_count' && k > 0.7;
+        const other = act === 'alps_count' && k > 0.84;
         const bored = act === 'alps_wait' || act === 'alps_goat';
         person(c, act === 'alps_march'
           ? { kit: 'soldier', n: i, t, mood: i % 3 ? 'happy' : 'calm', feet: walk(phase, 52, 34), sink: 4 * Math.cos(phase * TAU * 2), lean: 0.05, hands: [[Math.sin(phase * TAU) * 46, 70], [38, 26]], hold: rifle, look: [0.6, 0] }
@@ -574,13 +574,13 @@ function alps(): Act {
       const showCap = ['alps_march', 'alps_count', 'alps_goat', 'alps_home'].includes(act);
       captain.mesh.visible = showCap;
       if (showCap) {
-        const going = act === 'alps_count' ? mix(-3.5, 1.45, ramp(k, 0, 0.62)) : 0;
+        const going = act === 'alps_count' ? mix(-3.5, 1.45, ramp(k, 0, 0.74)) : 0;
         captain.mesh.position.set(act === 'alps_march' ? 3.0 + t * 0.9 : act === 'alps_count' ? going : act === 'alps_home' ? -0.95 : 0.1, 0, act === 'alps_count' ? 1.0 : act === 'alps_home' ? 0.5 : 0.1);
         turnTo(captain.mesh, cam);
         const beat = (t * 2.4) % 1;
         captain.draw((c) => person(c, act === 'alps_march'
           ? { kit: 'captain', t, mood: 'smug', feet: walk((t * 1.15) % 1, 56, 40), lean: -0.04, hands: [[24, 34], [40, 34]], look: [0.6, -0.1], sink: 4 * Math.cos(t * 1.15 * TAU * 2) }
-          : act === 'alps_count' ? { kit: 'captain', t, mood: k > 0.66 ? 'shock' : 'calm', mouth: k > 0.66 ? 0.9 : talk(t), feet: k < 0.62 ? walk((t * 1.5) % 1, 44, 24) : [[-28, 0], [28, 0]], hands: [[-30, 74], k > 0.66 ? [100, -30] : [92, -22 + 26 * Math.sin(beat * TAU)]], look: [0.9, 0], lean: k > 0.66 ? -0.12 : 0.05 }
+          : act === 'alps_count' ? { kit: 'captain', t, mood: k > 0.8 ? 'shock' : 'calm', mouth: k > 0.8 ? 0.9 : talk(t), feet: k < 0.74 ? walk((t * 1.5) % 1, 44, 24) : [[-28, 0], [28, 0]], hands: [[-30, 74], k > 0.8 ? [100, -30] : [92, -22 + 26 * Math.sin(beat * TAU)]], look: [0.9, 0], lean: k > 0.8 ? -0.12 : 0.05 }
           : act === 'alps_goat' ? { kit: 'captain', t, mood: k < 0.45 ? 'angry' : 'bored', feet: [[-28, 0], [30, 0]], hands: k < 0.45 ? [[66, -36], [86, -40]] : [[-30, 76], [40, 76]], look: [0.9, k < 0.45 ? 0 : 0.6],
               hold: k < 0.45 ? (q) => { q.save(); q.rotate(-0.1); for (const [x, a, h, s] of [[-26, 62, 34, '#c99a3b'], [36, 58, 26, '#8a5a34'], [92, 42, 38, '#c99a3b']] as const) (q.beginPath(), q.rect(x, -h / 2 - 12, a, h), (q.fillStyle = s), q.fill(), (q.lineWidth = 10), (q.strokeStyle = '#0d0a14'), q.stroke()); q.restore(); } : undefined }
           : { kit: 'captain', t, mood: 'happy', mouth: 0.8, feet: [[-28, 0], [28, 0]], hands: [[-60, -80 + 10 * Math.sin(t * 10)], [92, 6]], look: [0.5, 0] }));
@@ -590,8 +590,8 @@ function alps(): Act {
       if (guest) {
         friend.mesh.position.set(act === 'alps_count' ? 3.55 : 0, act === 'alps_home' ? Math.max(0, Math.sin(t * 7)) * 0.12 : 0, act === 'alps_home' ? 0.6 : 0.1);
         turnTo(friend.mesh, cam);
-        const officer = act === 'alps_who' && k > 0.42 && k < 0.74;
-        const shrug = act === 'alps_who' && k >= 0.74;
+        const officer = act === 'alps_who' && k > 0.51 && k < 0.84;
+        const shrug = act === 'alps_who' && k >= 0.84;
         friend.draw((c) => person(c, { kit: officer ? 'captain' : 'friend', t, mood: 'happy', mouth: shrug ? 0 : 0.75, feet: [[-30, 0], [30, 0]], nod: 0.07 * Math.sin(t * 6), look: [0, 0],
           hands: officer ? [[-34, 72], [52, -84]] : shrug ? [[-92, 6], [100, 4]] : [[-74, -74 + 30 * Math.sin(t * 12)], [62, 34]], hold: officer || shrug ? undefined : bread }));
       }
