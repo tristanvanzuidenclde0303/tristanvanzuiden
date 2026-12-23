@@ -14,8 +14,6 @@ interface Deps {
   hear(wav: Buffer, question: boolean, clapped: boolean): Promise<Heard>;
   paused(): boolean;
   openDashboard(): Promise<unknown>;
-  /** The apps that may be shown full screen. */
-  dashboardIds?(): Promise<string[]>;
   /** Absent in tests and on other computers. */
   app?: ListenerApp;
   /** Remembers that you switched it on. */
@@ -27,9 +25,6 @@ export class WakeListener {
   private on = false;
   private sensitivity: Sensitivity = 'normal';
   private clapsOnly = true;
-  private fullscreen = true;
-  private allowed = false;
-  private ids: string[] = [];
   private ears?: Ears;
   private rate = 0;
   private clapsAt = 0;
@@ -48,9 +43,8 @@ export class WakeListener {
     if (!deps.app) return;
     if (deps.file && existsSync(deps.file)) {
       try {
-        const saved = JSON.parse(readFileSync(deps.file, 'utf8')) as { sensitivity?: Sensitivity; clapsOnly?: boolean; fullscreen?: boolean };
+        const saved = JSON.parse(readFileSync(deps.file, 'utf8')) as { sensitivity?: Sensitivity; clapsOnly?: boolean };
         this.clapsOnly = saved.clapsOnly ?? true;
-        this.fullscreen = saved.fullscreen ?? true;
         this.sensitivity = saved.sensitivity && saved.sensitivity in SENSITIVITY ? saved.sensitivity : 'normal';
         this.on = true;
       } catch {
@@ -66,20 +60,19 @@ export class WakeListener {
   status(): WakeBackground {
     const seen = Date.now() - this.seenAt < LOST_MS;
     const state = !this.on ? 'off' : this.deps.paused() ? 'paused' : !seen || this.mic === 'asking' ? 'starting' : this.mic === 'denied' ? 'denied' : 'listening';
-    return { possible: !!this.deps.app, state, sensitivity: this.sensitivity, clapsOnly: this.clapsOnly, fullscreen: this.fullscreen, allowed: this.allowed, last: this.on ? this.last : undefined, error: this.on ? this.error : undefined };
+    return { possible: !!this.deps.app, state, sensitivity: this.sensitivity, clapsOnly: this.clapsOnly, last: this.on ? this.last : undefined, error: this.on ? this.error : undefined };
   }
 
-  set(on: boolean, sensitivity?: Sensitivity, clapsOnly = this.clapsOnly, fullscreen = this.fullscreen): WakeBackground {
+  set(on: boolean, sensitivity?: Sensitivity, clapsOnly = this.clapsOnly): WakeBackground {
     if (on && !this.deps.app) throw Object.assign(new Error('Dit werkt alleen als Second Brain OS op een Mac draait.'), { status: 409 });
     if (sensitivity) this.sensitivity = sensitivity;
     this.clapsOnly = clapsOnly;
-    this.fullscreen = fullscreen;
     if (this.ears) this.ears.sensitivity = this.sensitivity;
     const was = this.on;
     this.on = on;
     this.error = this.last = undefined;
     if (this.deps.file) {
-      if (on) writeFileSync(this.deps.file, JSON.stringify({ sensitivity: this.sensitivity, clapsOnly, fullscreen }) + '\n');
+      if (on) writeFileSync(this.deps.file, JSON.stringify({ sensitivity: this.sensitivity, clapsOnly }) + '\n');
       else rmSync(this.deps.file, { force: true });
     }
     if (on && !was) void this.launch();
@@ -90,7 +83,6 @@ export class WakeListener {
   private async launch(): Promise<void> {
     this.mic = 'building';
     try {
-      void this.deps.dashboardIds?.().then((ids) => (this.ids = ids));
       await this.deps.app!.open();
       this.error = undefined;
     } catch {
@@ -105,16 +97,14 @@ export class WakeListener {
   }
 
   /** A quarter of a second of sound from the menu bar app; the answer tells it what to do next. */
-  stream(pcm: Buffer, rate: number, mic: string, version: string, allowed = false): { state: 'off' | 'paused' | 'listening' | 'question'; sound?: boolean; full?: string[] } {
+  stream(pcm: Buffer, rate: number, mic: string, version: string): { state: 'off' | 'paused' | 'listening' | 'question'; sound?: boolean } {
     // An older build stops itself; the new one is then started.
     if (!this.on || version !== this.deps.app?.version) return { state: 'off' };
     this.seenAt = Date.now();
-    this.allowed = allowed;
-    const full = this.fullscreen && this.ids.length ? this.ids : undefined;
     this.mic = mic === 'ok' || mic === 'denied' ? mic : 'asking';
     if (this.deps.paused()) {
       this.forget();
-      return { state: 'paused', full };
+      return { state: 'paused' };
     }
     if (pcm.length > 1 && rate >= 8_000 && rate <= 192_000) {
       if (!this.ears || this.rate !== rate) {
@@ -129,7 +119,7 @@ export class WakeListener {
     }
     const sound = this.ding || undefined;
     this.ding = false;
-    return { state: Date.now() < this.questionUntil ? 'question' : 'listening', sound, full };
+    return { state: Date.now() < this.questionUntil ? 'question' : 'listening', sound };
   }
 
   private pair(): void {

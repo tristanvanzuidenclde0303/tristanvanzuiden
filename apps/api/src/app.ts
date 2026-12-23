@@ -30,7 +30,7 @@ import { VideoService } from './services/video';
 import { ScreenCopilot } from './services/screenCopilot';
 import { homedir, platform } from 'node:os';
 import { join as joinPath } from 'node:path';
-import { WakeService, dashboardIds, openDashboard } from './services/wake';
+import { WakeService, openDashboard } from './services/wake';
 import { WakeListener } from './services/wakeListener';
 import { MacListenerApp, MacSpeechReader, MacTextReader, type SpeechReader, type TextReader, CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, seconds as isoSeconds, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
@@ -418,7 +418,6 @@ export function createApp(options: AppOptions) {
     hear: (wav, question, clapped) => wake.hear(wav, question, clapped),
     paused: () => usage.paused,
     openDashboard: () => wake.open(),
-    dashboardIds,
     app:
       options.videoDir && platform() === 'darwin'
         ? new MacListenerApp(joinPath(homedir(), 'Library/Application Support/SecondBrainOS'), `http://127.0.0.1:${options.env?.API_PORT ?? 8787}`, options.env?.API_TOKEN || undefined)

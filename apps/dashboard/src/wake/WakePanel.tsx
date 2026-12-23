@@ -90,17 +90,6 @@ export function WakePanel() {
               />{' '}
               Twee klappen is genoeg. Gaat hij te vaak vanzelf open, zet dit dan uit.
             </label>
-            {behind && (
-              <label className="check">
-                <input type="checkbox" checked={background.fullscreen} onChange={(e) => void setBackground(true, how, e.target.checked)} /> Open mijn dashboard-app in volledig scherm.
-              </label>
-            )}
-            {behind && background.fullscreen && background.state === 'listening' && !background.allowed && (
-              <p className="small">
-                Hiervoor heeft Jarvis nog één toestemming nodig: Systeeminstellingen, Privacy en beveiliging, Toegankelijkheid, zet Jarvis aan. Hij gebruikt die alleen om het venster van je
-                dashboard groot te maken.
-              </p>
-            )}
             <label className="small">
               Gevoeligheid{' '}
               <select

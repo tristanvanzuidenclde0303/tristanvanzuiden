@@ -79,25 +79,19 @@ export class WakeService {
   }
 }
 
-/** The Dock apps that show this dashboard. */
-async function dashboardApps(dir: string): Promise<{ path: string; id: string }[]> {
-  if (!existsSync(dir)) return [];
-  const apps: { path: string; id: string }[] = [];
-  for (const name of readdirSync(dir).filter((n) => n.endsWith('.app'))) {
-    const path = join(dir, name);
-    const read = (key: string) => out('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', join(path, 'Contents/Info.plist')]);
-    if (/^http:\/\/(127\.0\.0\.1|localhost):4173\//.test(await read('WKManifestURL'))) apps.push({ path, id: await read('CFBundleIdentifier') });
-  }
-  return apps;
-}
-const out = (cmd: string, args: string[]) => new Promise<string>((ok) => execFile(cmd, args, { timeout: 5_000 }, (e, s) => ok(e ? '' : s.trim())));
-export const dashboardIds = async (dir = join(homedir(), 'Applications')): Promise<string[]> => (await dashboardApps(dir)).map((a) => a.id);
-
 /** Brings the dashboard's own app to the front, and nothing else: the one that is open, or the first that shows this dashboard. */
 export async function openDashboard(dir = join(homedir(), 'Applications')): Promise<{ opened: boolean }> {
-  const apps = await dashboardApps(dir);
-  let app = apps[0];
-  for (const a of apps) if (await out('/usr/bin/lsappinfo', ['find', `bundleid=${a.id}`])) app = a;
+  if (!existsSync(dir)) return { opened: false };
+  const out = (cmd: string, args: string[]) => new Promise<string>((ok) => execFile(cmd, args, { timeout: 5_000 }, (e, s) => ok(e ? '' : s.trim())));
+  const apps: { path: string; running: boolean }[] = [];
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.app'))) {
+    const path = join(dir, name);
+    const plist = join(path, 'Contents/Info.plist');
+    const read = (key: string) => out('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', plist]);
+    if (!/^http:\/\/(127\.0\.0\.1|localhost):4173\//.test(await read('WKManifestURL'))) continue;
+    apps.push({ path, running: !!(await out('/usr/bin/lsappinfo', ['find', `bundleid=${await read('CFBundleIdentifier')}`])) });
+  }
+  const app = apps.find((a) => a.running) ?? apps[0];
   if (!app) return { opened: false };
   await out('/usr/bin/open', [app.path]);
   return { opened: true };

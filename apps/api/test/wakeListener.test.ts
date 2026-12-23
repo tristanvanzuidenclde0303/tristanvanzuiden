@@ -19,7 +19,6 @@ const setup = () => {
       hear: async (_w, q) => (x.asked.push(q), x.answer),
       paused: () => x.paused,
       openDashboard: async () => void x.opened++,
-      dashboardIds: async () => ['dash'],
       app: { version: 'v1', open: async () => void x.started++ },
       file,
     });
@@ -79,22 +78,12 @@ describe('listening while the dashboard is closed', () => {
     w.close();
   });
 
-  it('names the dashboard for full screen only while you want that', async () => {
-    const { w, say } = setup();
-    w.set(true);
-    await say(quiet(0.1));
-    expect((await say(quiet(0.1)))?.full).toEqual(['dash']);
-    expect(w.set(true, undefined, undefined, false).fullscreen).toBe(false);
-    expect((await say(quiet(0.1)))?.full).toBeUndefined();
-    w.close();
-  });
-
   it('waits for the question after "Hey Jarvis" and passes it on to a waiting dashboard', async () => {
     const { x, w, say } = setup();
     w.set(true);
     x.answer = { wake: 'hey' };
     await say(quiet(0.5), talk());
-    expect(w.stream(Buffer.alloc(0), RATE, 'ok', 'v1')).toEqual({ state: 'question', sound: true, full: ['dash'] });
+    expect(w.stream(Buffer.alloc(0), RATE, 'ok', 'v1')).toEqual({ state: 'question', sound: true });
     const first = (await w.next(0, 0)).events[0];
     const waiting = w.next(first.id);
     x.answer = { text: 'wat zie je' };
@@ -109,7 +98,7 @@ describe('listening while the dashboard is closed', () => {
     w.set(true);
     expect(w.stream(Buffer.alloc(0), RATE, 'ok', 'old')).toEqual({ state: 'off' });
     x.paused = true;
-    expect(await say(talk())).toMatchObject({ state: 'paused' });
+    expect(await say(talk())).toEqual({ state: 'paused' });
     expect(x.asked).toEqual([]);
     w.close();
   });
