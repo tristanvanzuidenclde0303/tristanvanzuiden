@@ -6,3 +6,19 @@ export interface Heard {
 }
 /** Sample rate of the recordings the dashboard sends. */
 export const HEAR_RATE = 16_000;
+
+/** Listening while the dashboard is closed, by the small app in the menu bar. */
+export interface WakeBackground {
+  possible: boolean;
+  state: 'off' | 'starting' | 'listening' | 'paused' | 'denied';
+  sensitivity: import('./ears').Sensitivity;
+  /** What it noticed last, so you can try it out. */
+  last?: string;
+  error?: string;
+}
+/** Something said to that app. id is the time; a copilot event without text means: the question is still coming. */
+export interface WakeEvent {
+  id: number;
+  target: 'dashboard' | 'copilot';
+  text?: string;
+}

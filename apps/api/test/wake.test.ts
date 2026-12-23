@@ -15,6 +15,7 @@ describe('wake words', () => {
   it('keeps the question after the wake word, in Dutch', () => {
     expect(wakeIn(['Hé Jarvis, wat zie je op mijn scherm', 'Hey Jarvis Val old man'])).toEqual({ wake: 'hey', text: 'wat zie je op mijn scherm' });
   });
+  it('hears it in the middle of other talk', () => expect(wakeIn(['en toen zei ze niks hé Jarvis wat zie je'])).toEqual({ wake: 'hey', text: 'wat zie je' }));
   it('uses the second language when the first missed it', () => expect(wakeIn(['Hé Jan', 'Hey Jarvis']).wake).toBe('hey'));
 });
 
@@ -24,11 +25,17 @@ describe('WakeService', () => {
     expect(await s.hear(wav(), false)).toEqual({});
     expect(await s.hear(wav(), true)).toEqual({ text: 'Mijn geheim is groot' });
   });
+  it('takes half of the words after two claps, and only then', async () => {
+    const { s } = service(['Eerst naar de familie', 'Play Garden Jarvis']);
+    expect(await s.hear(wav(), false, true)).toEqual({ wake: 'wakeup' });
+    expect(await s.hear(wav(), false)).toEqual({});
+  });
   it('listens in two languages only for short sentences, and not at all while paused', async () => {
     const a = service(['x']);
     await a.s.hear(wav(), false);
-    await a.s.hear(wav(200_000), false);
-    expect(a.asked).toEqual([['nl_NL', 'en_US'], ['nl_NL']]);
+    await a.s.hear(wav(250_000), false);
+    await a.s.hear(wav(250_000), false, true);
+    expect(a.asked).toEqual([['nl_NL', 'en_US'], ['nl_NL'], ['nl_NL', 'en_US']]);
     const b = service(['Hey Jarvis'], true);
     expect(await b.s.hear(wav(), false)).toEqual({});
     expect(b.asked).toEqual([]);

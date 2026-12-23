@@ -43,6 +43,7 @@ server.listen(port, host, () => {
   if (runtime.app.automations.running) console.log('[api] automation scheduler running (drafts only).');
 });
 
-const shutdown = () => server.close(() => (runtime.close(), process.exit(0)));
+// A dashboard waiting for a wake word must not hold up a restart.
+const shutdown = () => (runtime.app.wakeListener.close(), server.close(() => (runtime.close(), process.exit(0))));
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

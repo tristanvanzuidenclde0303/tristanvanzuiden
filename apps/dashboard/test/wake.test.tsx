@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { Ears, toWav } from '../src/wake/ears';
+import { Ears, toWav } from '@sbos/types';
 
 const RATE = 48_000;
 let seed = 1;
@@ -27,6 +27,16 @@ describe('Ears', () => {
     expect(listen([clap(), quiet(1.5), clap()]).claps).toBe(0);
     expect(listen([talk(2)]).claps).toBe(0);
     expect(listen([quiet(1, 0.5), quiet(0.2), quiet(1, 0.5)]).claps).toBe(0);
+  });
+  it('hears claps through talk, and then does not wait for the talk to stop', () => {
+    const over = (a: Float32Array, b: Float32Array) => a.map((v, i) => v + (b[i] ?? 0));
+    const claps = new Float32Array(RATE * 9);
+    claps.set(clap(0.5), RATE * 2);
+    claps.set(clap(0.5), RATE * 2.4);
+    const { claps: heard, speech } = listen([over(talk(9), claps)]);
+    expect(heard).toBe(1);
+    expect(speech[0]).toBeGreaterThan(3);
+    expect(speech[0]).toBeLessThan(4.5);
   });
   it('gives one sentence with a little before and after it, and no knocks', () => {
     const { speech } = listen([talk(1.5)]);
@@ -95,7 +105,7 @@ describe('waking', () => {
 
   it('never opens the microphone by itself, shows it when on, and closes it with one click', async () => {
     const wake = await start();
-    expect(calls).toEqual([]);
+    expect(calls.filter((c) => c !== '/api/wake')).toEqual([]);
     expect(screen.queryByText(/luistert naar Jarvis/)).toBeNull();
     act(() => wake.setWake(true));
     await screen.findByText('Microfoon luistert naar Jarvis');
@@ -143,5 +153,24 @@ describe('waking', () => {
     expect(wake.takeQuestion()).toBeUndefined();
     expect(calls.some((c) => c.includes('question=1'))).toBe(true);
     expect(calls.some((c) => c.includes('/api/screen'))).toBe(false);
+  });
+
+  it('does in the app what you said to the menu bar listener, and leaves its own microphone closed', async () => {
+    const background = { possible: true, state: 'listening', sensitivity: 'normal' };
+    const ask = vi.fn();
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: ask } });
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    let turn = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(url);
+      if (!url.includes('/next')) return Response.json({ available: true, background });
+      if (turn++) return Response.json({ events: [], background: { ...background, state: 'off' } });
+      return Response.json({ events: [{ id: 7, target: 'dashboard' }], background });
+    });
+    localStorage.setItem('sbos.wake', '1');
+    await start();
+    await waitFor(() => expect(document.querySelector('.intro')).toHaveAttribute('data-phase', 'awake'));
+    expect(sessionStorage.getItem('sbos.wakeHeard')).toBe('7');
+    expect(ask).not.toHaveBeenCalled();
   });
 });

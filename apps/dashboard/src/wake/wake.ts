@@ -4,7 +4,7 @@ import { pauseCapture, stopCapture } from '../screen/capture';
 import { isMicOpen, onMicChange } from '../voice/activity';
 import { voiceLevel } from '../voice/jarvis';
 import { playSound } from '../voice/sounds';
-import { Ears, toWav, type Sensitivity } from './ears';
+import { Ears, toWav, type Sensitivity, type WakeBackground, type WakeEvent } from '@sbos/types';
 
 export type WakeTarget = 'dashboard' | 'copilot';
 export const WAKE_EVENT = 'sbos:wake';
@@ -16,6 +16,8 @@ export interface Wake {
   error?: string;
   /** What it noticed last, so you can try it out. */
   last?: string;
+  /** The small app in the menu bar, which also listens while the dashboard is closed. */
+  background?: WakeBackground;
 }
 
 const ON = 'sbos.wake';
@@ -65,6 +67,10 @@ export async function startWake(): Promise<void> {
   set({ phase: 'starting', error: undefined });
   try {
     if (!canListen()) throw new Error('Deze browser kan niet meeluisteren.');
+    // One pair of ears is enough.
+    const { background } = await api.wake();
+    if (mine !== turn) return;
+    if (background?.state !== undefined && background.state !== 'off') return (set({ phase: 'off' }), follow(background));
     await api.wakePrepare();
     if (mine !== turn) return;
     // Noise and echo filters would take the claps out.
@@ -134,11 +140,10 @@ async function heardSpeech(sound: Float32Array, rate: number): Promise<void> {
   const began = Date.now() - (sound.length / rate) * 1000;
   const clapped = clapsAt > 0 && began - clapsAt < CLAPS_COUNT_MS;
   try {
-    const heard = await api.wakeHear(toWav(sound, rate), asked);
+    const heard = await api.wakeHear(toWav(sound, rate), asked, clapped);
     if (mine !== turn) return;
     if (now.error) set({ error: undefined });
-    // After two claps a half-heard "Jarvis" is clear enough.
-    if (clapped && (heard.wake === 'wakeup' || (heard.wake === 'hey' && !heard.text))) {
+    if (clapped && heard.wake === 'wakeup') {
       clapsAt = 0;
       set({ last: '“Wake up Jarvis” gehoord.' });
       return wakeDashboard();
@@ -152,9 +157,10 @@ async function heardSpeech(sound: Float32Array, rate: number): Promise<void> {
   }
 }
 
+const here = () => /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+const inApp = () => here() && !!window.matchMedia?.('(display-mode: standalone)').matches;
 const front = () => {
-  const here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-  if (here && window.matchMedia?.('(display-mode: standalone)').matches) void api.wakeOpen().catch(() => undefined);
+  if (inApp()) void api.wakeOpen().catch(() => undefined);
 };
 const tell = (target: WakeTarget) => window.dispatchEvent(new CustomEvent(WAKE_EVENT, { detail: target }));
 
@@ -167,7 +173,7 @@ export function wakeDashboard(): void {
 function calm(): void {
   window.clearTimeout(questionTimer);
   if (ears) ears.patience = 70;
-  if (now.phase === 'question') set({ phase: 'listening' });
+  if (now.phase === 'question') set({ phase: ears ? 'listening' : 'off' });
 }
 
 function waitForQuestion(): void {
@@ -202,6 +208,57 @@ export function wakeCopilot(text: string): void {
   window.location.hash = '/screen';
   tell('copilot');
   window.dispatchEvent(new Event(ASK_EVENT));
+}
+
+// ---- the listener in the menu bar ----
+const HEARD = 'sbos.wakeHeard';
+let following = false;
+
+/** Shows what the menu bar app does, and in the dashboard app itself also does what you said to it. */
+export function follow(background: WakeBackground): void {
+  set({ background });
+  if (background.state !== 'off' && inApp() && !following) void loop();
+}
+/** At the start of the page. */
+export async function followBackground(): Promise<void> {
+  if (!here()) return;
+  await api.wake().then(
+    (w) => w.background && follow(w.background),
+    () => undefined,
+  );
+}
+
+async function loop(): Promise<void> {
+  following = true;
+  while (now.background && now.background.state !== 'off') {
+    try {
+      const { events, background } = await api.wakeNext(Number(sessionStorage.getItem(HEARD)) || 0);
+      set({ background });
+      for (const e of events) {
+        sessionStorage.setItem(HEARD, String(e.id));
+        obey(e);
+      }
+    } catch {
+      await new Promise((r) => setTimeout(r, 3_000));
+    }
+  }
+  following = false;
+}
+
+function obey(e: WakeEvent): void {
+  if (e.target === 'dashboard') return wakeDashboard();
+  if (e.text) return wakeCopilot(e.text);
+  waitForQuestion();
+}
+
+export async function setBackground(on: boolean, sensitivity = wakeSensitivity()): Promise<void> {
+  if (on) setWake(false);
+  try {
+    follow(await api.wakeBackground(on, sensitivity));
+    set({ error: undefined });
+  } catch (e) {
+    set({ error: (e as Error).message });
+  }
 }
 
 // The talk button needs the microphone for itself.

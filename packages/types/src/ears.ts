@@ -1,4 +1,4 @@
-import { HEAR_RATE } from '@sbos/types';
+import { HEAR_RATE } from './wake';
 
 export const SENSITIVITY = {
   low: { label: 'Laag, voor een drukke kamer', clap: 0.14, speech: 0.014 },
@@ -11,6 +11,8 @@ export type Sensitivity = keyof typeof SENSITIVITY;
 const TAIL = 12;
 const PREROLL = 40;
 const LONGEST = 1000;
+/** After two claps the words come now: do not wait for other people to stop talking. */
+const AFTER_CLAPS = 380;
 
 /**
  * Hears two things in the sound of the room: two hand claps, and where a sentence begins and ends. A clap is sudden,
@@ -20,12 +22,14 @@ export class Ears {
   private readonly size: number;
   private rest = new Float32Array(0);
   private floor = 0.002;
+  private sharpFloor = 0.002;
+  private last = 0;
   private frame = 0;
   private recent: number[] = [];
   private clap?: { at: number; peak: number; tail: number[] };
   private lastClap = -1000;
   private before: Float32Array[] = [];
-  private speech?: { frames: Float32Array[]; loud: number; quiet: number };
+  private speech?: { frames: Float32Array[]; loud: number; quiet: number; longest: number };
   /** How long you may pause within one sentence, in frames. */
   patience = 70;
 
@@ -61,16 +65,20 @@ export class Ears {
     let steps = 0;
     for (let i = 0; i < f.length; i++) {
       sum += f[i] * f[i];
-      if (i) steps += (f[i] - f[i - 1]) ** 2;
+      steps += (f[i] - this.last) ** 2;
+      this.last = f[i];
     }
     const loud = Math.sqrt(sum / f.length);
-    this.claps(loud, sum ? steps / sum : 0);
+    // How much of it is high: a clap is, the voices around it are not. 1 means 2 kHz or more.
+    const sharp = Math.min(loud, (Math.sqrt(steps / f.length) * this.rate) / (2 * Math.PI * 2000));
     this.sentence(f, loud);
+    this.claps(sharp);
     this.floor = loud < this.floor ? this.floor * 0.9 + loud * 0.1 : Math.min(0.05, Math.max(this.floor, 1e-4) * 1.0007);
-    this.recent = [...this.recent, loud].slice(-5);
+    this.sharpFloor = sharp < this.sharpFloor ? this.sharpFloor * 0.9 + sharp * 0.1 : Math.min(0.05, Math.max(this.sharpFloor, 1e-4) * 1.0007);
+    this.recent = [...this.recent, sharp].slice(-5);
   }
 
-  private claps(loud: number, bright: number): void {
+  private claps(loud: number): void {
     const c = this.clap;
     if (c) {
       c.peak = Math.max(c.peak, this.frame - c.at < 3 ? loud : 0);
@@ -78,25 +86,26 @@ export class Ears {
       if (c.tail.length < TAIL) return;
       this.clap = undefined;
       const end = c.tail.slice(-4).reduce((a, b) => a + b, 0) / 4;
-      if (end > c.peak * 0.25) return;
+      if (end > c.peak * 0.35) return;
       this.on.clap?.();
       const gap = c.at - this.lastClap;
       this.lastClap = c.at;
       if (gap >= 13 && gap <= 100) {
         this.lastClap = -1000;
+        this.speech = { frames: [], loud: 0, quiet: 0, longest: AFTER_CLAPS };
         this.on.claps();
       }
       return;
     }
     const was = this.recent.length ? this.recent.reduce((a, b) => a + b, 0) / this.recent.length : 1;
-    if (loud > SENSITIVITY[this.sensitivity].clap && loud > 5 * Math.max(was, this.floor) && bright > 0.2) this.clap = { at: this.frame, peak: loud, tail: [] };
+    if (loud > SENSITIVITY[this.sensitivity].clap && loud > 5 * Math.max(was, this.sharpFloor)) this.clap = { at: this.frame, peak: loud, tail: [] };
   }
 
   private sentence(f: Float32Array, loud: number): void {
     const enough = Math.max(SENSITIVITY[this.sensitivity].speech, this.floor * 3);
     if (!this.speech) {
       this.before = [...this.before, f].slice(-PREROLL);
-      if (loud > enough) this.speech = { frames: this.before, loud: 1, quiet: 0 };
+      if (loud > enough) this.speech = { frames: this.before, loud: 1, quiet: 0, longest: LONGEST };
       if (this.speech) this.before = [];
       return;
     }
@@ -104,7 +113,9 @@ export class Ears {
     s.frames.push(f);
     if (loud > enough * 0.6) (s.loud++, (s.quiet = 0));
     else s.quiet++;
-    if (s.quiet < this.patience && s.frames.length < LONGEST) return;
+    // Right after the claps you may still have to start.
+    const begun = s.longest === LONGEST || s.loud >= 22;
+    if ((!begun || s.quiet < this.patience) && s.frames.length < s.longest) return;
     this.speech = undefined;
     // A knock or a cough is no sentence.
     if (s.loud >= 22) this.on.speech(join(s.frames));

@@ -1600,10 +1600,19 @@ export function buildRouter(app: App): Router {
   r.post('/api/screen/ask', ({ body }) => screen.ask(screenAskSchema.parse(body)));
 
   // ---- wake words: heard on this Mac, never stored ----
-  r.get('/api/wake', () => ({ available: app.wake.available() }));
+  r.get('/api/wake', () => ({ available: app.wake.available(), background: app.wakeListener.status() }));
   r.post('/api/wake/prepare', () => app.wake.prepare());
-  r.post('/api/wake/hear', ({ raw, query }) => app.wake.hear(raw!, query.get('question') === '1'), { rawBody: { maxBytes: 512 * 1024 } });
+  r.post('/api/wake/hear', ({ raw, query }) => app.wake.hear(raw!, query.get('question') === '1', query.get('clapped') === '1'), { rawBody: { maxBytes: 512 * 1024 } });
   r.post('/api/wake/open', () => app.wake.open());
+  r.post('/api/wake/greet', () => app.wake.greet());
+  r.get('/api/wake/next', ({ query }) => app.wakeListener.next(Number(query.get('after')) || 0));
+  r.post('/api/wake/background', ({ body }) => {
+    const b = z.object({ on: z.boolean(), sensitivity: z.enum(['low', 'normal', 'high']).optional() }).parse(body);
+    return app.wakeListener.set(b.on, b.sensitivity);
+  });
+  r.post('/api/wake/stream', ({ raw, query }) => app.wakeListener.stream(raw ?? Buffer.alloc(0), Number(query.get('rate')), query.get('mic') ?? '', query.get('v') ?? ''), {
+    rawBody: { maxBytes: 2 * 1024 * 1024 },
+  });
 
   // ---- privacy: export & deletion ----
   r.get('/api/export', () => store.exportAll());

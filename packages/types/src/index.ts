@@ -31,3 +31,4 @@ export * from './dates';
 export * from './planning';
 export * from './screen';
 export * from './wake';
+export * from './ears';

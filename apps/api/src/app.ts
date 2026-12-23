@@ -28,8 +28,11 @@ import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ReportsPor
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
 import { ScreenCopilot } from './services/screenCopilot';
+import { homedir, platform } from 'node:os';
+import { join as joinPath } from 'node:path';
 import { WakeService, openDashboard } from './services/wake';
-import { MacSpeechReader, MacTextReader, type SpeechReader, type TextReader, CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, seconds as isoSeconds, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
+import { WakeListener } from './services/wakeListener';
+import { MacListenerApp, MacSpeechReader, MacTextReader, type SpeechReader, type TextReader, CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, seconds as isoSeconds, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -411,6 +414,16 @@ export function createApp(options: AppOptions) {
     },
   });
   const wake = new WakeService(options.speechReader ?? new MacSpeechReader(options.videoDir && options.videoDir.replace(/[^/]+$/, 'listen')), () => usage.paused, options.videoDir ? openDashboard : undefined);
+  const wakeListener = new WakeListener({
+    hear: (wav, question, clapped) => wake.hear(wav, question, clapped),
+    paused: () => usage.paused,
+    openDashboard: () => wake.open(),
+    app:
+      options.videoDir && platform() === 'darwin'
+        ? new MacListenerApp(joinPath(homedir(), 'Library/Application Support/SecondBrainOS'), `http://127.0.0.1:${options.env?.API_PORT ?? 8787}`, options.env?.API_TOKEN || undefined)
+        : undefined,
+    file: options.videoDir && options.videoDir.replace(/[^/]+$/, 'wake-background.json'),
+  });
   const costLog = new CostLog({ store, usage, now });
 
   const app = {
@@ -455,6 +468,7 @@ export function createApp(options: AppOptions) {
     shortFactory,
     screen,
     wake,
+    wakeListener,
     youtubeOAuth,
     research,
     tradingGuard,
@@ -472,6 +486,7 @@ export function createApp(options: AppOptions) {
       video.stop();
       shortFactory.close();
       screen.close();
+      wakeListener.close();
       store.close();
     },
   };

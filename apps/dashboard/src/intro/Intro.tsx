@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { greet, jarvisIsOn, soundAllowed, stopVoice } from '../voice/jarvis';
+import { api } from '../api';
+import { greet, jarvisIsOn, soundAllowed, soundContext, stopVoice } from '../voice/jarvis';
 import { playSound } from '../voice/sounds';
 import { useWake, WAKE_EVENT, type WakeTarget } from '../wake/wake';
 import { HeadCanvas } from './HeadCanvas';
@@ -63,7 +64,13 @@ export function Intro() {
     playSound('wake');
     const show = () => setSpeaks(true);
     // Without sound, or when it fails, the words come anyway.
-    const t = setTimeout(() => (jarvisIsOn() ? void greet(show).then(show, show) : show()), WAKING_MS);
+    const hello = () => {
+      if (!jarvisIsOn()) return show();
+      // Woken by your voice there was no click yet, so the browser may still block sound: then the Mac says it.
+      const blocked = soundContext()?.state === 'suspended';
+      void (blocked ? api.wakeGreet() : greet(show)).then(show, show);
+    };
+    const t = setTimeout(hello, WAKING_MS);
     return () => clearTimeout(t);
   }, [phase]);
 

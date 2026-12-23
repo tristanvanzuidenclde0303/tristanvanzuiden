@@ -1,4 +1,4 @@
-import type { Heard } from '@sbos/types';
+import type { Heard, WakeBackground, WakeEvent } from '@sbos/types';
 import type { ScreenAnswer, ScreenMarket, ScreenMode, ScreenOverview, ScreenRead, ScreenSession, ScreenStyle } from '@sbos/types';
 import type { Planning, PlanningSettings, WeekDay, WeekTask, WeekTaskState } from '@sbos/types';
 import type {
@@ -522,9 +522,12 @@ export const api = {
   sfRender: (id: string, sid: string, by: { version: number; client: string }, layers: SfLayer[]) => request<SfRun>('POST', `${sf(id, sid)}/render${qs(by)}`, { layers }),
 
   // ---- wake words ----
-  wake: () => request<{ available: boolean }>('GET', '/api/wake'),
+  wake: () => request<{ available: boolean; background: WakeBackground }>('GET', '/api/wake'),
+  wakeNext: (after: number) => request<{ events: WakeEvent[]; background: WakeBackground }>('GET', `/api/wake/next${qs({ after })}`),
+  wakeBackground: (on: boolean, sensitivity?: string) => request<WakeBackground>('POST', '/api/wake/background', { on, sensitivity }),
+  wakeGreet: () => request<{ played: boolean }>('POST', '/api/wake/greet', {}),
   wakePrepare: () => request<{ ready: true }>('POST', '/api/wake/prepare', {}),
-  wakeHear: (wav: Blob, question: boolean) => send<Heard>('POST', `/api/wake/hear${qs({ question: question ? 1 : undefined })}`, wav, 'application/octet-stream'),
+  wakeHear: (wav: Blob, question: boolean, clapped = false) => send<Heard>('POST', `/api/wake/hear${qs({ question: question ? 1 : undefined, clapped: clapped ? 1 : undefined })}`, wav, 'application/octet-stream'),
   wakeOpen: () => request<{ opened: boolean }>('POST', '/api/wake/open', {}),
   // ---- Screen Copilot ----
   screen: () => request<ScreenOverview>('GET', '/api/screen'),

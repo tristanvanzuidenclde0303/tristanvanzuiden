@@ -7,13 +7,18 @@ import { HEAR_RATE, type Heard } from '@sbos/types';
 
 const NAME = '(?:jarvis|jervis|jarves|jarfis|charvis|djarvis|garvis|yarvis|javis)';
 const HEY = new RegExp(`^\\W*(?:(?:h[eéèêiy]+j?|hai|hoi|ey|okay|ok)\\W+)?${NAME}\\b\\W*(.*)$`, 'is');
+/** "Hey Jarvis" in the middle of other talk; a bare "Jarvis" there is just somebody mentioning him. */
+const HEY_INSIDE = new RegExp(`\\b(?:hey|h[eé]|hee|hij|hai|hoi)[\\s,]+${NAME}\\b\\W*(.*)$`, 'is');
 const UP = new RegExp(`\\b(?:w[aeo]+[ckg]+e?\\W*(?:me\\W*)?(?:up|op)|wk|wakeup)\\b.*\\b${NAME}\\b`, 'is');
+
+/** After two claps half of "Wake up Jarvis" is clear enough, also between other voices. */
+const AFTER_CLAPS = new RegExp(`\\b${NAME}\\b|\\bwake\\W*up\\b`, 'i');
 
 /** Which wake words are in these texts, the first being the one to keep. */
 export function wakeIn(texts: string[]): Heard {
   if (texts.some((t) => UP.test(t))) return { wake: 'wakeup' };
   for (const t of texts) {
-    const m = HEY.exec(t);
+    const m = HEY.exec(t) ?? HEY_INSIDE.exec(t);
     if (m) return { wake: 'hey', text: m[1].trim() || undefined };
   }
   return {};
@@ -36,6 +41,13 @@ export class WakeService {
     return this.show?.() ?? Promise.resolve({ opened: false });
   }
 
+  /** "Hello boss", played by the Mac itself: the app may not make sound until you have clicked in it. */
+  async greet(): Promise<{ played: boolean }> {
+    if (!this.show || this.paused()) return { played: false };
+    execFile('/usr/bin/afplay', [join(import.meta.dirname, '../../../dashboard/src/intro/greeting.mp3')], { timeout: 15_000 }, () => undefined);
+    return { played: true };
+  }
+
   available(): boolean {
     return this.reader.available();
   }
@@ -48,15 +60,17 @@ export class WakeService {
     return { ready: true };
   }
 
-  async hear(wav: Buffer, question: boolean): Promise<Heard> {
+  async hear(wav: Buffer, question: boolean, clapped = false): Promise<Heard> {
     if (wav.length < 44 || wav.toString('latin1', 0, 4) !== 'RIFF') throw Object.assign(new Error('Dit is geen opname.'), { status: 400 });
     // At most two at a time: a room full of talk must not slow down your Mac.
     if (this.paused() || this.busy >= 2) return {};
     this.busy++;
     try {
-      const short = wav.length < HEAR_RATE * 2 * 3;
-      const texts = await this.reader.hear(wav, short && !question ? ['nl_NL', 'en_US'] : ['nl_NL']);
+      // English hears the wake words through Dutch talk; Dutch keeps your question right.
+      const short = wav.length < HEAR_RATE * 2 * 6;
+      const texts = await this.reader.hear(wav, (short && !question) || clapped ? ['nl_NL', 'en_US'] : ['nl_NL']);
       const heard = wakeIn(texts);
+      if (clapped && !heard.text && texts.some((t) => AFTER_CLAPS.test(t))) return { wake: 'wakeup' };
       if (question && heard.wake !== 'wakeup') return { ...heard, text: heard.text ?? (heard.wake ? undefined : texts[0]?.trim() || undefined) };
       return heard;
     } finally {
