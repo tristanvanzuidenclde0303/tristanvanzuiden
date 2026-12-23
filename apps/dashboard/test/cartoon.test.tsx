@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SF_ACTIONS, SF_CAMERAS, SF_EXPRESSIONS, SF_LOOKS, SF_PROPS, SF_ROLES, SF_SETTINGS, type SfFigure, type SfLook, type SfScene } from '@sbos/types';
-import { drawScene, shotAt, steadyHead } from '../src/shorts/cartoon';
+import { drawScene, project, shotAt, steadyHead } from '../src/shorts/cartoon';
 
 /** A canvas that counts, and fails on a number that is not a number or a negative radius: a browser stops there too. */
 function paper() {
@@ -41,10 +41,23 @@ describe('the cartoon', () => {
     for (const expression of ['happy', 'burning'] as const) play(scene({ setting: 'feast_hall', figures: [fig({ role: 'bride', expression })] }));
   });
 
-  it('draws every place and role in every look', () => {
-    for (const look of SF_LOOKS) {
-      for (const setting of SF_SETTINGS) expect(play(scene({ setting }), look)).toBeGreaterThan(100);
-      for (const role of SF_ROLES) play(scene({ camera: 'close_up', figures: [fig({ role, expression: 'scared' })] }), look);
+  it.each(SF_LOOKS)('draws every place and role in the look %s', (look) => {
+    for (const setting of SF_SETTINGS) expect(play(scene({ setting }), look)).toBeGreaterThan(100);
+    for (const role of SF_ROLES) play(scene({ camera: 'close_up', figures: [fig({ role, expression: 'scared' })] }), look);
+  });
+
+  it('draws a map with its route, every place between the headline and the figure', () => {
+    const at = (name: string, lat: number, lon: number) => ({ name, lat, lon });
+    for (const places of [[at('Basel', 47.6, 7.6)], [at('Bergen', 60.4, 5.3), at('Greenland', 61.2, -45.4), at('Newfoundland', 51.6, -55.5)], [at('Cape Town', -33.9, 18.4), at('London', 51.5, -0.1)]]) {
+      const to = project(places);
+      for (const p of places) {
+        const [x, y] = to(p.lat, p.lon);
+        expect(x).toBeGreaterThan(200);
+        expect(x).toBeLessThan(880);
+        expect(y).toBeGreaterThan(520);
+        expect(y).toBeLessThan(960);
+      }
+      for (const look of SF_LOOKS) expect(play(scene({ setting: 'map', places }), look)).toBeGreaterThan(100);
     }
   });
 

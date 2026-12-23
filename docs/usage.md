@@ -227,7 +227,7 @@ Wat Trading Lab nooit doet: echte orders plaatsen, geld verplaatsen, een brokera
 
 ## Skills
 
-Elke skill heeft een versie, schema's, toegestane tools, een risiconiveau, goedkeuringsregels en testgevallen. Je kunt skills uitschakelen. Onder **Skills voor Shorts** staan de veertien vaste skills van de Short Factory, met wat ze mogen, nooit mogen, kosten en of ze bij je laatste echte Short werkten.
+Elke skill heeft een versie, schema's, toegestane tools, een risiconiveau, goedkeuringsregels en testgevallen. Je kunt skills uitschakelen. Onder **Skills voor Shorts** staan de zeventien vaste skills van de Short Factory, met wat ze mogen, nooit mogen, kosten en of ze bij je laatste echte Short werkten.
 
 Een nieuwe skill voorstellen levert een voorbereid bestand op, maar dat wordt niet geïnstalleerd. Om het te activeren:
 

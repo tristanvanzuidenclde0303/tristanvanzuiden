@@ -315,12 +315,18 @@ export function ShortDetail({ run, short, onDone }: { run: SfRun; short: SfShort
             )}
             <fieldset className="sf-pick" disabled={busy}>
               <legend>Tekenstijl</legend>
-              {SF_LOOKS.map((x) => (
-                <label key={x}>
-                  <input type="radio" name="sf-look" checked={(short.look ?? 'night') === x} onChange={() => pick({ look: x })} />
-                  <span>{SF_LOOK_LABELS[x]}</span>
-                </label>
-              ))}
+              <div className="sf-looks">
+                {SF_LOOKS.map((x) => (
+                  <label key={x}>
+                    <span aria-hidden="true">
+                      <SceneThumb scene={short.scenes[0]} demo={run.test} style={run.style} look={x} />
+                    </span>
+                    <span>
+                      <input type="radio" name="sf-look" checked={(short.look ?? 'night') === x} onChange={() => pick({ look: x })} /> {SF_LOOK_LABELS[x]}
+                    </span>
+                  </label>
+                ))}
+              </div>
             </fieldset>
             <Tempo short={short} busy={busy} onPick={(tempo) => pick({ tempo })} />
             <fieldset className="sf-pick" disabled={busy}>

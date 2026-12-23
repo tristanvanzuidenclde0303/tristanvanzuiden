@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { newId } from '@sbos/agent-core';
 import { WEB_SEARCH_USD, imageUsd, mixTrack, readWav, trimSilence, toSrt, voiceUsd, type CartoonEngine, type GenerateRequest, type MadeImage, type ModelProvider, type ModelTier, type VoiceProvider } from '@sbos/providers';
-import { type SfLook, SF_LOOK_LABELS, SF_LOOKS,
+import { type SfLook, type SfPlace, type SfSetting, SF_LOOK_LABELS, SF_LOOKS,
   SF_ACTIONS,
   SF_CAMERAS,
   SF_CONFIRM,
@@ -172,19 +172,24 @@ const figureSchema = z.object({
   side: oneOf(['left', 'center', 'right'] as const, 'center'),
   prop: oneOf(SF_PROPS, 'none'),
 });
-const sceneSchema = z.object({
+const placeSchema = z.object({ name: z.string().trim().min(1).max(24), lat: z.number().min(-60).max(80), lon: z.number().min(-180).max(180) });
+const sceneFields = z.object({
   line: text(260),
   text: z.string().trim().default('').transform((s) => s.slice(0, 28)),
   visual: text(240),
   setting: oneOf(SF_SETTINGS, 'village'),
   figures: z.array(figureSchema).min(1).transform((f) => f.slice(0, 2)),
+  places: z.array(placeSchema).min(1).max(4).optional().catch(undefined),
   camera: oneOf(SF_CAMERAS, 'static'),
   sfx: oneOf(SF_SFX, 'none'),
 });
+/** A map needs real places, and only a map has them. */
+const withMap = <T extends { setting: SfSetting; places?: SfPlace[] }>({ places, ...s }: T) => ({ ...s, ...(s.setting === 'map' ? (places ? { places } : { setting: 'road' as const }) : {}) }) as T;
+const sceneSchema = sceneFields.transform(withMap);
 /** Nice to have: a Short without them keeps its three thumbnail texts. */
 const coversSchema = z.array(z.object({ text: text(32), picture: text(240) })).optional().catch(undefined);
 const hookSchema = z.object({ text: text(160), why: text(240), scores: z.object(Object.fromEntries(SF_HOOK_CRITERIA.map((c) => [c, score5])) as Record<(typeof SF_HOOK_CRITERIA)[number], typeof score5>) });
-const openingSchema = sceneSchema.omit({ line: true });
+const openingSchema = sceneFields.omit({ line: true }).transform(withMap);
 const tag = z.string().trim().transform((t) => `#${t.replace(/[^\p{L}\p{N}_]/gu, '').toLowerCase()}`).refine((t) => t.length > 1);
 /** The story in six lines, thought out before the first sentence is written. */
 const planSchema = z.object({ hero: text(160), want: text(200), stakes: text(200), question: text(200), runningJoke: text(200), payoff: text(240) });
@@ -220,7 +225,7 @@ export const ownScriptSchema = z.object({
   /** What the sources say; the fact check reads it. */
   notes: z.string().trim().max(6000),
   sources: z.array(z.object({ title: z.string().trim().min(1).max(200), url: z.url({ protocol: /^https?$/ }).max(500) })).min(1).max(10),
-  scenes: z.array(z.object({ line: z.string().trim().min(3).max(260), text: z.string().trim().max(28), visual: z.string().trim().max(240).default(''), setting: z.enum(SF_SETTINGS), figures: z.array(strictFigure).min(1).max(2), camera: z.enum(SF_CAMERAS), sfx: z.enum(SF_SFX).default('none') })).min(4).max(12),
+  scenes: z.array(z.object({ line: z.string().trim().min(3).max(260), text: z.string().trim().max(28), visual: z.string().trim().max(240).default(''), setting: z.enum(SF_SETTINGS), figures: z.array(strictFigure).min(1).max(2), places: z.array(placeSchema).min(1).max(4).optional(), camera: z.enum(SF_CAMERAS), sfx: z.enum(SF_SFX).default('none') }).refine((x) => (x.setting === 'map') === !!x.places, 'Een landkaart heeft plaatsen nodig, en alleen een landkaart.')).min(4).max(12),
 });
 type OwnScript = z.infer<typeof ownScriptSchema>;
 
@@ -263,6 +268,7 @@ const STYLE = [
   'Halfway the story turns: a new and worse problem, never a repeat of the first joke and never an explanation. A Short that kept most viewers at the start still lost them after half of it.',
   'With wars the joke is about plans, bosses, bureaucracy, weather, animals and absurd situations, never about victims, crimes or suffering, and never in favour of a side that committed them. Never show symbols of the Nazis.',
   'Clear before funny: the viewer knows nothing about this time or place. Say who everybody is, what they want and why they do it, in plain words, before it matters. A viewer who misses the why is gone. One storyline, at most three people, only the hero has a name unless another name is the joke.',
+  'When something has to be explained, use one comparison from everyday life, such as a child on a swing, never a definition.',
   'Sound like someone talking: full sentences that flow into each other with but, so, because and then a very short one. Never a list of loose statements.',
   'Use only facts from the sources you are given. If the order says something else than the sources, follow the sources. If something is a legend or uncertain, say so in the script. Never invent quotes, dates, people or numbers.',
   'Keep the promise of the first line: whatever danger or strange thing it names has to happen, or nearly happen, to the hero before the end. A danger that is named and then forgotten makes the whole story dull.',
@@ -306,12 +312,13 @@ How it is drawn:
 - The picture has to show what the line says at that moment, so a viewer without sound can follow the story. Never two scenes in a row in the same setting unless the story really stays there.
 - Give the hero the same role in every scene. clerk is a secretary or writer with a quill behind his ear, noble a lord with a feathered hat, king also an emperor.
 - thrown: the figure is hurled away and is gone after one second; put the one who throws next to him with push. falling is a setting: a fall along a castle wall, use it right after thrown. fall drops from above, lands with a thud and sits dizzy, for example in dung_heap. window is a room with a big open window. For the World Wars: trench, tank_camp (inflatable tanks), battlefield, speaker_truck (a truck with giant loudspeakers), with trooper (a soldier with a steel helmet), artist (a soldier with a beret, a good hero because everybody recognises him), general, officer (British, a good hero), german (grey coat, spiked helmet of 1914), longhair (a German with long hair), cyclist (a Frenchman with a striped shirt), and the places no_mans_land, no_mans_night and trench_night (Christmas 1914, snow); soldier is an old soldier with a musket time uniform and never fits a World War; for Vikings: longship and viking; for Viking myths: asgard (golden hall of the gods), giant_land (icy mountains), goat_cart (Thor's cart with two goats, the figures stand in it), feast_hall (a long table with a roast ox and salmon; the bride's veil is down there and lifts with expression burning), giant_throne (an ice throne between torches), with thor (red beard), bride (Thor in a wedding dress and veil, beard visible), loki (dressed as a maid), freyja (golden necklace) and giant (much bigger than the others), and the props hammer and fish (a salmon); expression burning gives eyes of fire, for one scene only; for the myth of the wall of Asgard: price_sky (sun and moon with price tags), wall_build (snow, half a wall), wall_gate (the wall is done, only the gate is missing), horse_meet (a moonlit clearing), horse_chase (running through the night, for mare and stallion with run), horse_chase_man (the same, the builder runs far behind) and stable, with trickster (Loki as himself, a good hero), builder (a bearded man; with expression burning he turns into a giant), mare (Loki as a horse, with his goatee), stallion (push: he drags a huge rock with the builder on top) and foal (eight legs); for ocean liners around 1912: ship_deck, ship_cabin, ship_rammed (a warship hits the liner), iceberg_night, lifeboat, lifeboat_night (a sinking liner behind it), sinking_ship (the figure is in the sea; fall drops them into the water) and propellers (a lifeboat close to giant propellers), with violet (a stewardess, a good hero) and captain, and the props toothbrush and baby; for somebody lost at sea in the Second World War: cargo_sinking (a cargo ship goes down, the figure is in the water), raft, raft_ship (a ship comes close and sails away), raft_fish (fish drying on a line), raft_plane (planes come over, one dives and leaves), raft_sunset, raft_rescue (a fishing boat on the right, put the fisherman there) and navy_office (a medical check, with a poster of flat feet), with castaway (barefoot, white shirt, a good hero) and gull, and the props flashlight, flashlight_rod (a flashlight on a fishing line), fish_hook (a hook made of a spring) and medal; for Greece: temple, arena (also a race track) and greek; for Rome: rome, arena, theater (a stage with an audience), chariot_race (one driver in a chariot with ten horses), roman (a soldier), caesar (young Julius Caesar in a white toga) and nero (a vain emperor, lyre in hand); for pirates: pirate_ship, island, sea and pirate.
+- map is a real map on which the route is drawn, with the figure small in a corner. It needs "places": 1 to 4 real places in the order of the story, each {"name":"at most 24 characters","lat":0,"lon":0} with the true coordinates in degrees. Only places the sources name, never a place from a myth. Use it once at most, when somebody travels or the viewer has to know where this is, and never as the first picture.
 - Only show props that are in the list. needle is a big sewing needle, brush a paintbrush, chains are handcuffs with an iron ball for a prisoner, crown is a winner's wreath. Do not write a line that depends on a thing you cannot show.
 - Draw the person the line is about. When a line says somebody else is thrown out, that somebody is in the picture with thrown, not the hero. Other people keep their own role too, so the viewer never mixes them up.
 - Let the movement tell the line: clap, cheer, shrug (no idea, or does not care), facepalm (how stupid), sleep (bored or asleep), hide (hands before the eyes), play_dead (flat on the ground, peeking) and laugh say more than talk. A figure never does the same action two scenes in a row, and panic is for at most two scenes in the whole Short. Change the camera between scenes; shake is one hit when something lands or breaks, not a mood.
 - Two figures react to each other: give them different expressions and actions. Use idle only for a dry joke. The camera already cuts to faces by itself; close_up starts on a face.`;
 
-const LOOK_SHAPE = '"text":"max 24 characters on screen","visual":"what the figures do","setting":"","figures":[{"role":"","expression":"","action":"","side":"","prop":""}],"camera":"","sfx":""';
+const LOOK_SHAPE = '"text":"max 24 characters on screen","visual":"what the figures do","setting":"","places":"only with map","figures":[{"role":"","expression":"","action":"","side":"","prop":""}],"camera":"","sfx":""';
 const SCENE_SHAPE = `{"line":"spoken sentence",${LOOK_SHAPE}}`;
 const HOOK_SHAPE = `{"text":"","why":"","scores":{${SF_HOOK_CRITERIA.map((c) => `"${c}":1`).join(',')}}}`;
 

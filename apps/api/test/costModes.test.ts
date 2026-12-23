@@ -119,10 +119,10 @@ describe('connectors, skills and approvals', () => {
     await ctx.close();
   });
 
-  it('lists fourteen Shorts skills and calls none of them tested without a real Short', async () => {
+  it('lists seventeen Shorts skills and calls none of them tested without a real Short', async () => {
     const ctx = await startServer({}, { mode: 'live' });
     const skills = (await ctx.call('GET', '/api/skills/shorts')).json as { never: string[]; test: { state: string } }[];
-    expect(skills).toHaveLength(14);
+    expect(skills).toHaveLength(17);
     expect(skills.every((s) => s.never.length > 0 && s.test.state === 'todo')).toBe(true);
     await ctx.close();
   });

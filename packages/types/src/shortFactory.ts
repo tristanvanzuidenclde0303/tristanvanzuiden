@@ -8,7 +8,7 @@ export const SF_ROLES = ['narrator', 'king', 'queen', 'pope', 'knight', 'monk', 
 export const SF_EXPRESSIONS = ['happy', 'shocked', 'angry', 'smug', 'confused', 'scared', 'sad', 'dizzy', 'burning'] as const;
 export const SF_ACTIONS = ['idle', 'talk', 'walk', 'run', 'jump', 'point', 'wave', 'panic', 'dance', 'fall', 'think', 'fight', 'laugh', 'thrown', 'push', 'bow', 'sneak', 'cry', 'clap', 'shrug', 'facepalm', 'cheer', 'sleep', 'hide', 'play_dead'] as const;
 export const SF_PROPS = ['none', 'bucket', 'sword', 'scroll', 'coin', 'book', 'torch', 'mug', 'bread', 'quill', 'letter', 'bag', 'ball', 'needle', 'brush', 'chains', 'lyre', 'scissors', 'cigar', 'crown', 'hammer', 'fish', 'toothbrush', 'baby', 'flashlight', 'flashlight_rod', 'fish_hook', 'medal'] as const;
-export const SF_SETTINGS = ['castle', 'throne_room', 'village', 'church', 'battlefield', 'market', 'courtroom', 'dungeon', 'tavern', 'street', 'forest', 'sea', 'desert', 'rome', 'egypt', 'laboratory', 'window', 'falling', 'dung_heap', 'office', 'road', 'trench', 'longship', 'arena', 'temple', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night', 'asgard', 'giant_land', 'goat_cart', 'feast_hall', 'giant_throne', 'ship_deck', 'ship_cabin', 'ship_rammed', 'iceberg_night', 'lifeboat', 'lifeboat_night', 'sinking_ship', 'propellers', 'cargo_sinking', 'raft', 'raft_ship', 'raft_fish', 'raft_plane', 'raft_sunset', 'raft_rescue', 'navy_office', 'price_sky', 'wall_build', 'wall_gate', 'horse_meet', 'horse_chase', 'horse_chase_man', 'stable'] as const;
+export const SF_SETTINGS = ['castle', 'throne_room', 'village', 'church', 'battlefield', 'market', 'courtroom', 'dungeon', 'tavern', 'street', 'forest', 'sea', 'desert', 'rome', 'egypt', 'laboratory', 'window', 'falling', 'dung_heap', 'office', 'road', 'trench', 'longship', 'arena', 'temple', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night', 'asgard', 'giant_land', 'goat_cart', 'feast_hall', 'giant_throne', 'ship_deck', 'ship_cabin', 'ship_rammed', 'iceberg_night', 'lifeboat', 'lifeboat_night', 'sinking_ship', 'propellers', 'cargo_sinking', 'raft', 'raft_ship', 'raft_fish', 'raft_plane', 'raft_sunset', 'raft_rescue', 'navy_office', 'price_sky', 'wall_build', 'wall_gate', 'horse_meet', 'horse_chase', 'horse_chase_man', 'stable', 'map'] as const;
 export const SF_CAMERAS = ['static', 'zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'shake', 'close_up'] as const;
 export const SF_SFX = ['none', 'pop', 'whoosh', 'boing', 'splash', 'thud', 'bell', 'drum', 'sting'] as const;
 
@@ -22,12 +22,12 @@ export type SfSfx = (typeof SF_SFX)[number];
 
 export const SF_SETTING_LABELS: Record<SfSetting, string> = {
   castle: 'Kasteel', throne_room: 'Troonzaal', village: 'Dorp', church: 'Kerk', battlefield: 'Slagveld', market: 'Markt', courtroom: 'Rechtszaal', dungeon: 'Kelder',
-  tavern: 'Herberg', street: 'Straat', forest: 'Bos', sea: 'Zee', desert: 'Woestijn', rome: 'Rome', egypt: 'Egypte', laboratory: 'Werkplaats', window: 'Zaal met raam', falling: 'Vallend langs de muur', dung_heap: 'Mesthoop', office: 'Schrijfkamer', road: 'Onderweg', trench: 'Loopgraaf', longship: 'Vikingschip', arena: 'Renbaan of arena', temple: 'Griekse tempel', tank_camp: 'Kamp met opblaastanks', pirate_ship: 'Piratenschip', island: 'Eiland', speaker_truck: 'Vrachtwagen met luidsprekers', theater: 'Romeins theater', chariot_race: 'Wagenrennen met tien paarden', no_mans_land: 'Niemandsland, overdag', no_mans_night: 'Niemandsland, nacht', trench_night: 'Loopgraaf, nacht', asgard: 'Asgard, de godenburcht', giant_land: 'Land van de reuzen', goat_cart: 'Wagen met twee bokken', feast_hall: 'Feestzaal van de reuzen', giant_throne: 'Troonzaal van de reuzen', ship_deck: 'Dek van een oceaanstomer', ship_cabin: 'Hut op een schip', ship_rammed: 'Oorlogsschip ramt een stomer', iceberg_night: 'IJsberg, nacht', lifeboat: 'Reddingsboot, dag', lifeboat_night: 'Reddingsboot bij een zinkend schip, nacht', sinking_ship: 'Zinkend schip', propellers: 'Reddingsboot bij de schroeven', cargo_sinking: 'Vrachtschip zinkt', raft: 'Vlot op zee', raft_ship: 'Vlot, schip vaart voorbij', raft_fish: 'Vlot met drogende vis', raft_plane: 'Vlot, vliegtuigen komen over', raft_sunset: 'Vlot bij zonsondergang', raft_rescue: 'Vlot, vissersboot redt hem', navy_office: 'Keuring bij de marine', price_sky: 'Asgard, zon en maan met prijskaartje', wall_build: 'Bouw van de muur, winter', wall_gate: 'Muur zonder poort', horse_meet: 'Open plek in het bos, nacht', horse_chase: 'Paarden rennen door de nacht', horse_chase_man: 'Paarden rennen, bouwer erachteraan', stable: 'Stal',
+  tavern: 'Herberg', street: 'Straat', forest: 'Bos', sea: 'Zee', desert: 'Woestijn', rome: 'Rome', egypt: 'Egypte', laboratory: 'Werkplaats', window: 'Zaal met raam', falling: 'Vallend langs de muur', dung_heap: 'Mesthoop', office: 'Schrijfkamer', road: 'Onderweg', trench: 'Loopgraaf', longship: 'Vikingschip', arena: 'Renbaan of arena', temple: 'Griekse tempel', tank_camp: 'Kamp met opblaastanks', pirate_ship: 'Piratenschip', island: 'Eiland', speaker_truck: 'Vrachtwagen met luidsprekers', theater: 'Romeins theater', chariot_race: 'Wagenrennen met tien paarden', no_mans_land: 'Niemandsland, overdag', no_mans_night: 'Niemandsland, nacht', trench_night: 'Loopgraaf, nacht', asgard: 'Asgard, de godenburcht', giant_land: 'Land van de reuzen', goat_cart: 'Wagen met twee bokken', feast_hall: 'Feestzaal van de reuzen', giant_throne: 'Troonzaal van de reuzen', ship_deck: 'Dek van een oceaanstomer', ship_cabin: 'Hut op een schip', ship_rammed: 'Oorlogsschip ramt een stomer', iceberg_night: 'IJsberg, nacht', lifeboat: 'Reddingsboot, dag', lifeboat_night: 'Reddingsboot bij een zinkend schip, nacht', sinking_ship: 'Zinkend schip', propellers: 'Reddingsboot bij de schroeven', cargo_sinking: 'Vrachtschip zinkt', raft: 'Vlot op zee', raft_ship: 'Vlot, schip vaart voorbij', raft_fish: 'Vlot met drogende vis', raft_plane: 'Vlot, vliegtuigen komen over', raft_sunset: 'Vlot bij zonsondergang', raft_rescue: 'Vlot, vissersboot redt hem', navy_office: 'Keuring bij de marine', price_sky: 'Asgard, zon en maan met prijskaartje', wall_build: 'Bouw van de muur, winter', wall_gate: 'Muur zonder poort', horse_meet: 'Open plek in het bos, nacht', horse_chase: 'Paarden rennen door de nacht', horse_chase_man: 'Paarden rennen, bouwer erachteraan', stable: 'Stal', map: 'Landkaart met route',
 };
 /** How a whole Short is drawn. Every new Short gets the look that was used least, so the channel does not show the same picture again and again. */
-export const SF_LOOKS = ['sunny', 'storybook', 'night'] as const;
+export const SF_LOOKS = ['sunny', 'storybook', 'night', 'paper', 'film'] as const;
 export type SfLook = (typeof SF_LOOKS)[number];
-export const SF_LOOK_LABELS: Record<SfLook, string> = { sunny: 'Zonnig, grote hoofden', storybook: 'Oud prentenboek, lange poppetjes', night: 'Donker met spotlicht' };
+export const SF_LOOK_LABELS: Record<SfLook, string> = { sunny: 'Zonnig, grote hoofden', storybook: 'Oud prentenboek, lange poppetjes', night: 'Donker met spotlicht', paper: 'Papier en schaar, geknipte laagjes', film: 'Filmdiepte, avondzon' };
 
 export const SF_CAMERA_LABELS: Record<SfCamera, string> = { static: 'Stil', zoom_in: 'Inzoomen', zoom_out: 'Uitzoomen', pan_left: 'Naar links', pan_right: 'Naar rechts', shake: 'Schudden', close_up: 'Dichtbij' };
 export const SF_SFX_LABELS: Record<SfSfx, string> = { none: 'Geen', pop: 'Plop', whoosh: 'Woesj', boing: 'Boing', splash: 'Plons', thud: 'Bons', bell: 'Klok', drum: 'Trom', sting: 'Schrikeffect' };
@@ -66,6 +66,8 @@ export interface SfScene {
   /** What the cartoon figures do, in words. */
   visual: string;
   setting: SfSetting;
+  /** Only for the setting map: the places of the route, in order. */
+  places?: SfPlace[];
   figures: SfFigure[];
   camera: SfCamera;
   sfx: SfSfx;
@@ -76,6 +78,12 @@ export interface SfScene {
   picture?: SfPicture;
 }
 
+export interface SfPlace {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
 export interface SfPicture {
   assetId: string;
   sha256: string;
@@ -83,7 +91,7 @@ export interface SfPicture {
 }
 
 /** How the first scene looks; the spoken line is always the chosen hook. */
-export type SfOpening = Pick<SfScene, 'text' | 'visual' | 'setting' | 'figures' | 'camera' | 'sfx'>;
+export type SfOpening = Pick<SfScene, 'text' | 'visual' | 'setting' | 'places' | 'figures' | 'camera' | 'sfx'>;
 
 /** The look of the channel. Every order keeps the version it was made with. */
 export interface StyleBible {

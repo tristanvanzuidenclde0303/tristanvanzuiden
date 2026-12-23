@@ -48,6 +48,8 @@
 .sf-pick label { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
 .sf-scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
 .sf-scene { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: start; }
+.sf-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 14px; }
+.sf-looks label { flex-direction: column; gap: 6px; align-items: flex-start; }
 .sf-thumb { width: 116px; height: auto; border-radius: var(--radius-s); }
 .sf-scene__text { display: grid; gap: 8px; justify-items: start; }
 .sf-scene__text p { margin: 0; }

@@ -1,4 +1,5 @@
-import { SF_HEIGHT, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfLook, type SfProp, type SfRole, type SfScene, type SfSetting, type StyleBible } from '@sbos/types';
+import { SF_HEIGHT, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfLook, type SfProp, type SfRole, type SfScene, type SfSetting, type SfPlace, type StyleBible } from '@sbos/types';
+import { COAST } from './coast';
 
 /**
  * The ChronoMischief look, drawn from scratch with shapes: dark stage, one yellow spotlight, round-headed figures
@@ -30,14 +31,22 @@ interface Style {
   eyes: number;
   glow: number;
   ground: string;
+  /** cut: layers of coloured paper with shadows. film: sharp figures, a soft background and low sun. */
+  finish?: 'cut' | 'film';
 }
 const STYLES: Record<SfLook, Style> = {
   night: { far: ['#2d2a4c', '#3d3764', '#524b7c'], head: 1, wide: 1, tall: 1, eyes: 1, glow: 0.3, ground: '#15121f' },
   sunny: { sky: ['#3fa7ee', '#d6f1ff'], far: ['#8fb6d8', '#7aa58c', '#c79a72'], air: ['#cfeaff', 0.3], head: 1.17, wide: 1.06, tall: 0.93, eyes: 1.12, glow: 0.18, ground: '#5b7f86' },
   storybook: { sky: ['#e8cf97', '#fbeed0'], far: ['#b99b6c', '#a48354', '#8c6c44'], air: ['#e9cd94', 0.46], head: 0.9, wide: 0.84, tall: 1.1, eyes: 0.8, glow: 0.12, ground: '#8f7048' },
+  paper: { sky: ['#7fb3c4', '#e6ecdf'], far: ['#5f93a3', '#e39a72', '#3f667c'], air: ['#dfe3d3', 0.24], head: 1.12, wide: 1.02, tall: 0.96, eyes: 1.06, glow: 0.1, ground: '#c58f5e', finish: 'cut' },
+  film: { sky: ['#3b6fae', '#ffd09a'], far: ['#7d84ad', '#b57f6d', '#6d5a78'], air: ['#ffb77d', 0.24], head: 1.06, wide: 1, tall: 1.02, eyes: 1.04, glow: 0.34, ground: '#4c3a52', finish: 'film' },
 };
 let STYLE = STYLES.night;
 let AIR: Style['air'];
+/** On while the background is cut out of paper: a shadow instead of an ink line. */
+let CUT = false;
+/** On in a scene with a night sky: moonlight instead of sun. */
+let DARK = false;
 const mixed = new Map<string, string>();
 /** Background colours take on the light of the style. */
 function aired(col: string): string {
@@ -53,6 +62,16 @@ function shape(c: Ctx, fill: string, path: () => void, line = LINE) {
   c.beginPath();
   path();
   c.fillStyle = aired(fill);
+  if (CUT && line) {
+    c.save();
+    c.shadowColor = 'rgb(28 34 48 / 0.42)';
+    c.shadowBlur = 16;
+    c.shadowOffsetX = 7;
+    c.shadowOffsetY = 9;
+    c.fill();
+    c.restore();
+    return;
+  }
   c.fill();
   if (line) {
     c.lineWidth = line;
@@ -735,6 +754,8 @@ const SETTINGS: Record<SfSetting, (c: Ctx, t: number) => void> = {
     AIR = air;
     c.restore();
   },
+  // Drawn by atlas(), which knows the places.
+  map: () => {},
   stable: (c, t) => {
     flat(c, '#9a6236', () => c.rect(-300, -100, SF_WIDTH + 600, GROUND + 100));
     for (let x = -2; x < 11; x++) flat(c, '#7f4d28', () => c.rect(x * 124, -100, 9, GROUND + 100));
@@ -871,6 +892,7 @@ function crowd(c: Ctx, t: number, rows: number) {
 
 /** A dark sky with a moon, also in the looks that are drawn by day. */
 function night(c: Ctx) {
+  DARK = true;
   const air = AIR;
   AIR = undefined;
   flat(c, '#16244a', () => c.rect(-400, -400, SF_WIDTH + 800, GROUND + 400));
@@ -1080,7 +1102,7 @@ function lifeboat(c: Ctx, t: number, water: string) {
   waves(c, t, 1410, water);
 }
 
-const AFLOAT = new Set<SfSetting>(['sea', 'longship', 'falling', 'lifeboat', 'lifeboat_night', 'sinking_ship', 'propellers', 'cargo_sinking', 'raft', 'raft_ship', 'raft_fish', 'raft_plane', 'raft_sunset', 'raft_rescue']);
+const AFLOAT = new Set<SfSetting>(['map', 'sea', 'longship', 'falling', 'lifeboat', 'lifeboat_night', 'sinking_ship', 'propellers', 'cargo_sinking', 'raft', 'raft_ship', 'raft_fish', 'raft_plane', 'raft_sunset', 'raft_rescue']);
 const OUTSIDE = new Set<SfSetting>(['ship_deck', 'ship_rammed', 'iceberg_night', 'castle', 'village', 'battlefield', 'market', 'forest', 'desert', 'egypt', 'dung_heap', 'road', 'street', 'trench', 'arena', 'tank_camp', 'pirate_ship', 'island', 'speaker_truck', 'theater', 'chariot_race', 'no_mans_land', 'no_mans_night', 'trench_night', 'asgard', 'giant_land', 'goat_cart', 'price_sky', 'wall_build', 'wall_gate', 'horse_meet', 'horse_chase', 'horse_chase_man']);
 const FLOOR: Partial<Record<SfSetting, string>> = { battlefield: '#5a3b30', market: '#4a4058', dung_heap: '#4a3218', desert: '#8a6a38', egypt: '#8a6a38', forest: '#1f4a3a', road: '#3a5a3e', castle: '#2c4a4a', village: '#31503f', tavern: '#6b4428', office: '#5d3d28', window: '#6b3f38', throne_room: '#6a2a48', courtroom: '#5d4438', rome: '#6a5a68', trench: '#5d4029', arena: '#c49a5e', temple: '#b8b0a0', tank_camp: '#3f5236', pirate_ship: '#7a4d2b', island: '#d9b46c', speaker_truck: '#3f5236', theater: '#d8c49a', chariot_race: '#c49a5e', no_mans_land: '#e6eef6', no_mans_night: '#7f90b5', trench_night: '#5d4029', asgard: '#e9d9a6', giant_land: '#dfe9f3', goat_cart: '#dfe9f3', feast_hall: '#6b4428', giant_throne: '#7fa9c6', navy_office: '#8f9bb0', ship_deck: '#b98550', ship_rammed: '#b98550', iceberg_night: '#7a5a3c', ship_cabin: '#7d2f36', price_sky: '#e9d9a6', wall_build: '#dfe9f3', wall_gate: '#cfe0c0', horse_meet: '#2f6a5a', horse_chase: '#2f6a5a', horse_chase_man: '#2f6a5a', stable: '#c99a55' };
 /** A little colour of its own for every kind of place. */
@@ -1946,7 +1968,7 @@ function horse(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: n
   c.save();
   c.translate(x, GROUND + 6);
   c.scale(size, size);
-  flat(c, 'rgb(0 0 0 / 0.36)', () => oval(c, g.x, 6, 230 + g.y * 0.5, 24));
+  if (STYLE.finish !== 'cut') flat(c, 'rgb(0 0 0 / 0.36)', () => oval(c, g.x, 6, 230 + g.y * 0.5, 24));
   if (flip) c.scale(-1, 1);
   if (g.fast)
     for (let i = 0; i < 6; i++) {
@@ -2137,7 +2159,7 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
   c.save();
   c.translate(x + (540 - x) * 0.45 * away, GROUND + 6 - 330 * away - 260 * Math.sin(Math.min(1, away) * Math.PI * 0.6));
   c.scale(size * p.size, size * p.size);
-  if (setting !== 'falling' && !away) flat(c, 'rgb(0 0 0 / 0.4)', () => oval(c, p.x, 6, 150 - Math.min(60, -p.y * 0.3), 20));
+  if (setting !== 'falling' && !away && STYLE.finish !== 'cut') flat(c, 'rgb(0 0 0 / 0.4)', () => oval(c, p.x, 6, 150 - Math.min(60, -p.y * 0.3), 20));
   if (flip) c.scale(-1, 1);
   motion(c, f, p, t, setting);
   c.translate(p.x, p.y);
@@ -2366,13 +2388,214 @@ function backdrop(c: Ctx, p: ImageBitmap, scene: SfScene, t: number, dur: number
   c.fillRect(-200, 0, SF_WIDTH + 400, SF_HEIGHT + 200);
 }
 
+const sheets: Ctx[] = [];
+/** An empty sheet to draw a layer on, used again for every picture. Without support everything goes straight onto the picture. */
+function sheet(n: number, w = SF_WIDTH, h = SF_HEIGHT): Ctx | undefined {
+  if (typeof OffscreenCanvas === 'undefined') return undefined;
+  const c = (sheets[n] ??= new OffscreenCanvas(w, h).getContext('2d') as unknown as Ctx);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, w, h);
+  return c;
+}
+
+/** Paper fibres: the same quiet speckles in every picture, so nothing flickers. */
+let fibres: CanvasPattern | null | undefined;
+function grain(c: Ctx) {
+  if (fibres === undefined) {
+    const tile = sheet(3, 256, 256);
+    if (!tile) return;
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 2600; i++) {
+      tile.fillStyle = i % 2 ? 'rgb(255 255 255 / 0.13)' : 'rgb(40 30 20 / 0.1)';
+      tile.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 5, 1 + rnd() * 1.5);
+    }
+    fibres = c.createPattern(tile.canvas, 'repeat');
+  }
+  if (!fibres) return;
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = fibres;
+  c.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
+  c.restore();
+}
+
+/** Lays the figures on the picture as cut-outs with a paper edge and a shadow. */
+function sticker(c: Ctx, cast: Ctx) {
+  const edge = sheet(1)!;
+  for (let i = 0; i < 16; i++) edge.drawImage(cast.canvas, Math.cos((i / 16) * TAU) * 9, Math.sin((i / 16) * TAU) * 9);
+  edge.globalCompositeOperation = 'source-in';
+  edge.fillStyle = '#f7f2e6';
+  edge.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
+  c.save();
+  c.shadowColor = 'rgb(20 26 40 / 0.5)';
+  c.shadowBlur = 26;
+  c.shadowOffsetX = 12;
+  c.shadowOffsetY = 16;
+  c.drawImage(edge.canvas, 0, 0);
+  c.restore();
+  c.drawImage(cast.canvas, 0, 0);
+}
+
+/** The background out of focus, like a camera that looks at the figures. */
+function soften(c: Ctx, back: Ctx, px: number) {
+  if (px && 'filter' in c) {
+    c.filter = `blur(${px}px)`;
+    // A little larger, so the blur never reaches past the edge.
+    c.drawImage(back.canvas, -40, -70, SF_WIDTH + 80, SF_HEIGHT + 140);
+    c.filter = 'none';
+  } else c.drawImage(back.canvas, 0, 0);
+}
+
+/** Low sun on the figures: warm on the side of the light, cool on the other. */
+function sunlit(c: Ctx, cast: Ctx) {
+  const light = cast.createLinearGradient(120, 300, 960, 1300);
+  const lit = DARK ? '150 190 255' : '255 196 120';
+  light.addColorStop(0, `rgb(${lit} / 0.34)`);
+  light.addColorStop(0.45, `rgb(${lit} / 0)`);
+  light.addColorStop(1, 'rgb(44 30 92 / 0.32)');
+  cast.setTransform(1, 0, 0, 1, 0, 0);
+  cast.globalCompositeOperation = 'source-atop';
+  cast.fillStyle = light;
+  cast.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
+  c.save();
+  c.shadowColor = DARK ? 'rgb(170 200 255 / 0.6)' : 'rgb(255 214 150 / 0.75)';
+  c.shadowBlur = 22;
+  c.shadowOffsetX = -5;
+  c.shadowOffsetY = -5;
+  c.drawImage(cast.canvas, 0, 0);
+  c.restore();
+}
+
+/** Beams of light from the top left and darker corners. */
+function filmLight(c: Ctx, t: number) {
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = 'screen';
+  for (let i = 0; i < (DARK ? 0 : 4); i++) {
+    const x = -260 + i * 230 + 24 * Math.sin(t * 0.35 + i);
+    const beam = c.createLinearGradient(x, 0, x + 620, 1500);
+    beam.addColorStop(0, `rgb(255 205 140 / ${0.2 - i * 0.03})`);
+    beam.addColorStop(1, 'rgb(255 205 140 / 0)');
+    c.fillStyle = beam;
+    c.beginPath();
+    poly(c, [x, -20, x + 110, -20, x + 900, 1500, x + 560, 1500]);
+    c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+  const corners = c.createRadialGradient(540, 900, 640, 540, 940, 1240);
+  corners.addColorStop(0, 'rgb(24 12 40 / 0)');
+  corners.addColorStop(1, 'rgb(24 12 40 / 0.5)');
+  c.fillStyle = corners;
+  c.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
+  c.restore();
+}
+
+let coast: number[][] | undefined;
+/** Unpacked once: rings of lon, lat in degrees. */
+const coastline = () =>
+  (coast ??= COAST.split(';').map((ring) => {
+    let [x, y] = [0, 0];
+    return ring.split(' ').flatMap((p) => {
+      const [dx, dy] = p.split(',').map(Number);
+      return [(x += dx) / 10, (y += dy) / 10];
+    });
+  }));
+const mercator = (lat: number) => (Math.log(Math.tan(Math.PI / 4 + (Math.max(-75, Math.min(82, lat)) * Math.PI) / 360)) * 180) / Math.PI;
+
+/** Where a place lands on the picture: all places fit between the headline and the figures. */
+export function project(places: SfPlace[]): (lat: number, lon: number) => [number, number] {
+  const xs = places.map((p) => p.lon);
+  const ys = places.map((p) => mercator(p.lat));
+  const [x0, x1, y0, y1] = places.length ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [-20, 60, -5, 60];
+  // Never closer than the coastline is precise.
+  const k = Math.min(48, 640 / Math.max(1, x1 - x0), 400 / Math.max(1, y1 - y0));
+  return (lat, lon) => [540 + (lon - (x0 + x1) / 2) * k, 740 - (mercator(lat) - (y0 + y1) / 2) * k];
+}
+
+/** A real map on which the route of the story is drawn, place by place. */
+function atlas(c: Ctx, places: SfPlace[], t: number, dur: number) {
+  const at = project(places);
+  const dark = STYLE === STYLES.night;
+  flat(c, dark ? '#1d3158' : '#4c93b8', () => c.rect(-400, -400, 1900, 2800));
+  c.beginPath();
+  for (let i = -8; i < 20; i++) (c.moveTo(i * 130, -400), c.lineTo(i * 130, 2400), c.moveTo(-400, i * 130), c.lineTo(1500, i * 130));
+  c.lineWidth = 3;
+  c.strokeStyle = 'rgb(255 255 255 / 0.1)';
+  c.stroke();
+  shape(
+    c,
+    dark ? '#6a5f94' : '#ecd9a6',
+    () => {
+      for (const ring of coastline()) {
+        const pts: number[] = [];
+        let [l, r, u, d] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (let i = 0; i < ring.length; i += 2) {
+          const [x, y] = at(ring[i + 1], ring[i]);
+          pts.push(x, y);
+          [l, r, u, d] = [Math.min(l, x), Math.max(r, x), Math.min(u, y), Math.max(d, y)];
+        }
+        if (r > -400 && l < 1500 && d > -400 && u < 2400) poly(c, pts);
+      }
+    },
+    6,
+  );
+  const spots = places.map((p) => at(p.lat, p.lon));
+  const legs = spots.length - 1;
+  // The route is complete at three fifths of the scene, so there is time to read the last name.
+  const done = legs > 0 ? legs * ease((t - 0.35) / Math.max(0.6, dur * 0.6 - 0.35)) : 0;
+  const line: [number, number][] = [];
+  for (let i = 0; i < legs; i++) {
+    const [[ax, ay], [bx, by]] = [spots[i], spots[i + 1]];
+    const bow = (i % 2 ? -0.16 : 0.16) * (bx < ax ? -1 : 1);
+    const [mx, my] = [(ax + bx) / 2 + (by - ay) * bow, (ay + by) / 2 - (bx - ax) * bow];
+    for (let j = 0; j <= 30; j++) {
+      const q = Math.min(j / 30, done - i);
+      if (q < 0) break;
+      line.push([(1 - q) ** 2 * ax + 2 * q * (1 - q) * mx + q * q * bx, (1 - q) ** 2 * ay + 2 * q * (1 - q) * my + q * q * by]);
+      if (q < j / 30) break;
+    }
+  }
+  if (line.length > 1)
+    for (const [w, col] of [[24, INK], [12, YELLOW]] as const) {
+      c.beginPath();
+      line.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.lineWidth = w;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.strokeStyle = col;
+      c.stroke();
+    }
+  spots.forEach(([x, y], i) => {
+    const since = legs > 0 && i ? (done >= i - 0.02 ? 1 : 0) : ease(t / 0.3);
+    if (!since) return;
+    flat(c, glowOf(0.35), () => oval(c, x, y, 34 + 8 * Math.sin(t * 3)));
+    shape(c, i === legs || !legs ? '#e23d4b' : '#ffffff', () => oval(c, x, y, 17), 7);
+    // The name stays clear of the line: on the far side from the neighbour.
+    const other = spots[i ? i - 1 : 1];
+    const up = !other || other[1] >= y;
+    const px = fitFont(c, places[i].name.toUpperCase(), 420, 46);
+    const w = c.measureText(places[i].name.toUpperCase()).width + 44;
+    const cx = Math.max(w / 2 + 110, Math.min(SF_WIDTH - 110 - w / 2, x));
+    const cy = y + (up ? -72 : 72);
+    shape(c, '#fffaf0', () => c.roundRect(cx - w / 2, cy - px * 0.72, w, px * 1.44, 14), 6);
+    c.fillStyle = INK;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(places[i].name.toUpperCase(), cx, cy + 3);
+  });
+  if (line.length > 1 && done < legs) shape(c, YELLOW, () => oval(c, line[line.length - 1][0], line[line.length - 1][1], 20), 7);
+}
+
 /** index is the place in the Short, from the last picture of the scene before it: both only for the changes between scenes.
  * Draws one picture of a scene at time t (seconds in the scene). demo puts the DEMO DATA label in the picture itself. */
-export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: boolean; style?: StyleBible; picture?: ImageBitmap; look?: SfLook; index?: number; from?: CanvasImageSource } = {}) {
+export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: boolean; style?: StyleBible; picture?: ImageBitmap; look?: SfLook; index?: number; from?: CanvasImageSource } = {}) {
   const index = opts.index ?? 0;
   STYLE = STYLES[opts.look ?? 'night'];
   [FAR, MID, NEAR] = STYLE.far;
   AIR = undefined;
+  DARK = false;
   const look = opts.style;
   YELLOW = look?.palette.main ?? '#ffd60a';
   INK = look && look.palette.dark !== '#07070c' ? look.palette.dark : '#0a0910';
@@ -2380,7 +2603,10 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
   LINE = look?.lineWidth ?? 9;
   const dark = look?.palette.dark ?? '#07070c';
   const dur = scene.durationSec ?? 3;
-  c.setTransform(1, 0, 0, 1, 0, 0);
+  page.setTransform(1, 0, 0, 1, 0, 0);
+  // A film picture draws the background on a sheet of its own, to make it soft afterwards.
+  const back = STYLE.finish === 'film' ? sheet(0) : undefined;
+  let c = back ?? page;
   const sky = c.createLinearGradient(0, 0, 0, SF_HEIGHT);
   sky.addColorStop(0, dark);
   sky.addColorStop(0.55, look && look.palette.dark !== '#07070c' ? '#14121f' : (TINT[scene.setting] ?? '#14121f'));
@@ -2394,13 +2620,15 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
   } else c.fillStyle = sky;
   c.fillRect(0, 0, SF_WIDTH, SF_HEIGHT);
   const setting = scene.setting;
-  const cast = scene.figures.slice(0, 2).map((f, i, all) => {
+  const cast = scene.figures.slice(0, setting === 'map' ? 1 : 2).map((f, i, all) => {
     const two = all.length > 1;
     // Two figures never share a spot, whatever the script says.
     // A horse is long and needs room; so do a sun and a moon with a price tag.
     const room = f.role === 'mare' || f.role === 'stallion' ? 0.76 : setting === 'price_sky' ? 0.8 : 1;
-    const side = two ? (i === 0 ? (all[1].side === 'left' ? 1 : -1) : all[1].side === 'left' ? -1 : 1) : { left: -0.5, center: 0, right: 0.5 }[f.side];
-    return { f, x: 540 + side * (setting === 'horse_meet' ? 262 : 222) - (QUADS.has(f.role) && f.action === 'run' ? 58 : 0), size: (two ? 1.02 : 1.14) * (BUILD[f.role] ?? 1) * room, flip: side > 0 && !(QUADS.has(f.role) && ['run', 'push'].includes(f.action)), t: ONCE.has(f.action) ? t : t + i * 0.37, two, enter: 0 };
+    // On a map there is one figure, away from the lowest place.
+    const low = setting === 'map' && scene.places?.length ? scene.places.reduce((a, b) => (b.lat < a.lat ? b : a)) : undefined;
+    const side = low ? (project(scene.places!)(low.lat, low.lon)[0] > 540 ? -1 : 1) : two ? (i === 0 ? (all[1].side === 'left' ? 1 : -1) : all[1].side === 'left' ? -1 : 1) : { left: -0.5, center: 0, right: 0.5 }[f.side];
+    return { f, x: 540 + side * (setting === 'map' ? 300 : setting === 'horse_meet' ? 262 : 222) - (QUADS.has(f.role) && f.action === 'run' ? 58 : 0), size: (two ? 1.02 : 1.14) * (BUILD[f.role] ?? 1) * room * (setting === 'map' ? 0.5 : 1), flip: side > 0 && !(QUADS.has(f.role) && ['run', 'push'].includes(f.action)), t: ONCE.has(f.action) ? t : t + i * 0.37, two, enter: 0 };
   });
   // On a plain cut they hop in from their own side; the very first picture is complete at once.
   if (opts.from && index && index % 3 === 0 && setting !== 'falling') cast.forEach((x) => (x.enter = ONCE.has(x.f.action) ? 0 : (x.flip ? 1 : -1) * 620 * (1 - spring(t / 0.42))));
@@ -2408,24 +2636,37 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
   const present = cast.filter((x) => x.f.action !== 'thrown' || setting === 'falling');
   const shot = shotAt(scene, t, dur, !!opts.from && !index);
   const flying = present.length < cast.length && t < 1.4;
-  const near = shot.close && present.length && !flying && !(t < LAND + 0.4 && present.some((x) => x.f.action === 'fall'));
+  const near = shot.close && setting !== 'map' && present.length && !flying && !(t < LAND + 0.4 && present.some((x) => x.f.action === 'fall'));
   const order = [...present].sort((a, b) => Number(b.f.action === 'talk') - Number(a.f.action === 'talk'));
   const on = order[Math.floor(shot.n / 2) % Math.max(1, order.length)];
   const head = near ? steadyHead((at) => headAt(on.f, on.x, on.size, on.flip, at, setting), on.t) : undefined;
-  const aim = (depth: number) => (head ? closeUp(c, head, shot, depth) : camera(c, scene, t, dur, shot, depth, !!opts.from && !index));
+  const aim = (depth: number) => {
+    if (setting === 'map') {
+      // Slowly closer, never so far that a name falls off.
+      const zoom = 1 + 0.05 * ease(t / dur);
+      c.translate(540, 760);
+      c.scale(zoom, zoom);
+      c.translate(-540, -760);
+      return;
+    }
+    return head ? closeUp(c, head, shot, depth) : camera(c, scene, t, dur, shot, depth, !!opts.from && !index);
+  };
+  const cut = STYLE.finish === 'cut';
   // What is far away moves less than the figures, except where they belong to it: a throw through a window, a fall.
-  const fixed = setting === 'falling' || setting.startsWith('raft') || cast.some((x) => ONCE.has(x.f.action));
+  const fixed = setting === 'map' || setting === 'falling' || setting.startsWith('raft') || cast.some((x) => ONCE.has(x.f.action));
   c.save();
   c.save();
-  aim(fixed ? 1 : 0.72);
+  aim(fixed ? 1 : back ? 0.6 : 0.72);
   const glow = c.createRadialGradient(540, 840, 60, 540, 840, 620);
   glow.addColorStop(0, glowOf(STYLE.glow));
   glow.addColorStop(1, glowOf(0));
   c.fillStyle = glow;
   c.fillRect(-200, 0, SF_WIDTH + 400, SF_HEIGHT);
   AIR = STYLE.air;
+  CUT = cut;
   if (opts.picture) backdrop(c, opts.picture, scene, t, dur, dark);
-  else SETTINGS[scene.setting](c, t);
+  else if (setting === 'map') atlas(c, scene.places ?? [], t, dur);
+  else SETTINGS[setting](c, t);
   if (!AFLOAT.has(setting) && !opts.picture) {
     const floor = c.createLinearGradient(0, GROUND - 20, 0, SF_HEIGHT);
     floor.addColorStop(0, aired(FLOOR[setting] ?? '#3a3460'));
@@ -2442,7 +2683,15 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
     flat(c, STYLE.sky ? INK : YELLOW, () => c.rect(-200, GROUND - 22, SF_WIDTH + 400, 7));
   }
   AIR = undefined;
+  CUT = false;
   c.restore();
+  if (back) {
+    c.restore();
+    c = page;
+    soften(c, back, setting === 'map' ? 0 : head ? 15 : 5);
+    c.save();
+  }
+  if (cut) grain(c);
   aim(1);
   if (scene.sfx === 'sting' || scene.sfx === 'thud') {
     const a = Math.max(0, 1 - t / 0.8);
@@ -2456,11 +2705,28 @@ export function drawScene(c: Ctx, scene: SfScene, t: number, opts: { demo?: bool
     }
   }
   // Whoever flies away goes behind the one who throws.
+  const people = STYLE.finish ? sheet(2) : undefined;
+  if (people) {
+    c = people;
+    c.save();
+    aim(1);
+  }
   [...cast].sort((a, b) => Number(b.f.action === 'thrown') - Number(a.f.action === 'thrown')).forEach((x) => figure(c, x.f, x.x + x.enter, x.size, x.flip, x.t, setting, x.two && present.length > 1));
+  if (people) {
+    people.restore();
+    c = page;
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    (cut ? sticker : sunlit)(c, people);
+    c.restore();
+  }
   AIR = STYLE.air && [STYLE.air[0], STYLE.air[1] * 0.5];
+  CUT = cut;
   if (!opts.picture) FRONTS[setting]?.(c, t);
   AIR = undefined;
+  CUT = false;
   c.restore();
+  if (STYLE.finish === 'film') filmLight(c, t);
   headline(c, scene.text.toUpperCase(), t, index);
   if (opts.from) transition(c, opts.from, index, t);
   if (opts.demo) {

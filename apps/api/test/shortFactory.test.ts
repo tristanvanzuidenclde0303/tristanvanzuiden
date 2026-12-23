@@ -535,6 +535,7 @@ describe('Short Factory: live order with a scripted model', () => {
     const lines = ['People pretended to be dead to escape this concert.', 'That man is Nero.', 'The gates are locked.', 'Nero wants to win the Olympics.', 'Would you clap?'];
     const script = { topic: 'Emperor Nero', titles: ['They Played Dead'], description: 'A true story.', hashtags: ['nero'], notes: 'Suetonius, Nero 23.', sources: [{ title: 'Suetonius', url: 'https://www.gutenberg.org/files/6400/' }], scenes: lines.map(scene) };
     expect(() => ownScriptSchema.parse({ ...script, scenes: script.scenes.map((x) => ({ ...x, setting: 'moon' })) })).toThrow();
+    expect(() => ownScriptSchema.parse({ ...script, scenes: script.scenes.map((x) => ({ ...x, setting: 'map' })) })).toThrow(/plaatsen/);
     const run = app.shortFactory.own(ownScriptSchema.parse(script));
     const short = run.shorts[0];
     expect(short.scenes.map((x) => x.line)).toEqual(lines);
@@ -575,12 +576,18 @@ describe('Short Factory: live order with a scripted model', () => {
   it('brings a long script back to size with a question at the end, dresses soldiers for their time and changes the look', async () => {
     const long = { ...scriptFor('Lang'), endings: [1, 2].map(() => ({ ...scriptFor('x').endings[0], line: `${'woord '.repeat(40)}klaar.` })) };
     long.scenes[0] = { ...long.scenes[0], setting: 'tank_camp', figures: [{ ...long.scenes[0].figures[0], role: 'soldier' }] };
+    const places = [{ name: 'Basel', lat: 47.56, lon: 7.59 }];
+    Object.assign(long.scenes[1], { setting: 'map' });
+    Object.assign(long.scenes[2], { setting: 'map', places });
+    Object.assign(long.scenes[3], { places });
     const { app, asked } = liveApp((req) => (/MAKE THIS SHORT/.test(req.prompt) ? JSON.stringify(long) : /TIDY THIS SCRIPT/.test(req.prompt) ? JSON.stringify({ lines: [{ scene: 8, line: 'Zou jij dit durven?' }] }) : undefined));
     const run = await approved(app, { count: 1 });
     const [s] = run.shorts;
     expect(asked.filter((r) => /TIDY THIS SCRIPT/.test(r.prompt))).toHaveLength(1);
     expect(s.scenes.at(-1)!.line).toBe('Zou jij dit durven?');
     expect(s.scenes[1].figures[0].role).toBe('trooper');
+    // A map without places becomes a road; only a map keeps places.
+    expect(s.scenes.slice(2, 5).map((x) => [x.setting, x.places])).toEqual([['road', undefined], ['map', places], [expect.any(String), undefined]]);
     expect(s.look).toBe('sunny');
     const again = app.shortFactory.choose(run.id, s.id, { look: 'storybook' });
     expect(again.status).toBe('running');
