@@ -21,9 +21,14 @@ function net(over: { tier?: string; files?: Record<string, () => Response> } = {
     if (url.includes('/user/subscription')) return Response.json({ tier: over.tier ?? 'creator', character_count: 100, character_limit: 100_000 });
     if (url.includes('/v2/voices')) return Response.json({ voices: [{ voice_id: 'abcdefgh1234', name: 'Max', labels: { accent: 'british' } }] });
     if (url.includes('/text-to-speech/')) {
-      const words = JSON.parse(String(init!.body)).text.split(' ').length;
+      const text: string = JSON.parse(String(init!.body)).text;
+      const words = text.split(' ').length;
       const pcm = Buffer.alloc(Math.round((words / 2.7) * 24_000) * 2);
       for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 20) * 12_000), i * 2);
+      if (url.includes('/with-timestamps')) {
+        const sec = pcm.length / 2 / 24_000 / text.length;
+        return Response.json({ audio_base64: pcm.toString('base64'), alignment: { characters: [...text], character_start_times_seconds: [...text].map((_, i) => i * sec), character_end_times_seconds: [...text].map((_, i) => (i + 1) * sec) } });
+      }
       return new Response(new Uint8Array(pcm));
     }
     if (url.includes('/v1/models/')) return Response.json({ id: 'm' });
@@ -190,10 +195,13 @@ describe('Short Factory: trial, paid services and the way to YouTube', () => {
     const s = run.shorts[0];
     expect(run.estimate.lines.map((l) => l.label).join()).toMatch(/ElevenLabs.*2 AI-achtergronden/);
     expect(n.count('/images/generations')).toBe(2);
-    expect(n.count('/text-to-speech/')).toBe(s.scenes.length);
+    // The whole story in one request, cut into one piece for every scene.
+    expect(n.count('/text-to-speech/')).toBe(1);
+    expect(new Set(s.scenes.map((x) => x.voiceSha)).size).toBe(s.scenes.length);
+    expect(s.scenes.every((x) => x.durationSec! > 0.5)).toBe(true);
     expect(s.scenes.filter((x) => x.picture)).toHaveLength(2);
     expect(app.assets.list().filter((a) => a.source === 'ai')[0]).toMatchObject({ model: 'gpt-image-2.6-flare', maker: 'OpenAI' });
-    expect(app.usage.records().filter((r) => r.model.startsWith('elevenlabs:') && r.jobId === run.id)).toHaveLength(s.scenes.length);
+    expect(app.usage.records().filter((r) => r.model.startsWith('elevenlabs:') && r.jobId === run.id)).toHaveLength(1);
     expect(s.voice).toMatchObject({ state: 'done', testOnly: false });
     expect(s.rights!.every((r) => r.ok)).toBe(true);
 
@@ -262,19 +270,18 @@ describe('Short Factory: trial, paid services and the way to YouTube', () => {
     app.close();
   });
 
-  it('stops at the limit in the middle of a paid voice and never pays twice for a line', async () => {
+  it('stops at the limit before a paid voice and pays once after you raise it', async () => {
     const { app, n } = online();
     pickVoice(app);
     await app.connectors.update('elevenlabs', { enabled: true, dailyLimitUsd: 0.02 });
     const run = await approved(app, { order: 'Make 1 Short about strange knights', count: 1 });
     expect(run).toMatchObject({ status: 'stopped', error: expect.stringMatching(/daglimiet/) });
-    const paid = n.count('/text-to-speech/');
-    expect(paid).toBeGreaterThan(0);
+    expect(n.count('/text-to-speech/')).toBe(0);
     await app.connectors.update('elevenlabs', { dailyLimitUsd: 2 });
     app.shortFactory.resume(run.id);
     const on = await app.shortFactory.idle(run.id);
     expect(on.status).toBe('render');
-    expect(n.count('/text-to-speech/')).toBe(on.shorts[0].scenes.length);
+    expect(n.count('/text-to-speech/')).toBe(1);
     app.close();
   });
 });

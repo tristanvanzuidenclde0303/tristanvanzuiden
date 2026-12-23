@@ -507,9 +507,9 @@ describe('Short Factory: live order with a scripted model', () => {
   });
 
   it('works out whether a Short has to be faster', () => {
-    expect(tempoFor(108, 36, 4, 'en')).toMatchObject({ factor: 1.17, from: 2.7 }); // slow: faster
-    expect(tempoFor(130, 38, 3, 'en').factor).toBe(1); // already quick
-    expect(tempoFor(60, 40, 4, 'en').factor).toBe(1.25); // never more than a quarter
+    expect(tempoFor(108, 36, 4, 'en')).toMatchObject({ factor: 1.3, from: 2.7 }); // slow: faster
+    expect(tempoFor(150, 38, 3, 'en').factor).toBe(1); // already quick
+    expect(tempoFor(60, 40, 4, 'en').factor).toBe(1.3); // never more than your own fastest choice
     expect(tempoFor(60, 29, 2, 'en').factor).toBe(1); // never under the shortest length
     expect(tempoFor(130, 38, 3, 'en', 1.3)).toMatchObject({ factor: 1.3, chosen: 1.3 }); // your choice wins
   });

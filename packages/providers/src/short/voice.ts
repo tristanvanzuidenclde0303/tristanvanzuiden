@@ -17,6 +17,8 @@ export interface VoiceProvider {
   /** The name of the voice, or undefined when this computer has none for the language. */
   voiceFor(language: SfLanguage): Promise<string | undefined>;
   synthesize(text: string, language: SfLanguage): Promise<Buffer>;
+  /** The whole story in one breath, one WAV per line: the voice builds up instead of starting again at every line. */
+  tell?(lines: string[], language: SfLanguage): Promise<Buffer[]>;
 }
 
 const PREFERRED: Record<SfLanguage, { names: string[]; locale: RegExp }> = {

@@ -7,7 +7,7 @@ const RATE = 24_000;
 
 /** How each narration style is asked for. Lower stability = more expression. */
 const STYLE: Record<VoiceStyle, { stability: number; similarity_boost: number; style: number }> = {
-  energetic: { stability: 0.35, similarity_boost: 0.75, style: 0.45 },
+  energetic: { stability: 0.3, similarity_boost: 0.75, style: 0.6 },
   dry: { stability: 0.6, similarity_boost: 0.8, style: 0.15 },
   calm: { stability: 0.75, similarity_boost: 0.8, style: 0 },
 };
@@ -87,13 +87,34 @@ export class ElevenLabsVoice implements VoiceProvider {
   /** own: other settings for this one text, such as the voice that reads answers aloud. */
   async synthesize(text: string, language: SfLanguage, own?: Partial<VoiceSettings>): Promise<Buffer> {
     const s = { ...this.opts.settings(), ...own };
+    const res = await this.speak(sayAs(text, s.say), language, s, '');
+    return wavOf(Buffer.from(await res.arrayBuffer()));
+  }
+
+  /** One paid request for all lines, cut in the silence between them with the times ElevenLabs sends along. */
+  async tell(lines: string[], language: SfLanguage): Promise<Buffer[]> {
+    const s = this.opts.settings();
+    const said = lines.map((l) => sayAs(l.trim(), s.say));
+    const text = said.join(' ');
+    const res = await this.speak(text, language, s, '/with-timestamps');
+    const { audio_base64, alignment: a } = (await res.json()) as { audio_base64?: string; alignment?: { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] } | null };
+    // The times belong to letters: they only help when they are the letters we sent.
+    if (!audio_base64 || a?.characters.join('') !== text || a.characters.length !== text.length) throw new Error('ElevenLabs gaf geen bruikbare tijden bij de stem terug.');
+    const pcm = Buffer.from(audio_base64, 'base64');
+    let at = 0;
+    const cuts = said.slice(0, -1).map((l) => {
+      at += l.length + 1;
+      return Math.round(((a.character_end_times_seconds[at - 2] + a.character_start_times_seconds[at]) / 2) * RATE) * 2;
+    });
+    return said.map((_, i) => wavOf(pcm.subarray(i ? cuts[i - 1] : 0, cuts[i] ?? pcm.length)));
+  }
+
+  private async speak(spoken: string, language: SfLanguage, s: VoiceSettings, how: '' | '/with-timestamps'): Promise<Response> {
     if (!s.voiceId) throw new Error('Kies eerst een ElevenLabs-stem in Settings.');
-    const spoken = sayAs(text, s.say);
     const usd = voiceUsd(spoken.length, s.model);
     const release = await this.opts.before?.(usd);
-    let res: Response;
     try {
-      res = await this.call(`/v1/text-to-speech/${encodeURIComponent(s.voiceId)}?output_format=pcm_${RATE}`, {
+      const res = await this.call(`/v1/text-to-speech/${encodeURIComponent(s.voiceId)}${how}?output_format=pcm_${RATE}`, {
         text: spoken,
         model_id: s.model,
         // The older multilingual model works out the language itself.
@@ -102,13 +123,16 @@ export class ElevenLabsVoice implements VoiceProvider {
       });
       // Paid as soon as they answered, also when the sound turns out to be unusable.
       this.opts.booked?.(s.model, usd);
+      return res;
     } finally {
       release?.();
     }
-    const pcm = Buffer.from(await res.arrayBuffer());
-    if (pcm.length < RATE / 5) throw new Error('ElevenLabs gaf geen bruikbaar geluid terug.');
-    const samples = new Float32Array(Math.floor(pcm.length / 2));
-    for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
-    return writeWav(samples, RATE);
   }
+}
+
+function wavOf(pcm: Buffer): Buffer {
+  if (pcm.length < RATE / 5) throw new Error('ElevenLabs gaf geen bruikbaar geluid terug.');
+  const samples = new Float32Array(Math.floor(pcm.length / 2));
+  for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
+  return writeWav(samples, RATE);
 }

@@ -1442,9 +1442,21 @@ Shape: {"plan":{"hero":"","want":"","stakes":"","question":"","runningJoke":"","
     let scenes = s.scenes;
     let tempo: SfTempo | undefined;
     if (engine && name) {
-      const pause = engine.pauseSec ?? 0.3;
+      // Told in one go the voice has its own rhythm, so there is less silence to add.
+      const whole = engine.tell && scenes.every((x) => !x.voiceSha);
+      const pause = whole ? Math.min(0.12, engine.pauseSec ?? 0.3) : (engine.pauseSec ?? 0.3);
       const next = [...scenes];
       let failed: unknown;
+      if (whole) {
+        try {
+          (await engine.tell!(scenes.map((x) => x.line), run.language)).forEach((wav, i) => {
+            const { samples, rate } = readWav(wav);
+            next[i] = { ...next[i], voiceSha: this.deps.videoBlobs.put(wav), durationSec: toFrames(samples.length / rate + pause) };
+          });
+        } catch (err) {
+          failed = err;
+        }
+      }
       // A few lines at a time: the Mac stays responsive, and a paid voice stops soon at a limit.
       const at = engine.paid ? 2 : 4;
       for (let i = 0; i < next.length && !failed; i += at) {

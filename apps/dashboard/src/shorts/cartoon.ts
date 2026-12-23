@@ -1,4 +1,4 @@
-import { SF_HEIGHT, SF_SETS_3D, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfLook, type SfProp, type SfRole, type SfScene, type SfSetting, type SfPlace, type SfSet3d, type StyleBible, type SubtitleCue } from '@sbos/types';
+import { SF_FPS, SF_HEIGHT, SF_SETS_3D, SF_WIDTH, type SfAction, type SfExpression, type SfFigure, type SfLook, type SfProp, type SfRole, type SfScene, type SfSetting, type SfPlace, type SfSet3d, type StyleBible, type SubtitleCue } from '@sbos/types';
 import { COAST } from './coast';
 import { theStage, type Mood, type Shot3d, type Stage } from './stage';
 
@@ -43,7 +43,7 @@ const STYLES: Record<SfLook, Style> = {
   storybook: { sky: ['#e8cf97', '#fbeed0'], far: ['#b99b6c', '#a48354', '#8c6c44'], air: ['#e9cd94', 0.46], head: 0.9, wide: 0.84, tall: 1.1, eyes: 0.8, glow: 0.12, ground: '#8f7048' },
   paper: { sky: ['#7fb3c4', '#e6ecdf'], far: ['#5f93a3', '#e39a72', '#3f667c'], air: ['#dfe3d3', 0.24], head: 1.12, wide: 1.02, tall: 0.96, eyes: 1.06, glow: 0.1, ground: '#c58f5e', finish: 'cut' },
   film: { sky: ['#3b6fae', '#ffd09a'], far: ['#7d84ad', '#b57f6d', '#6d5a78'], air: ['#ffb77d', 0.24], head: 1.06, wide: 1, tall: 1.02, eyes: 1.04, glow: 0.34, ground: '#4c3a52', finish: 'film' },
-  depth: { sky: ['#2f5f9e', '#ffd09a'], far: ['#7d84ad', '#b57f6d', '#6d5a78'], air: ['#ffb77d', 0.2], head: 1.2, wide: 0.96, tall: 0.97, eyes: 1.06, glow: 0.3, ground: '#4c3a52', finish: 'film', deep: true },
+  depth: { sky: ['#2f5f9e', '#ffd09a'], far: ['#7d84ad', '#b57f6d', '#6d5a78'], air: ['#ffb77d', 0.2], head: 1.1, wide: 0.86, tall: 1.14, eyes: 1.02, glow: 0.3, ground: '#4c3a52', finish: 'film', deep: true },
 };
 let STYLE = STYLES.night;
 let AIR: Style['air'];
@@ -2916,7 +2916,7 @@ function onStage(page: Ctx, stage: Stage, id: SfSet3d, t: number, shot: Shot3d, 
   page.save();
   page.setTransform(1, 0, 0, 1, 0, 0);
   // Near a face the set is slightly out of focus.
-  if (shot.close && 'filter' in page) page.filter = 'blur(4px)';
+  if (shot.close && 'filter' in page) page.filter = 'blur(1.6px)';
   page.drawImage(stage.canvas, shot.close ? -8 : 0, shot.close ? -14 : 0, SF_WIDTH + (shot.close ? 16 : 0), SF_HEIGHT + (shot.close ? 28 : 0));
   if (shot.close && 'filter' in page) page.filter = 'none';
   const people = sheet(2)!;
@@ -3113,7 +3113,7 @@ export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: b
   YELLOW = look?.palette.main ?? '#ffd60a';
   INK = look && look.palette.dark !== '#07070c' ? look.palette.dark : '#0a0910';
   ACCENT = look?.palette.accent ?? '#2f8cff';
-  LINE = look?.lineWidth ?? 9;
+  LINE = (look?.lineWidth ?? 9) * (STYLE.deep ? 1.3 : 1);
   const dark = look?.palette.dark ?? '#07070c';
   const dur = scene.durationSec ?? 3;
   page.setTransform(1, 0, 0, 1, 0, 0);
@@ -3147,15 +3147,16 @@ export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: b
     const opening = !!opts.from && !index;
     const now = shotAt(scene, t, dur, opening);
     // Smaller than in the flat looks: the set may be seen. The camera brings them close again.
-    for (const x of cast) [x.x, x.size] = [540 + (x.x - 540) * 0.88, x.size * 0.76];
+    for (const x of cast) [x.x, x.size] = [540 + (x.x - 540) * 0.88, x.size * 0.8];
     const about = [...cast].sort((a, b) => Number(b.f.action === 'talk') - Number(a.f.action === 'talk'));
     const face = about[Math.floor(now.n / 2) % Math.max(1, about.length)];
     const trick = CELLS.has(setting) ? cast.find((x) => (x.f.action === 'hide' && x.f.prop === 'mug') || (x.f.action === 'play_dead' && x.f.expression === 'dizzy')) : undefined;
     const close = now.close && !!face && !trick && !(t < LAND + 0.4 && face.f.action === 'fall');
     const head = close ? steadyHead((at) => headAt(face.f, face.x, face.size, face.flip, at, setting), face.t) : { x: 540, y: 900 };
     const jolt = scene.camera === 'shake' ? 0.09 * Math.exp(-t * 8) * Math.cos(t * 26) : 0;
-    onStage(page, stage, setting as SfSet3d, t, { move: index * 5 + now.n, close, k: now.since / now.length, opening: opening && !now.n, head, jolt }, cast.map((x) => ({ x: x.x, draw: (to) => x === trick ? cellTrick(to, x.f, x.x, x.size, t, setting) : figure(to, x.f, x.x, x.size, x.flip, x.t, setting, x.two) })));
-    headline(page, scene.text.toUpperCase(), t, index);
+    onStage(page, stage, setting as SfSet3d, t, { move: index * 5 + now.n, close, k: now.since / now.length, dk: 1 / SF_FPS / now.length, opening: opening && !now.n, head, jolt }, cast.map((x) => ({ x: x.x, draw: (to) => x === trick ? cellTrick(to, x.f, x.x, x.size, t, setting) : figure(to, x.f, x.x, x.size, x.flip, x.t, setting, x.two) })));
+    // Only the question of the first scene; after that the subtitles do the talking and the picture stays free.
+    if (!index) headline(page, scene.text.toUpperCase(), t, index);
     if (opts.demo) demoLabel(page);
     return;
   }

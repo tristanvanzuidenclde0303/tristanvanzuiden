@@ -26,6 +26,8 @@ export interface Shot3d {
   close: boolean;
   /** 0 at the start of the shot, 1 at the end. */
   k: number;
+  /** How much k grows in one picture; the camera blurs the set by that much. */
+  dk?: number;
   /** The very first picture of the Short: from the faces outwards. */
   opening: boolean;
   /** Middle of the head to look at, in pixels of the drawing. */
@@ -62,13 +64,13 @@ const mix = (a: P, b: P, k: number): P => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1
 /** From, to and what is in the middle at both ends. x is mirrored for every other shot. */
 const WIDE: [P, P, P, P][] = [
   // Fast towards the figures.
-  [[0.9, 2.3, FAR * 1.36], [0.2, 1.45, FAR * 0.95], [0, 1.25, -1], [0, 1.16, 0]],
+  [[0.9, 2.5, FAR * 1.2], [0.2, 1.45, FAR * 0.8], [0, 1.25, -1], [0, 1.2, 0]],
   // Low along the floor: everybody looks tall.
-  [[1.3, 0.45, FAR * 0.98], [-0.35, 0.6, FAR * 0.87], [0, 1.6, 0], [0, 1.42, 0]],
+  [[1.5, 0.35, FAR * 0.86], [-0.5, 0.5, FAR * 0.74], [0, 1.6, 0], [0, 1.45, 0]],
   // From above down to eye height.
-  [[-0.7, 4.1, FAR * 0.98], [0.1, 1.8, FAR * 0.93], [0, 0.95, 0], [0, 1.2, 0]],
+  [[-0.9, 4.3, FAR * 0.86], [0.3, 2.9, FAR * 0.78], [0, 0.95, 0], [0, 1.1, 0]],
   // Around them.
-  [[1.85, 1.5, FAR * 0.98], [0.3, 1.3, FAR * 0.92], [0.1, 1.3, 0], [0, 1.22, 0]],
+  [[2, 1.6, FAR * 0.86], [0.5, 1.4, FAR * 0.78], [0.1, 1.3, 0], [0, 1.22, 0]],
 ];
 
 /** Where the camera is and what it looks at. Quick at the start of a shot, then a slow glide that never stops: no trembling, no still picture. */
@@ -80,9 +82,9 @@ export function cameraAt(s: Shot3d): { at: P; to: P; roll: number } {
   let [at, to]: [P, P] = [[0, 0, 0], [0, 0, 0]];
   if (s.close) {
     // The face stays between the headline and the subtitles.
-    const near = s.move % 3 === 2 ? [FAR * 0.27, FAR * 0.35] : [FAR * 0.42, FAR * 0.31];
+    const near = s.move % 3 === 2 ? [FAR * 0.4, FAR * 0.48] : [FAR * 0.6, FAR * 0.45];
     at = mix([hx * 0.8 + side * 0.95, hy + (s.move % 3 === 1 ? -0.55 : 0.35), near[0]], [hx * 0.9 + side * 0.2, hy - 0.1, near[1]], k);
-    to = [hx, hy - 0.24, 0];
+    to = [hx, hy - 0.42, 0];
   } else if (s.opening) {
     at = mix([side * 0.5, 1.6, FAR * 0.5], [side * 0.1, 1.4, FAR * 0.94], k);
     to = mix([0, 1.2, 0], [0, 1.16, 0], k);

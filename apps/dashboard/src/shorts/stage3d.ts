@@ -1,7 +1,7 @@
 import {
   ACESFilmicToneMapping, AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Fog, Group,
   HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, RepeatWrapping, Scene, SphereGeometry,
-  SRGBColorSpace, TorusGeometry, Vector3, WebGLRenderer, type Material, type Texture,
+  DepthTexture, FloatType, HalfFloatType, Matrix4, OrthographicCamera, ShaderMaterial, SRGBColorSpace, TorusGeometry, Vector2, WebGLRenderTarget, Vector3, WebGLRenderer, type Material, type Texture,
 } from 'three';
 import { SF_HEIGHT, SF_WIDTH, type SfSet3d } from '@sbos/types';
 import { cameraAt, FEET, UNIT, type Mood, type Shot3d, type Stage, type Spot } from './stage';
@@ -233,7 +233,7 @@ const oak = (b: Build, x: number, z: number, s: number, col = '#4f8a43') => {
 const house = (b: Build, x: number, z: number, w: number, h: number, d: number, wall: string, roof: string, night = false) => {
   box(b.back, w, h, d, mat(wall, 'plaster'), [x, 0, z]);
   const top = put(b.back, new CylinderGeometry(1, 1, d + 0.5, 3), mat(roof, 'brick'), [x, h + w * 0.23, z]);
-  top.rotation.set(Math.PI / 2, 0, 0);
+  top.rotation.set(-Math.PI / 2, 0, 0);
   top.rotation.order = 'YXZ';
   top.scale.set(w * 0.66, 1, w * 0.48);
   top.rotation.y = 0;
@@ -404,13 +404,14 @@ interface Light {
   fog: [string, number, number];
   mood: Mood;
 }
-const LIGHT: Record<'day' | 'dusk' | 'night' | 'grey' | 'warm' | 'cold' | 'bright', Light> = {
+const LIGHT: Record<'day' | 'dusk' | 'night' | 'grey' | 'warm' | 'cold' | 'bright' | 'cell', Light> = {
   day: { sun: ['#fff1d6', 3.4, [-4, 7, 6]], fill: ['#bfe0ff', '#8a7a5c', 1.5], fog: ['#cfe6f3', 24, 80], mood: { key: '255 240 205', lit: 0.2, shade: '40 60 110', dim: 0.2, rim: '255 250 225', dark: 0 } },
-  dusk: { sun: ['#ffb36b', 3.6, [-6, 4, 5]], fill: ['#c9b3d6', '#8a5f4a', 1.75], fog: ['#f0b088', 18, 70], mood: { key: '255 186 110', lit: 0.36, shade: '64 32 96', dim: 0.32, rim: '255 210 140', dark: 0.06 } },
+  dusk: { sun: ['#ffb36b', 3.6, [-6, 4, 5]], fill: ['#d6c2e0', '#a0745a', 2.3], fog: ['#f0b088', 18, 70], mood: { key: '255 186 110', lit: 0.36, shade: '64 32 96', dim: 0.32, rim: '255 210 140', dark: 0.06 } },
   night: { sun: ['#9dbcff', 2.1, [5, 7, 4]], fill: ['#5f80c8', '#232a44', 1.6], fog: ['#24395f', 14, 60], mood: { key: '160 195 255', lit: 0.26, shade: '12 18 60', dim: 0.46, rim: '185 210 255', dark: 0.2, right: true } },
   grey: { sun: ['#e8eef5', 2, [-4, 8, 5]], fill: ['#c5d2de', '#6b6a62', 1.7], fog: ['#b9c4cc', 12, 55], mood: { key: '235 242 250', lit: 0.14, shade: '40 50 70', dim: 0.28, rim: '240 246 255', dark: 0.04 } },
   warm: { sun: ['#ffcf96', 1.9, [-3, 6, 6]], fill: ['#d6a988', '#5a3c30', 1.45], fog: ['#4a2f28', 14, 40], mood: { key: '255 190 110', lit: 0.3, shade: '50 20 50', dim: 0.32, rim: '255 205 140', dark: 0.08 } },
   cold: { sun: ['#cfe0ff', 1.7, [-3, 7, 5]], fill: ['#93abd6', '#3a3f55', 1.9], fog: ['#27324a', 12, 36], mood: { key: '185 212 255', lit: 0.24, shade: '14 20 56', dim: 0.36, rim: '200 222 255', dark: 0.12 } },
+  cell: { sun: ['#ffe3ae', 4.6, [-6, 7, 6]], fill: ['#d9d8f0', '#9a8468', 1.75], fog: ['#d8c49a', 24, 70], mood: { key: '255 232 180', lit: 0.18, shade: '60 40 90', dim: 0.24, rim: '255 246 215', dark: 0 } },
   bright: { sun: ['#fff4e2', 2.5, [-3, 7, 6]], fill: ['#e8e2d8', '#8a7a6a', 1.7], fog: ['#d9d2c8', 18, 50], mood: { key: '255 240 214', lit: 0.18, shade: '50 45 90', dim: 0.2, rim: '255 246 225', dark: 0 } },
 };
 
@@ -456,11 +457,20 @@ function room(b: Build, r: Room) {
   patch.rotation.x = -Math.PI / 2;
   drift(b, 90, v.light, 0.035, [0.05, 0.04, 0.02], 0.55);
 }
+/** A window behind the camera that nobody sees: it only cuts the sun into slanted patches with bars in them. */
+const gobo = (b: Build) => {
+  const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const g = new Group();
+  g.position.set(-3.55, 5.4, 1.1);
+  g.lookAt(0, 1.25, -2.4);
+  for (const [w, h, x, y] of [[5, 1.5, 0, 1.95], [5, 1.4, 0, -1.9], [1.1, 2.6, -1.95, 0], [1.1, 2.6, 1.95, 0], [0.16, 2.6, 0, 0], [0.05, 2.6, -0.75, 0], [0.05, 2.6, 0.75, 0], [3, 0.1, 0, 0]]) put(g, new BoxGeometry(w, h, 0.05), unseen, [x, y, 0]);
+  b.back.add(g);
+};
 const bars = (b: Build, z: number) => {
   const iron = mat('#4a505e', undefined, 0.42, 0.75);
   // Open in the middle, so the bars never stand before a face for long.
-  for (const x of [-1.32, -0.98, 0.98, 1.32]) pole(b.front, 0.045, HIGH, iron, [x, 0, z], 0.045, 14);
-  for (const y of [0.35, 3.3]) for (const k of [-1, 1]) box(b.front, 1.4, 0.08, 0.08, iron, [k * 1.66, y, z]);
+  for (const x of [-2.3, -1.95, 1.95, 2.3]) pole(b.front, 0.045, HIGH, iron, [x, 0, z], 0.045, 14);
+  for (const y of [0.35, 3.3]) for (const k of [-1, 1]) box(b.front, 1.4, 0.08, 0.08, iron, [k * 2.6, y, z]);
 };
 
 // ---- outside ----
@@ -490,7 +500,22 @@ const sail = (b: Build, stripe: string) => {
 type Maker = (b: Build) => Light;
 const SETS: Record<SfSet3d, Maker> = {
   prison_cell: (b) => {
-    room(b, { wall: mat('#8d9a9c', 'brick'), floor: mat('#6f757c', 'earth', 0.5), ceil: mat('#565d66', 'plaster'), window: { x: 0.75, y: 3.05, w: 0.95, h: 0.95, sky: 'night', bars: true, light: '#a9c6ff' } });
+    room(b, { wall: mat('#e6cf9f', 'plaster'), floor: mat('#a89a86', 'tile', 0.6), ceil: mat('#e9ddc0'), window: { x: 0.75, y: 3.05, w: 1.05, h: 1.05, sky: 'day', bars: true, light: '#ffe2a6' } });
+    // Painted halfway up, with pipes and a lamp, like a real old prison.
+    const paint = mat('#5f9a8f', 'plaster');
+    box(b.back, 2 * W, 1.45, 0.04, paint, [0, 0, BACK], false);
+    for (const k of [-1, 1]) box(b.back, 0.04, 1.45, 18, paint, [k * W, 0, BACK + 9], false);
+    box(b.back, 2 * W, 0.07, 0.07, mat('#3f6f68'), [0, 1.45, BACK + 0.02], false);
+    for (const y of [4.1, 4.32]) put(b.back, new CylinderGeometry(0.06, 0.06, 2 * W, 14), mat('#b5532f', undefined, 0.5, 0.4), [0, y, BACK + 0.2]).rotation.z = Math.PI / 2;
+    pole(b.back, 0.06, 4.1, mat('#b5532f', undefined, 0.5, 0.4), [2.1, 0, BACK + 0.2], 0.06, 14);
+    pole(b.back, 0.02, 0.7, mat(IRON), [-0.5, HIGH - 0.7, -1.8]);
+    put(b.back, new ConeGeometry(0.36, 0.26, 24, 1, true), mat('#2f5f57', undefined, 0.4, 0.4), [-0.5, HIGH - 0.75, -1.8]);
+    // The door of the cell on the right, a stool and a bucket.
+    box(b.back, 0.1, 2.7, 1.35, mat('#6d7f8c', undefined, 0.5, 0.5), [W - 0.06, 0, -1.2]);
+    for (const y of [0.4, 1.3, 2.3]) box(b.back, 0.05, 0.1, 1.35, mat('#4a5a66', undefined, 0.5, 0.5), [W - 0.13, y, -1.2]);
+    pole(b.back, 0.2, 0.06, mat(WOOD, 'plank'), [1.35, 0.55, -2.9], 0.2);
+    for (const [x, z] of [[-0.13, 0], [0.13, 0.08], [0, -0.14]]) pole(b.back, 0.025, 0.56, mat(WOOD), [1.35 + x, 0, -2.9 + z], 0.025, 8);
+    pole(b.back, 0.16, 0.34, mat('#8d99a3', undefined, 0.35, 0.7), [-0.75, 0, -3.6], 0.22);
     // Bed, blanket, sink and scratches that count the days.
     box(b.back, 1.05, 0.12, 2.1, mat(IRON, undefined, 0.5, 0.6), [-1.75, 0.55, -2.8]);
     box(b.back, 0.98, 0.18, 2.04, mat('#b9b3a4', 'plaster'), [-1.75, 0.67, -2.8]);
@@ -498,19 +523,21 @@ const SETS: Record<SfSet3d, Maker> = {
     for (const z of [-3.7, -1.9]) box(b.back, 0.06, 0.6, 0.06, mat(IRON), [-1.28, 0, z]);
     box(b.back, 0.6, 0.2, 0.42, mat('#dfe4e6', undefined, 0.25), [1.95, 0.95, -3.4]);
     pole(b.back, 0.05, 0.95, mat('#9aa1a8', undefined, 0.3, 0.7), [2.05, 0, -3.4]);
-    for (let i = 0; i < 14; i++) box(b.back, 0.022, 0.24, 0.02, mat('#e6ecec'), [-0.9 + i * 0.075 + Math.floor(i / 5) * 0.09, 1.95, BACK + 0.01], false);
+    for (let i = 0; i < 14; i++) box(b.back, 0.022, 0.24, 0.02, mat('#5a4a38'), [-0.9 + i * 0.075 + Math.floor(i / 5) * 0.09, 1.95, BACK + 0.01], false);
     bars(b, 3.1);
-    return LIGHT.cold;
+    gobo(b);
+    return LIGHT.cell;
   },
   dungeon: (b) => {
-    room(b, { wall: mat('#7f7a86', 'stone'), floor: mat('#5f5a62', 'cobble', 0.7), window: { x: 0.2, y: 3.4, w: 0.9, h: 0.62, sky: 'night', bars: true, light: '#9fbcf5' } });
+    room(b, { wall: mat('#c9b79a', 'stone'), floor: mat('#a08d78', 'cobble', 0.7), window: { x: 0.2, y: 3.4, w: 0.95, h: 0.7, sky: 'day', bars: true, light: '#ffe2a6' } });
     torch(b, -W + 0.2, 2.4, -2.4);
     torch(b, W - 0.2, 2.4, -2.4);
     barrel(b.back, [1.75, 0, -3.5]);
     barrel(b.back, [1.2, 0, -3.75], 0.8);
     for (const x of [-1.5, -0.9]) for (let i = 0; i < 7; i++) put(b.back, new TorusGeometry(0.07, 0.02, 6, 12), mat(IRON, undefined, 0.4, 0.8), [x, 2.7 - i * 0.12, BACK + 0.08]).rotation.y = i % 2 ? 0 : Math.PI / 2;
     drift(b, 26, '#ffab4a', 0.05, [0.06, 0.3, 0.05], 0.8);
-    return LIGHT.warm;
+    gobo(b);
+    return LIGHT.cell;
   },
   crypt: (b) => {
     room(b, { wall: mat('#8f8a80', 'stone'), floor: mat('#746d66', 'cobble', 0.7) });
@@ -955,24 +982,69 @@ function noMansLand(b: Build, kind: 'grey' | 'night'): Light {
   return LIGHT[kind];
 }
 
+/**
+ * The finish of a comic: a dark line where the depth breaks or two surfaces meet, stronger colours, and the smear of a
+ * moving camera. One over the depth is a straight line over a flat surface, so only edges and corners get ink.
+ */
+const FINISH = /* glsl */ `
+  uniform sampler2D map, depth;
+  uniform vec2 px;
+  uniform mat4 back, before;
+  uniform float smear;
+  varying vec2 at;
+  const float NEAR = 0.3, FARTHEST = 140.0;
+  float w(vec2 p) { float d = texture2D(depth, p).x; return (FARTHEST - d * (FARTHEST - NEAR)) / (FARTHEST * NEAR); }
+  float ink(vec2 p) {
+    float m = w(p);
+    float r = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float a = float(i) * 0.7854;
+      vec2 o = vec2(cos(a), sin(a)) * px * 2.1;
+      r = max(r, abs(w(p + o) + w(p - o) - 2.0 * m) / m);
+    }
+    // Thin and faint far away, so a distant roof does not turn black.
+    return smoothstep(0.0035, 0.016, r) * smoothstep(0.02, 0.07, m);
+  }
+  vec4 seen(vec2 p) {
+    vec4 c = texture2D(map, p);
+    float k = ink(p);
+    return vec4(mix(c.rgb, vec3(0.012, 0.01, 0.022), k * 0.92), max(c.a, k * step(0.01, c.a)));
+  }
+  void main() {
+    vec4 c = vec4(0.0);
+    vec2 v = vec2(0.0);
+    if (smear > 0.0) {
+      vec4 q = back * vec4(at * 2.0 - 1.0, texture2D(depth, at).x * 2.0 - 1.0, 1.0);
+      vec4 o = before * vec4(q.xyz / q.w, 1.0);
+      v = (at - (o.xy / o.w * 0.5 + 0.5)) * smear;
+      v *= min(1.0, 0.05 / max(length(v), 1e-5));
+    }
+    if (length(v / px) < 1.5) c = seen(at);
+    else for (int i = 0; i < 14; i++) c += seen(at - v * (float(i) / 13.0 - 0.5)) / 14.0;
+    float g = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+    gl_FragColor = vec4(max(mix(vec3(g), c.rgb, 1.22), 0.0), c.a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
 /** Makes the one 3D stage of this page. Throws when the browser has no WebGL. */
 export function createStage(): Stage {
   const gl = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   gl.setPixelRatio(1);
   gl.setSize(SF_WIDTH, SF_HEIGHT, false);
   gl.toneMapping = ACESFilmicToneMapping;
-  gl.toneMappingExposure = 1.05;
+  gl.toneMappingExposure = 1.22;
   gl.shadowMap.enabled = true;
   gl.setClearColor(0, 0);
   const scene = new Scene();
-  const cam = new PerspectiveCamera(40, SF_WIDTH / SF_HEIGHT, 0.1, 140);
+  const cam = new PerspectiveCamera(40, SF_WIDTH / SF_HEIGHT, 0.3, 140);
   const sun = new DirectionalLight();
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 0.5, far: 40 });
   sun.shadow.normalBias = 0.03;
   sun.shadow.bias = -0.0004;
-  sun.shadow.radius = 5;
+  sun.shadow.radius = 1.6;
   const fill = new HemisphereLight();
   scene.add(sun, sun.target, fill);
   // The drawn figures as a flat, invisible card: only their shadow falls on the set.
@@ -982,6 +1054,39 @@ export function createStage(): Stage {
   card.position.set(0, (FEET - SF_HEIGHT / 2) / UNIT, 0);
   card.castShadow = true;
   scene.add(card);
+
+  const shot = new WebGLRenderTarget(SF_WIDTH, SF_HEIGHT, { samples: 4, type: HalfFloatType, depthTexture: new DepthTexture(SF_WIDTH, SF_HEIGHT, FloatType) });
+  const finish = new ShaderMaterial({
+    uniforms: { map: { value: shot.texture }, depth: { value: shot.depthTexture }, px: { value: new Vector2(1 / SF_WIDTH, 1 / SF_HEIGHT) }, back: { value: new Matrix4() }, before: { value: new Matrix4() }, smear: { value: 0 } },
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: FINISH,
+    transparent: true,
+    premultipliedAlpha: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const flatScene = new Scene();
+  const quad = new Mesh(new PlaneGeometry(2, 2), finish);
+  quad.frustumCulled = false;
+  flatScene.add(quad);
+  const flatCam = new OrthographicCamera();
+  const aim = (s: Shot3d, id: SfSet3d) => {
+    const eye = cameraAt(s);
+    // Never under water.
+    if (id === 'sea') eye.at[1] = Math.max(1.45, eye.at[1] + 0.5);
+    cam.position.set(...eye.at);
+    cam.up.set(Math.sin(eye.roll), Math.cos(eye.roll), 0);
+    cam.lookAt(...eye.to);
+    cam.updateMatrixWorld();
+  };
+  const develop = () => {
+    gl.setRenderTarget(shot);
+    gl.clear();
+    gl.render(scene, cam);
+    gl.setRenderTarget(null);
+    gl.clear();
+    gl.render(flatScene, flatCam);
+  };
 
   let now: { id: SfSet3d; b: Build; light: Light } | undefined;
   function open(id: SfSet3d) {
@@ -996,7 +1101,7 @@ export function createStage(): Stage {
     scene.add(b.back, b.front);
     scene.fog = new Fog(light.fog[0], light.fog[1], light.fog[2]);
     sun.color.set(light.sun[0]);
-    sun.intensity = light.sun[1];
+    sun.intensity = light.sun[1] * 1.3;
     sun.position.set(...light.sun[2]);
     fill.color.set(light.fill[0]);
     fill.groundColor.set(light.fill[1]);
@@ -1012,16 +1117,15 @@ export function createStage(): Stage {
   return {
     canvas: gl.domElement,
     lost: () => gl.getContext().isContextLost(),
-    back(id: SfSet3d, t: number, shot: Shot3d, drawShade: (c: OffscreenCanvasRenderingContext2D) => void): Mood {
+    back(id: SfSet3d, t: number, view: Shot3d, drawShade: (c: OffscreenCanvasRenderingContext2D) => void): Mood {
       const { b, light } = open(id);
       for (const move of b.moves) move(t);
-      const eye = cameraAt(shot);
-      // Never under water.
-      if (id === 'sea') eye.at[1] = Math.max(1.45, eye.at[1] + 0.5);
-      cam.position.set(...eye.at);
-      cam.up.set(Math.sin(eye.roll), Math.cos(eye.roll), 0);
-      cam.lookAt(...eye.to);
-      cam.updateMatrixWorld();
+      const u = finish.uniforms;
+      aim({ ...view, k: Math.max(0, view.k - (view.dk ?? 0)) }, id);
+      u.before.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      aim(view, id);
+      u.back.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert();
+      u.smear.value = view.dk ? 0.8 : 0;
       const c = shade.getContext('2d')!;
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, shade.width, shade.height);
@@ -1031,16 +1135,16 @@ export function createStage(): Stage {
       card.visible = b.back.visible = true;
       b.front.visible = false;
       gl.shadowMap.needsUpdate = gl.shadowMap.autoUpdate = true;
-      gl.render(scene, cam);
+      develop();
       return light.mood;
     },
-    front(shot: Shot3d): boolean {
+    front(view: Shot3d): boolean {
       // The water somebody stands in belongs in every shot; a pole before the lens does not.
-      if (!now?.b.front.children.length || (shot.close && now.id !== 'sea')) return false;
+      if (!now?.b.front.children.length || (view.close && now.id !== 'sea')) return false;
       card.visible = now.b.back.visible = false;
       now.b.front.visible = true;
       gl.shadowMap.autoUpdate = false;
-      gl.render(scene, cam);
+      develop();
       return true;
     },
     spot(x: number): Spot {

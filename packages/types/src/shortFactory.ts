@@ -299,7 +299,7 @@ export const SF_TEMPOS = [1, 1.1, 1.2, 1.3] as const;
 export function tempoFor(words: number, spokenSec: number, pauseSec: number, language: SfLanguage, chosen?: number): SfTempo {
   const total = spokenSec + pauseSec;
   const from = total > 0 ? words / total : 0;
-  const wanted = from ? Math.min(1.25, (language === 'nl' ? 2.9 : 3.15) / from, Math.max(1, total / SF_MIN_SEC)) : 1;
+  const wanted = from ? Math.min(1.3, (language === 'nl' ? 3.3 : 3.7) / from, Math.max(1, total / SF_MIN_SEC)) : 1;
   // Below four percent nobody hears the difference.
   const factor = chosen ?? (wanted < 1.04 ? 1 : Math.round(wanted * 100) / 100);
   return { ...(chosen ? { chosen } : {}), factor, from, to: from * factor };
