@@ -1543,7 +1543,7 @@ function poseAt(f: SfFigure, t: number, setting: SfSetting): Pose {
     if (n && since < 0.36) p = between(poseOf(move(n - 1), t, setting), p, spring(since / 0.36));
   }
   if (swings(f)) return { ...p, x: 0, right: 1.9 + 0.95 * lifted(t), left: 0.5 + 0.7 * lifted(t), rot: 0.13 - 0.24 * lifted(t), step: 30 };
-  return f.prop === 'chains' ? { ...p, left: -0.36, right: -0.36 } : p;
+  return f.prop === 'chains' && f.action !== 'cheer' ? { ...p, left: -0.36, right: -0.36 } : p;
 }
 
 interface Look {
@@ -1942,8 +1942,8 @@ function face(c: Ctx, mood: SfExpression, mouth: number, t: number, role: SfRole
         flame(c, x, eyeY + 28, t * 0.7 + k, 1);
         flame(c, x, eyeY - 34, t * 0.6 + k, 1.9);
       }
-      flat(c, INK, () => oval(c, x + (mood === 'burning' ? 0 : look), eyeY + (mood === 'sad' ? 12 : 2), wide || mood === 'burning' ? 12 : 18, wide ? 14 : 22));
-      flat(c, '#fff', () => oval(c, x + look + 6, eyeY - 7, 5));
+      flat(c, INK, () => oval(c, x + (mood === 'burning' ? 0 : look), eyeY + (mood === 'sad' ? 12 : 2) - LIFT, wide || mood === 'burning' ? 12 : 18, wide ? 14 : 22));
+      flat(c, '#fff', () => oval(c, x + look + 6, eyeY - 7 - LIFT, 5));
       if (mood === 'smug') shape(c, 'rgb(10 9 16 / 0.45)', () => (c.arc(x, eyeY, 38, Math.PI, 0), c.closePath()), 6);
     }
     // Brows do most of the acting.
@@ -1986,6 +1986,14 @@ function flashlight(c: Ctx) {
 }
 
 /** Held in the hand at (0,0). */
+/** How far the eyes look up. */
+let LIFT = 0;
+/** In a cell: soup instead of beer. */
+let CELL = false;
+/** Cheering with chains on means they just broke. */
+let FREE = false;
+const CELLS: ReadonlySet<SfSetting> = new Set(['prison_cell', 'dungeon']);
+
 function prop(c: Ctx, p: SfProp, t: number) {
   switch (p) {
     case 'bucket':
@@ -2018,6 +2026,25 @@ function prop(c: Ctx, p: SfProp, t: number) {
       flame(c, 0, -78, t, 1.7);
       break;
     case 'mug':
+      if (CELL) {
+        // In a cell a drink is the daily soup.
+        [-26, 6, 34].forEach((x, i) => {
+          const k = (t * 0.5 + i / 3) % 1;
+          c.globalAlpha = 0.5 * Math.sin(k * Math.PI);
+          c.beginPath();
+          c.moveTo(x, -84 - k * 70);
+          c.quadraticCurveTo(x + 22 * Math.sin(k * 6 + i), -106 - k * 70, x, -132 - k * 70);
+          c.lineWidth = 9;
+          c.strokeStyle = '#fff';
+          c.stroke();
+          c.globalAlpha = 1;
+        });
+        shape(c, '#b3271f', () => (c.moveTo(-86, -48), c.quadraticCurveTo(-74, 44, 0, 46), c.quadraticCurveTo(74, 44, 86, -48), c.closePath()), 8);
+        shape(c, '#c98a3a', () => oval(c, 0, -48, 86, 24), 8);
+        flat(c, '#f7efdc', () => [-36, 8, 40].forEach((x, i) => c.rect(x - 9, -56 + i * 4, 18, 13)));
+        flat(c, '#4d9b4a', () => [-10, 26, -52].forEach((x, i) => (c.moveTo(x + 6, -42), oval(c, x, -42 - i * 4, 6))));
+        break;
+      }
       shape(c, '#a8703f', () => c.roundRect(-40, -62, 80, 90, 8));
       flat(c, '#fff', () => [-24, 0, 24].forEach((x) => (c.moveTo(x + 20, -64), oval(c, x, -64, 20))));
       break;
@@ -2057,6 +2084,16 @@ function prop(c: Ctx, p: SfProp, t: number) {
       c.stroke();
       break;
     case 'chains':
+      if (FREE) {
+        // Broken: one cuff, and a bit of chain that swings.
+        shape(c, '#a5653a', () => c.roundRect(-34, -34, 68, 28, 10), 7);
+        c.beginPath();
+        [16, 40, 64].forEach((y, i) => (c.moveTo(9 + i * 9 * Math.sin(t * 7), y), oval(c, i * 9 * Math.sin(t * 7), y, 9, 14)));
+        c.lineWidth = 8;
+        c.strokeStyle = '#b98a62';
+        c.stroke();
+        break;
+      }
       // Both hands are cuffed; this one is at the right hand, the other one 90 to the left.
       [0, -90].forEach((x) => shape(c, '#8d97ab', () => c.roundRect(x - 30, -34, 60, 26, 10), 7));
       c.beginPath();
@@ -2484,6 +2521,8 @@ function headAt(f: SfFigure, x: number, size: number, flip: boolean, t: number, 
 
 function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: number, setting: SfSetting, toOther: boolean) {
   if (QUADS.has(f.role)) return horse(c, f, x, size, flip, t, setting);
+  // A flashlight in a cell is there to check the ceiling.
+  LIFT = f.prop === 'flashlight' && CELLS.has(setting) ? 20 : 0;
   if (f.role === 'builder' && f.expression === 'burning') {
     // So angry that his disguise bursts: after a second he is the giant he always was.
     const grow = spring((t - 1) / 0.45);
@@ -2601,6 +2640,9 @@ function figure(c: Ctx, f: SfFigure, x: number, size: number, flip: boolean, t: 
   c.save();
   c.translate(hx, hy);
   if (swings(f)) c.rotate(1.9 - 2.45 * lifted(t));
+  CELL = CELLS.has(setting);
+  FREE = f.action === 'cheer';
+  if (CELL && f.prop === 'flashlight') c.rotate(-0.9);
   if (f.prop !== 'none') prop(c, f.prop, t);
   shape(c, BIRDS.has(f.role) ? look.body : skin, () => oval(c, 0, 0, 27));
   c.restore();
@@ -2891,6 +2933,53 @@ function onStage(page: Ctx, stage: Stage, id: SfSet3d, t: number, shot: Shot3d, 
   lens(page);
 }
 
+/** In a cell: hide with a soup bowl digs a hole in the floor, play dead and dizzy slides through the food slot of the door. */
+export function cellTrick(c: Ctx, f: SfFigure, x: number, size: number, t: number, setting: SfSetting) {
+  if (f.action === 'hide') {
+    const dip = 26 * Math.sin(t * 9);
+    flat(c, '#0b0a10', () => oval(c, x, GROUND - 4, 250, 46));
+    c.save();
+    c.beginPath();
+    c.rect(x - 700, -400, 1400, GROUND + 400);
+    c.clip();
+    c.translate(0, 235 + dip);
+    figure(c, { ...f, action: 'fight' }, x, size, false, t, setting, false);
+    c.restore();
+    // Earth that flies out, and lands on a heap.
+    for (let i = 0; i < 9; i++) {
+      const k = (t * 1.1 + i / 9) % 1;
+      const side = i % 2 ? 1 : -1;
+      shape(c, i % 3 ? '#7a5538' : '#5d3f2a', () => oval(c, x + side * (90 + 260 * k), GROUND - 30 - 620 * k * (1 - k) * (1 + (i % 3) * 0.3), 15 + (i % 3) * 6), 6);
+    }
+    for (const k of [-1, 1]) shape(c, '#7a5538', () => (c.moveTo(x + k * 190, GROUND + 26), c.quadraticCurveTo(x + k * 300, GROUND - 60 - 70 * Math.min(1, t / 3), x + k * 430, GROUND + 26), c.closePath()), 8);
+    for (const [dx, r] of [[-120, 0.12], [40, -0.08]]) {
+      c.save();
+      c.translate(x + dx, GROUND + 30);
+      c.rotate(r);
+      shape(c, '#a87b4f', () => c.roundRect(-110, -16, 220, 32, 6), 7);
+      c.restore();
+    }
+    return;
+  }
+  // The door from the side; he goes from left to right, in jerks.
+  const go = Math.min(1, t / 3.2);
+  const along = x - 330 + 640 * (go + 0.035 * Math.sin(go * 38));
+  const y = 960;
+  c.save();
+  c.translate(along, y);
+  c.scale(1, 0.62 + 0.05 * Math.sin(t * 11));
+  c.rotate(Math.PI / 2 + 0.03 * Math.sin(t * 13));
+  c.translate(-x, -(GROUND - 260));
+  figure(c, { ...f, action: 'idle' }, x, size, false, t, setting, false);
+  c.restore();
+  for (const [top, bottom] of [[-500, y - 92], [y + 92, GROUND + 6]]) {
+    shape(c, '#5b6675', () => c.roundRect(x - 52, top, 104, bottom - top, 6), 9);
+    flat(c, '#8995a5', () => c.rect(x - 38, top + 10, 14, bottom - top - 20));
+    for (let r = top + 40; r < bottom - 20; r += 90) flat(c, '#2f3743', () => oval(c, x + 18, r, 9));
+  }
+  for (const e of [y - 92, y + 92]) shape(c, '#a5653a', () => c.roundRect(x - 70, e - 13, 140, 26, 8), 7);
+}
+
 /** Beams of light from the top left and darker corners. */
 function filmLight(c: Ctx, t: number) {
   c.save();
@@ -3061,10 +3150,11 @@ export function drawScene(page: Ctx, scene: SfScene, t: number, opts: { demo?: b
     for (const x of cast) [x.x, x.size] = [540 + (x.x - 540) * 0.88, x.size * 0.76];
     const about = [...cast].sort((a, b) => Number(b.f.action === 'talk') - Number(a.f.action === 'talk'));
     const face = about[Math.floor(now.n / 2) % Math.max(1, about.length)];
-    const close = now.close && !!face && !(t < LAND + 0.4 && face.f.action === 'fall');
+    const trick = CELLS.has(setting) ? cast.find((x) => (x.f.action === 'hide' && x.f.prop === 'mug') || (x.f.action === 'play_dead' && x.f.expression === 'dizzy')) : undefined;
+    const close = now.close && !!face && !trick && !(t < LAND + 0.4 && face.f.action === 'fall');
     const head = close ? steadyHead((at) => headAt(face.f, face.x, face.size, face.flip, at, setting), face.t) : { x: 540, y: 900 };
     const jolt = scene.camera === 'shake' ? 0.09 * Math.exp(-t * 8) * Math.cos(t * 26) : 0;
-    onStage(page, stage, setting as SfSet3d, t, { move: index * 5 + now.n, close, k: now.since / now.length, opening: opening && !now.n, head, jolt }, cast.map((x) => ({ x: x.x, draw: (to) => figure(to, x.f, x.x, x.size, x.flip, x.t, setting, x.two) })));
+    onStage(page, stage, setting as SfSet3d, t, { move: index * 5 + now.n, close, k: now.since / now.length, opening: opening && !now.n, head, jolt }, cast.map((x) => ({ x: x.x, draw: (to) => x === trick ? cellTrick(to, x.f, x.x, x.size, t, setting) : figure(to, x.f, x.x, x.size, x.flip, x.t, setting, x.two) })));
     headline(page, scene.text.toUpperCase(), t, index);
     if (opts.demo) demoLabel(page);
     return;

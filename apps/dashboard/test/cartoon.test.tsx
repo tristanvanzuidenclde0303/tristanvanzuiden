@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SF_ACTIONS, SF_CAMERAS, SF_EXPRESSIONS, SF_LOOKS, SF_PROPS, SF_ROLES, SF_SETTINGS, type SfFigure, type SfLook, type SfScene } from '@sbos/types';
-import { drawScene, project, shotAt, steadyHead, wordAt } from '../src/shorts/cartoon';
+import { cellTrick, drawScene, project, shotAt, steadyHead, wordAt } from '../src/shorts/cartoon';
 import { cameraAt, type Shot3d } from '../src/shorts/stage';
 
 /** A canvas that counts, and fails on a number that is not a number or a negative radius: a browser stops there too. */
@@ -28,8 +28,8 @@ const play = (s: SfScene, look?: SfLook) => {
 };
 
 describe('the cartoon', () => {
-  it('draws every place with every camera from start to end', () => {
-    for (const setting of SF_SETTINGS) for (const camera of SF_CAMERAS) expect(play(scene({ setting, camera }))).toBeGreaterThan(100);
+  it.each(SF_CAMERAS)('draws every place with the camera %s from start to end', (camera) => {
+    for (const setting of SF_SETTINGS) expect(play(scene({ setting, camera }))).toBeGreaterThan(100);
   });
 
   it('draws every role, action, feeling and prop from start to end', () => {
@@ -92,6 +92,15 @@ describe('the cartoon', () => {
       expect(Math.max(...steps)).toBeLessThan(0.35);
       expect(Math.min(...steps)).toBeGreaterThan(0.0005);
     }
+  });
+
+  it('digs out of a cell and slides through the food slot', () => {
+    for (const f of [fig({ action: 'hide', prop: 'mug' }), fig({ action: 'play_dead', expression: 'dizzy' })]) {
+      const p = paper();
+      for (let t = 0; t < 5; t += 1 / 10) cellTrick(p.c, f, 540, 0.8, t, 'prison_cell');
+      expect(p.calls()).toBeGreaterThan(1000);
+    }
+    play(scene({ setting: 'prison_cell', figures: [fig({ action: 'cheer', prop: 'chains' }), fig({ prop: 'flashlight', side: 'right' })] }));
   });
 
   it('marks the word that is being said', () => {
