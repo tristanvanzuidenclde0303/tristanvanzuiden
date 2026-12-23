@@ -1,5 +1,5 @@
 import type { ReportsPort } from '@sbos/agent-core';
-import { SF_TOPICS, eur, type ChannelStats, type CostLogRow, type SfRun, type UsageOverview } from '@sbos/types';
+import { SF_TOPICS, eur, type ChannelLook, type ChannelStats, type CostLogRow, type SfRun, type UsageOverview } from '@sbos/types';
 
 const DAY = 86_400_000;
 const count = (n: number, one: string, many: string) => `${n.toLocaleString('nl-NL')} ${n === 1 ? one : many}`;
@@ -51,6 +51,24 @@ export function channelReport(s: ChannelStats, now: Date): Costs & { origin: Cha
       detail: `${count(v.views, 'view', 'views')}, ongeveer ${Math.round(perDay).toLocaleString('nl-NL')} per dag${v.likes === undefined ? '' : `, ${count(v.likes, 'like', 'likes')}`}${fresh ? ', net geplaatst' : ''}`,
     })),
   };
+}
+
+/** What is missing or untidy on the public channel. Empty lines means it looks good. */
+export function channelLookReport(look: ChannelLook, now: Date): Costs {
+  const lines: Costs['lines'] = [];
+  const miss = (ok: boolean, title: string, detail: string) => void (ok || lines.push({ title, detail }));
+  miss(look.banner, 'Banner', 'Er staat geen banner op je kanaal.');
+  miss(!!look.description.trim(), 'Kanaalbeschrijving', 'De beschrijving van je kanaal is leeg.');
+  miss(look.keywords, 'Zoekwoorden', 'Je kanaal heeft geen zoekwoorden.');
+  miss(look.trailer, 'Kanaaltrailer', 'Er is geen video gekozen voor nieuwe bezoekers.');
+  for (const v of look.videos) {
+    const todo = [v.inPlaylist ? '' : 'staat in geen playlist', !v.description.trim() ? 'heeft geen beschrijving' : /#\w/.test(v.description) ? '' : 'heeft geen hashtags'].filter(Boolean);
+    miss(!todo.length, v.title, `Deze video ${todo.join(' en ')}.`);
+  }
+  const last = look.videos[0];
+  const idle = last ? Math.floor((now.getTime() - Date.parse(last.publishedAt)) / DAY) : 0;
+  miss(idle < 2, 'Planning', `Je laatste video is van ${idle} dagen geleden. Kijk in YouTube Studio of er nog iets ingepland staat.`);
+  return { answer: lines.length ? `Op je kanaal ${lines.length === 1 ? 'is 1 punt' : `zijn ${lines.length} punten`} om bij te werken.` : 'Je kanaal ziet er netjes uit.', lines };
 }
 
 /** Finished work that is not approved yet; test orders with example text do not count. */

@@ -49,7 +49,7 @@ export const AUTOMATIONS: Definition[] = [
     tools: [],
   },
   // ---- the daily round of the channel: figures the app already has, no model ----
-  { id: 'channel-daily', agentId: 'youtube', name: 'Dagelijkse kanaalronde', description: 'Elke ochtend één concept: hoe je Shorts lopen en welk verhaal je hierna kunt maken. Maakt of plaatst zelf niets.', schedule: { time: '09:00' }, draftsOnly: true, tools: [], sends: 'Je kanaal-id naar de officiële YouTube Data API (alleen lezen). Niets naar een taalmodel.' },
+  { id: 'channel-daily', agentId: 'youtube', name: 'Dagelijkse kanaalronde', description: 'Elke ochtend één concept: hoe je Shorts lopen, of je kanaal er nog netjes uitziet en welk verhaal je hierna kunt maken. Verandert of plaatst zelf niets.', schedule: { time: '09:00' }, draftsOnly: true, tools: [], sends: 'Je kanaal-id naar de officiële YouTube Data API (alleen lezen). Niets naar een taalmodel.' },
   { id: 'shorts-check', agentId: 'quality', name: 'Shorts nakijken', description: 'Kijkt elke middag of er Shorts op je wachten en wat er nog niet goed is. Je krijgt alleen een concept als er iets te doen is.', schedule: { time: '15:00' }, draftsOnly: true, tools: [] },
   { id: 'cost-watch', agentId: 'finance', name: 'Kosten bewaken', description: 'Kijkt elke avond wat er is uitgegeven. Je krijgt alleen een concept als je 80% van een limiet hebt gebruikt.', schedule: { time: '20:30' }, draftsOnly: true, tools: [] },
 ];
@@ -440,8 +440,11 @@ export class AutomationService {
         return this.marketingReport(all, now, day);
       case 'channel-daily': {
         const [channel, next] = [await this.reports.channel(), await this.reports.nextShort()];
-        const body = `${channel.answer}\n\n${reportLines(channel)}\n\nVolgende Short:\n${next.answer}`;
-        return { drafts: [this.draftNote(`Kanaalronde ${day}`, body, ['youtube'], channel.origin)], summary: channel.answer };
+        // The look is an extra: when YouTube refuses it, the figures still come through.
+        const look = await this.sources.youtubeLook?.().catch((err: Error): Report => ({ answer: `Kon niet nakijken hoe je kanaal eruitziet: ${err.message}`, lines: [] }));
+        const tidy = look ? `\n\nZo ziet je kanaal eruit:\n${look.answer}${look.lines.length ? `\n${reportLines(look)}` : ''}` : '';
+        const body = `${channel.answer}\n\n${reportLines(channel)}${tidy}\n\nVolgende Short:\n${next.answer}`;
+        return { drafts: [this.draftNote(`Kanaalronde ${day}`, body, ['youtube'], channel.origin)], summary: [channel.answer, look?.answer].filter(Boolean).join(' ') };
       }
       case 'shorts-check': {
         const r = await this.reports.checkShorts();
@@ -574,6 +577,8 @@ export interface AutomationSources {
   /** Highest level reached of the day, week and month limits, in percent. */
   budgetLevel?: () => number;
   youtubeStats?: () => Promise<{ connected: false; detail: string } | { connected: true; stats: ChannelStats }>;
+  /** What is missing on the public channel; undefined when there is no read-only YouTube key. */
+  youtubeLook?: () => Promise<Report | undefined>;
   plannedVideos?: () => PlannedVideo[];
   researchReports?: () => ResearchReport[];
   /** The tools an agent may use, for the start-up safety check. */

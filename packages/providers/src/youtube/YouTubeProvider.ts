@@ -1,4 +1,4 @@
-import type { ChannelStats, ProviderCheck, SfMarketVideo, VideoStats } from '@sbos/types';
+import type { ChannelLook, ChannelStats, ProviderCheck, SfMarketVideo, VideoStats } from '@sbos/types';
 
 /** Read-only channel numbers. There is deliberately no upload or publish method. */
 export interface YouTubeProvider {
@@ -10,6 +10,8 @@ export interface YouTubeProvider {
   popularShorts?(query: string): Promise<SfMarketVideo[]>;
   /** The newest public Shorts of one channel, hits and flops. Costs 2 of 10,000 units a day. */
   channelShorts?(channelId: string): Promise<SfMarketVideo[]>;
+  /** What visitors see of your channel, to check that nothing is missing. A few units a day. */
+  look?(): Promise<ChannelLook>;
 }
 
 export class UnconfiguredYouTubeProvider implements YouTubeProvider {
@@ -61,6 +63,39 @@ export class DataApiYouTubeProvider implements YouTubeProvider {
     // The list with all uploads of a channel has the same id, with UU in front instead of UC.
     const list = await this.get<{ items?: { contentDetails: { videoId: string } }[] }>('playlistItems', { part: 'contentDetails', playlistId: `UU${channelId.slice(2)}`, maxResults: '50' }).catch(emptyWhenNoUploads);
     return (await this.publicVideos((list.items ?? []).map((i) => i.contentDetails.videoId))).filter((v) => v.seconds! >= 8 && v.seconds! <= 90);
+  }
+
+  async look(): Promise<ChannelLook> {
+    const id = this.options.channelId;
+    type Branding = { items?: { brandingSettings?: { channel?: { description?: string; keywords?: string; unsubscribedTrailer?: string }; image?: { bannerExternalUrl?: string } } }[] };
+    const found = (await this.get<Branding>('channels', { part: 'brandingSettings', id })).items?.[0];
+    if (!found) throw new Error('Kanaal niet gevonden: controleer YOUTUBE_CHANNEL_ID.');
+    type Items = { items?: { contentDetails: { videoId: string } }[]; nextPageToken?: string };
+    // shortcut: the newest 50 videos and 50 playlists; read more pages when the channel outgrows that.
+    const uploads = await this.get<Items>('playlistItems', { part: 'contentDetails', playlistId: `UU${id.slice(2)}`, maxResults: '50' }).catch(emptyWhenNoUploads);
+    const ids = (uploads.items ?? []).map((i) => i.contentDetails.videoId).join(',');
+    type Videos = { items?: { id: string; snippet: { title: string; description?: string; publishedAt: string } }[] };
+    const videos = ids ? ((await this.get<Videos>('videos', { part: 'snippet', id: ids })).items ?? []) : [];
+    const lists = videos.length ? ((await this.get<{ items?: { id: string }[] }>('playlists', { part: 'id', channelId: id, maxResults: '50' })).items ?? []) : [];
+    const listed = new Set<string>();
+    for (const { id: playlistId } of lists) {
+      let pageToken: string | undefined;
+      do {
+        const page: Items = await this.get<Items>('playlistItems', { part: 'contentDetails', playlistId, maxResults: '50', ...(pageToken ? { pageToken } : {}) }).catch(emptyWhenNoUploads);
+        for (const i of page.items ?? []) listed.add(i.contentDetails.videoId);
+        pageToken = page.nextPageToken;
+      } while (pageToken);
+    }
+    const b = found.brandingSettings;
+    return {
+      description: b?.channel?.description ?? '',
+      banner: !!b?.image?.bannerExternalUrl,
+      keywords: !!b?.channel?.keywords,
+      trailer: !!b?.channel?.unsubscribedTrailer,
+      videos: videos
+        .map((v) => ({ id: v.id, title: v.snippet.title, description: v.snippet.description ?? '', publishedAt: v.snippet.publishedAt, inPlaylist: listed.has(v.id) }))
+        .sort((x, y) => y.publishedAt.localeCompare(x.publishedAt)),
+    };
   }
 
   private async publicVideos(list: string[]): Promise<SfMarketVideo[]> {

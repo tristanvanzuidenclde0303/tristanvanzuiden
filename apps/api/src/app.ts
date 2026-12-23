@@ -1,5 +1,5 @@
 import { CostLog } from './services/costLog';
-import { channelReport, checkShortsReport, costsReport, nextShortReport } from './services/reports';
+import { channelLookReport, channelReport, checkShortsReport, costsReport, nextShortReport } from './services/reports';
 import { CostPlanner } from './services/costPlan';
 import { TradingGuard } from './services/tradingGuard';
 import { TradingBot } from './trading/bot';
@@ -196,6 +196,10 @@ export function createApp(options: AppOptions) {
         return Math.max(u.dailyLevel, u.weeklyLevel, u.monthlyLevel);
       },
       youtubeStats: () => youtube.stats(),
+      youtubeLook: async () => {
+        const look = await providers.youtube.look?.();
+        return look && channelLookReport(look, now());
+      },
       plannedVideos: () => youtubePlan.plan(),
       researchReports: () => research.list(),
       agentTools: (id) => agents.list().find((a) => a.id === id)?.tools,

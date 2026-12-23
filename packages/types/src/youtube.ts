@@ -13,6 +13,16 @@ export interface ChannelStats {
   fetchedAt: string;
 }
 
+/** How the public side of the channel looks: only what any visitor can see. */
+export interface ChannelLook {
+  description: string;
+  banner: boolean;
+  keywords: boolean;
+  trailer: boolean;
+  /** Newest public videos first. */
+  videos: { id: string; title: string; description: string; publishedAt: string; inPlaylist: boolean }[];
+}
+
 export interface VideoStats {
   id: string;
   title: string;
