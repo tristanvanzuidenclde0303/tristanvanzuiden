@@ -30,3 +30,4 @@ export * from './costs';
 export * from './dates';
 export * from './planning';
 export * from './screen';
+export * from './wake';

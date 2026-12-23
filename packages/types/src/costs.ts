@@ -143,7 +143,7 @@ export const FREE_TASKS = [
 ] as const;
 
 /** Small technical requests that belong to an action you already saw. */
-const INTERNAL = [/^\/api\/screen\/sessions\/[^/]+\/(pause|stop)$/, /\/frames$/, /\/claim$/, /\/render$/, /^\/api\/video\/assets/, /^\/api\/voice\/turns$/, /^\/api\/command\/plan$/, /^\/api\/mode$/, /^\/api\/costs\/pause$/];
+const INTERNAL = [/^\/api\/wake\//, /^\/api\/screen\/sessions\/[^/]+\/(pause|stop)$/, /\/frames$/, /\/claim$/, /\/render$/, /^\/api\/video\/assets/, /^\/api\/voice\/turns$/, /^\/api\/command\/plan$/, /^\/api\/mode$/, /^\/api\/costs\/pause$/];
 
 const patterns = new Map<string, RegExp>();
 export const pathMatches = (path: string, url: string): boolean => {

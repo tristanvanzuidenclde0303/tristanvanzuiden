@@ -12,7 +12,7 @@ export interface SecurityOptions {
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /** The only routes that take raw bytes. application/octet-stream is not a "simple" type, so other sites still need a (refused) preflight. */
-export const FILE_UPLOAD_PATH = /^\/api\/(entities\/[^/]+\/files|video\/(?:assets|layers)|library\/upload|screen\/sessions\/[^/]+\/read|assets\/[^/]+\/file|short-factory\/[^/]+\/shorts\/[^/]+\/frames)$/;
+export const FILE_UPLOAD_PATH = /^\/api\/(entities\/[^/]+\/files|video\/(?:assets|layers)|library\/upload|screen\/sessions\/[^/]+\/read|wake\/hear|assets\/[^/]+\/file|short-factory\/[^/]+\/shorts\/[^/]+\/frames)$/;
 
 export const DEFAULT_DASHBOARD_ORIGINS = ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:4173', 'http://localhost:4173'];
 

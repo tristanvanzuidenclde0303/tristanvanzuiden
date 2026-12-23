@@ -24,7 +24,7 @@ export function JarvisSetup() {
           <ul className="mini-list small">
             <li>Hij zegt "Hello boss" als je de app opent en geeft hardop antwoord op je vragen.</li>
             <li>Een antwoord kost ongeveer 1 cent, nooit meer dan 4 cent, en blijft binnen je daglimiet. Daar vraagt hij niet steeds opnieuw om.</li>
-            <li>De microfoon staat alleen aan zolang je de knop vasthoudt. Je browser maakt er tekst van via Google (Chrome) of Apple (Safari).</li>
+            <li>Hierbij staat de microfoon alleen aan zolang je de knop vasthoudt. Je browser maakt er tekst van via Google (Chrome) of Apple (Safari).</li>
             <li>Je vraag en de titels van je taken gaan naar Claude, het antwoord naar ElevenLabs.</li>
             <li>Iets maken of wijzigen gebeurt pas na jouw klik op "Uitvoeren".</li>
           </ul>

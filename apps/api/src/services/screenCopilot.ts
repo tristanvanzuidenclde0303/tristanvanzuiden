@@ -422,7 +422,7 @@ export class ScreenCopilot {
         { name: TRADER, role: 'Kijkt mee naar je grafiek, plaatst nooit een order', status: state === 'Actief' ? 'Alleen analyse' : state, lastAt: last(TRADER), connector: claude, costTodayUsd: cost(TRADER) },
         { name: 'Market Data Agent', role: 'Haalt officiële koersen op', status: o.source.state === 'on' ? 'Verbonden' : o.source.state === 'demo' ? 'Demo' : 'Uit', lastAt: o.source.lastOk, connector: o.source.label, costTodayUsd: 0 },
         { name: 'Risk Explanation Agent', role: 'Noemt risico’s en toetst aan je regels', status: o.system.label, connector: 'jouw risicobeleid', costTodayUsd: 0 },
-        { name: 'Voice Agent', role: 'Zet je stem om in een vraag', status: 'Alleen als je de knop indrukt', connector: 'spraak van je browser', costTodayUsd: 0 },
+        { name: 'Voice Agent', role: 'Zet je stem om in een vraag', status: 'Na “Hey Jarvis”, als je luisteren aanzet', connector: 'dicteren van je Mac', costTodayUsd: 0 },
         { name: 'Journal Agent', role: 'Bewaart vragen en antwoorden, geen beelden', status: `${sessions.length} ${sessions.length === 1 ? 'sessie' : 'sessies'}`, lastAt: seen, connector: 'je eigen database', costTodayUsd: 0 },
       ],
     };

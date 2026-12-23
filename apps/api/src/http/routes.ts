@@ -1599,6 +1599,12 @@ export function buildRouter(app: App): Router {
   r.delete('/api/screen/sessions/:id', ({ params }) => screen.delete(params.id));
   r.post('/api/screen/ask', ({ body }) => screen.ask(screenAskSchema.parse(body)));
 
+  // ---- wake words: heard on this Mac, never stored ----
+  r.get('/api/wake', () => ({ available: app.wake.available() }));
+  r.post('/api/wake/prepare', () => app.wake.prepare());
+  r.post('/api/wake/hear', ({ raw, query }) => app.wake.hear(raw!, query.get('question') === '1'), { rawBody: { maxBytes: 512 * 1024 } });
+  r.post('/api/wake/open', () => app.wake.open());
+
   // ---- privacy: export & deletion ----
   r.get('/api/export', () => store.exportAll());
   r.delete('/api/data', async ({ query }) => {

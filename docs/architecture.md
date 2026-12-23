@@ -62,7 +62,7 @@ Push-to-talk gebruikt `POST /api/command`. Bestaat het plan alleen uit tools die
 
 ### Spraak
 
-- Alleen push-to-talk: de microfoon is open zolang je de knop (of spatie/Enter) ingedrukt houdt. Hij sluit bij loslaten, Esc, "Stop", wisselen van tabblad of venster, en uiterlijk na 60 seconden.
+- Push-to-talk voor opdrachten (de wekwoorden staan los hiervan, zie `apps/dashboard/src/wake`): de microfoon is open zolang je de knop (of spatie/Enter) ingedrukt houdt. Hij sluit bij loslaten, Esc, "Stop", wisselen van tabblad of venster, en uiterlijk na 60 seconden.
 - Zolang een echte microfoon open is, staat "Microfoon aan" in de statusbalk en in de titel van het tabblad (`voice/activity.ts`). De demo-stem gebruikt geen microfoon en toont dat dus niet.
 - Echte spraak (Web Speech API) is opt-in via Settings, met toestemming en taalkeuze. Audio wordt niet bewaard; alleen de tekst van het gesprek, die je kunt wissen.
 - Er is geen altijd-luisteren-modus.

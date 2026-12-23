@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 /**
  * Whether the microphone is open right now, for the indicator in the top bar
- * and the tab title. Only push-to-talk sets it; there is no always-on mode.
+ * and the tab title. Only push-to-talk sets it; listening for the wake words has its own light.
  */
 let micOpen = false;
 const listeners = new Set<() => void>();
@@ -15,6 +15,7 @@ export function setMicOpen(open: boolean): void {
   for (const l of listeners) l();
 }
 
+export const onMicChange = (l: () => void): (() => void) => (listeners.add(l), () => void listeners.delete(l));
 export const isMicOpen = (): boolean => micOpen;
 
 export function useMicOpen(): boolean {

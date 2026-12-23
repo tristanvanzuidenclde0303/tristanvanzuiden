@@ -10,6 +10,7 @@ import { createVoiceProvider } from '../voice';
 import { MAX_RECORDING_MS, setMicOpen, useMicOpen } from '../voice/activity';
 import { JarvisButton } from '../voice/JarvisButton';
 import { canCapture, captureNow, grab, mask, pauseCapture, startCapture, stopCapture, useCapture } from './capture';
+import { ASK_EVENT, takeQuestion, useWake } from '../wake/wake';
 import { TradingOverlay, type PaperPlan } from './TradingOverlay';
 import './screen.css';
 
@@ -91,6 +92,21 @@ export function ScreenCopilot({ mode, navigate }: SectionProps) {
     const s = cap.state === 'on' ? await look.run(undefined) : shot;
     if (s) setWaiting(true);
   };
+  // A question after "Hey Jarvis". It looks again only when you are already sharing, and sending still needs your click.
+  const spoken = useRef(prepare);
+  spoken.current = prepare;
+  useEffect(() => {
+    const on = () => {
+      const q = takeQuestion();
+      if (!q) return;
+      setQuestion(q);
+      if (captureNow().state === 'on') void spoken.current();
+    };
+    on();
+    window.addEventListener(ASK_EVENT, on);
+    return () => window.removeEventListener(ASK_EVENT, on);
+  }, []);
+  const wake = useWake();
   const cover = useAction(async () => {
     if (!shot) return;
     await upload(shot.sessionId, await mask(shot.png, shot.read.findings.flatMap((f) => f.boxes)), shot.read.imageId);
@@ -218,6 +234,17 @@ export function ScreenCopilot({ mode, navigate }: SectionProps) {
               </span>
             </div>
           </form>
+          <p className="small muted">
+            {wake.phase === 'off' ? (
+              <>
+                Liever praten? <a href="#/settings">Zet “Hey Jarvis” aan</a>.
+              </>
+            ) : cap.state === 'on' || shot ? (
+              'Je kunt ook “Hey Jarvis” zeggen, met je vraag erachter.'
+            ) : (
+              'Kies eerst een venster. Daarna kun je “Hey Jarvis” zeggen, met je vraag erachter.'
+            )}
+          </p>
           {waiting && shot && (
             <Consent
               shot={shot}

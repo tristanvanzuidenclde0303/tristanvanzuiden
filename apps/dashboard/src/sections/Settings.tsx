@@ -1,3 +1,4 @@
+import { WakePanel } from '../wake/WakePanel';
 import { JarvisButton } from '../voice/JarvisButton';
 import { setJarvis, unlockSound, useJarvis } from '../voice/jarvis';
 import { playSound, setSoundsOn, soundsOn } from '../voice/sounds';
@@ -101,6 +102,8 @@ export function Settings({ mode, status }: SectionProps) {
 
         <CalendarSettings />
 
+        <WakePanel />
+
         <Panel label="stem" title="Spraak">
           <div className="stack-s">
             <label className="radio">
@@ -134,7 +137,7 @@ export function Settings({ mode, status }: SectionProps) {
               </select>
             </label>
             <ul className="mini-list small">
-              <li>De microfoon gaat alleen open zolang je de knop ingedrukt houdt, en sluit vanzelf na 1 minuut of als je van tabblad wisselt.</li>
+              <li>Bij de microfoonknop gaat de microfoon alleen open zolang je de knop ingedrukt houdt, en sluit vanzelf na 1 minuut of als je van tabblad wisselt.</li>
               <li>Zolang hij open is staat er "Microfoon aan" bovenin en in de titel van het tabblad.</li>
               <li>Vragen die alleen iets opzoeken worden meteen beantwoord. Alles wat iets maakt of wijzigt, toont eerst het plan en wacht op "Uitvoeren".</li>
               <li>Er wordt geen audio bewaard; alleen de tekst van het gesprek, die je hieronder of in het Command Center kunt wissen.</li>
@@ -173,7 +176,7 @@ export function Settings({ mode, status }: SectionProps) {
               Zachte geluiden bij het openen en als je door het brein vliegt
             </label>
             <p className="muted small">
-              Altijd-luisteren is bewust niet ingebouwd. De microfoon is alleen actief zolang je de knop ingedrukt houdt; Esc of “Stop” breekt direct af.
+              Bij de microfoonknop is de microfoon alleen actief zolang je hem ingedrukt houdt; Esc of “Stop” breekt direct af.
             </p>
           </div>
         </Panel>

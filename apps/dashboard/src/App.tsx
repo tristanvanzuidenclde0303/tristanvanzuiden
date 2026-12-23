@@ -42,6 +42,7 @@ import { EndOfDay } from './planning/EndOfDay';
 import { WeekPlanning } from './planning/WeekPlanning';
 import { ScreenCopilot } from './screen/ScreenCopilot';
 import { ScreenLight } from './screen/ScreenLight';
+import { WakeLight } from './wake/WakeLight';
 
 export interface SectionProps {
   health: Health | undefined;
@@ -293,6 +294,7 @@ export function App() {
               <span className="ptt__rec" aria-hidden="true" /> Microfoon aan
             </span>
           )}
+          <WakeLight paused={paused} />
           <ScreenLight paused={paused} />
           <LiveState health={health} starting={starting} />
           <button type="button" className={`statusbar__approvals ${pendingCount ? 'has-pending' : ''}`} onClick={() => navigate('approvals')}>

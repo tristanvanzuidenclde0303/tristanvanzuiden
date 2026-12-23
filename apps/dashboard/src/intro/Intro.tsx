@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { greet, jarvisIsOn, soundAllowed, stopVoice } from '../voice/jarvis';
 import { playSound } from '../voice/sounds';
+import { useWake, WAKE_EVENT, type WakeTarget } from '../wake/wake';
 import { HeadCanvas } from './HeadCanvas';
 import './intro.css';
 
 const SEEN_KEY = 'sbos.introSeen';
 /** As long as the opening in intro.css and HeadCanvas. */
 const OPENING_MS = 2300;
+/** After "Wake up Jarvis" the dashboard opens by itself, once the greeting is over. */
+const GREETING_MS = 5000;
 /** Eyes first, then the voice. */
 const WAKING_MS = 1100;
 /** Each word with the second at which greeting.mp3 says it. */
@@ -26,13 +29,15 @@ const words = (list: [string, number][]) =>
 export function Intro() {
   const [phase, setPhase] = useState<'asleep' | 'awake' | 'opening' | 'gone'>(() => (sessionStorage.getItem(SEEN_KEY) ? 'gone' : jarvisIsOn() ? 'asleep' : 'awake'));
   const [speaks, setSpeaks] = useState(false);
+  const [byVoice, setByVoice] = useState(false);
+  const listening = useWake().phase === 'listening';
   const dialog = useRef<HTMLDialogElement>(null);
   const wokeAt = useRef(0);
   const look = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
-  }, []);
+  }, [phase]);
 
   // While you cannot see the dashboard, its brain waits.
   const closed = phase === 'asleep' || phase === 'awake';
@@ -74,11 +79,35 @@ export function Intro() {
     };
   }, [phase]);
 
+  // Woken by your voice: the robot wakes (again) and then opens the dashboard; "Hey Jarvis" goes straight in.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const target = (e as CustomEvent<WakeTarget>).detail;
+      if (target === 'copilot') return setPhase((p) => (p === 'gone' ? p : (sessionStorage.setItem(SEEN_KEY, '1'), 'opening')));
+      setSpeaks(false);
+      setByVoice(true);
+      setPhase((p) => (p === 'opening' ? p : 'awake'));
+    };
+    window.addEventListener(WAKE_EVENT, on);
+    return () => window.removeEventListener(WAKE_EVENT, on);
+  }, []);
+  useEffect(() => {
+    if (phase !== 'awake' || !byVoice) return;
+    const t = setTimeout(() => {
+      setByVoice(false);
+      sessionStorage.setItem(SEEN_KEY, '1');
+      playSound('flow');
+      setPhase('opening');
+    }, GREETING_MS);
+    return () => clearTimeout(t);
+  }, [phase, byVoice]);
+
   if (phase === 'gone') return null;
 
   const enter = () => {
     // The click that wakes the robot must not open the dashboard as well.
     if (phase !== 'awake' || Date.now() - wokeAt.current < 500) return;
+    setByVoice(false);
     sessionStorage.setItem(SEEN_KEY, '1');
     stopVoice();
     playSound('flow');
@@ -106,6 +135,11 @@ export function Intro() {
         <button type="button" autoFocus className="intro__go" onClick={enter}>
           {phase === 'asleep' ? 'Wake me up' : "Let's go to work"}
         </button>
+        {listening && phase === 'asleep' && (
+          <small className="intro__hint" lang="nl">
+            De microfoon luistert. Klap twee keer en zeg “Wake up Jarvis”.
+          </small>
+        )}
       </div>
     </dialog>
   );

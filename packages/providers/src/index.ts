@@ -31,3 +31,4 @@ export * from './short/stock';
 export * from './short/CartoonRenderer';
 export * from './model/freeResearch';
 export * from './screen/macOcr';
+export * from './listen/macListen';

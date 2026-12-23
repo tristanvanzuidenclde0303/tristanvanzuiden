@@ -14,6 +14,7 @@
 | Renders met `VIDEO_PROVIDER=ffmpeg` | Niets: FFmpeg draait lokaal | Niets |
 | Renders met `VIDEO_PROVIDER=http` | Je videoprovider en de opslag uit `VIDEO_STORAGE_URL`, alleen na goedkeuring | De video zelf en de bewerkinstructies (het Approval Center toont wat en waarheen) |
 | Hooks en captions voor een video | Taalmodel | Alleen de titel van het videoproject |
+| Wekwoorden ("Hey Jarvis") | Je eigen Mac, alleen als je het aanzet | Niets |
 | Stem (browser-spraak) | Spraakdienst van je browser, alleen opt-in en alleen terwijl je de knop ingedrukt houdt | Ja, zie hieronder |
 
 Graphify wordt nooit gebruikt als persoonlijke database.
@@ -46,7 +47,11 @@ Graphify wordt nooit gebruikt als persoonlijke database.
 - **Browser-spraak (opt-in, met toestemming in Settings):** Chrome en Edge sturen de opname naar de spraakdienst van Google of Microsoft, Safari naar Apple. Dit gebeurt alleen terwijl je de knop ingedrukt houdt, en nooit langer dan 60 seconden per keer. Wissel je van tabblad, dan stopt de opname. Zolang de microfoon open is, staat er "Microfoon aan" in beeld. Wat je zegt en iets maakt of wijzigt, wordt eerst als plan getoond en pas na "Uitvoeren" gedaan.
 - **Jarvis praat mee (staat uit tot je hem zelf aanzet):** bij een gewone vraag gaan je vraag, de laatste vier vragen en antwoorden, en de titels van je focus, deadlines en Shorts naar Claude; het antwoord gaat naar ElevenLabs. Je akkoord bij het aanzetten geldt per antwoord tot 4 dollarcent en binnen je limieten. Het geluid van "Hello boss" zit vast in de app.
 - **Jarvis-stem per antwoord (betaald, alleen na jouw klik en akkoord op de kosten):** de tekst van dat ene antwoord gaat naar ElevenLabs, hooguit 600 tekens. Het geluid gaat naar je browser en wordt niet bewaard.
-- Er is **geen** altijd-luisteren-modus. Esc of de stopknop breekt een opname direct af.
+- **Wakker maken met je stem (staat uit tot je het zelf aanzet in Settings):** de microfoon blijft open zolang het dashboard open is. Bovenin staat dan "Microfoon luistert naar Jarvis", met een knop om hem uit te zetten; de globale pauze zet hem ook uit.
+  - Klappen worden in de pagina zelf herkend. Elk stukje spraak gaat naar de API op je eigen Mac, die er met de dicteerfunctie van macOS tekst van maakt. Er gaat geen geluid naar internet.
+  - Het geluid staat heel even in een tijdelijk bestand, dat meteen wordt gewist. Een zin zonder wekwoord wordt niet bewaard, gelogd of teruggestuurd.
+  - Met je stem start het meekijken nooit en wordt er niets verstuurd. Je vraag wordt alleen klaargezet; stoppen en pauzeren kan wel met je stem.
+- Esc of de stopknop breekt een opname met de microfoonknop direct af.
 - Je kunt de transcriptgeschiedenis wissen vanuit het Command Center of via Memory.
 
 ## Exporteren en verwijderen

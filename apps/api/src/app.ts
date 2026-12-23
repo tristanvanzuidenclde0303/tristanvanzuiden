@@ -28,7 +28,8 @@ import { ALL_TOOLS, AgentRegistry, ToolRegistry, createInsights, type ReportsPor
 import { CommandService } from './services/commands';
 import { VideoService } from './services/video';
 import { ScreenCopilot } from './services/screenCopilot';
-import { MacTextReader, type TextReader, CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, seconds as isoSeconds, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
+import { WakeService, openDashboard } from './services/wake';
+import { MacSpeechReader, MacTextReader, type SpeechReader, type TextReader, CartoonRenderer, MacSayVoice, MockYouTubeChannelApi, OAuthYouTubeApi, FreeMarketData, SwitchableMarketData, createMarketData, createProviders, seconds as isoSeconds, type CartoonEngine, type Env, type GraphifyOAuth, type MarketDataProvider, type Providers, type VoiceProvider, type YouTubeChannelApi, type YouTubeOAuth } from '@sbos/providers';
 import { SkillLibrary, type SkillState } from '@sbos/skills';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -51,6 +52,8 @@ export interface AppOptions {
   dbPath: string;
   /** Reads text in a screen picture; macOS by default. */
   textReader?: TextReader;
+  /** Hears words in a short recording; macOS by default. */
+  speechReader?: SpeechReader;
   providers?: Partial<Providers>;
   now?: () => Date;
   /** Seed labelled DEMO DATA into an empty database. Only ever allowed in Demo Mode. */
@@ -407,6 +410,7 @@ export function createApp(options: AppOptions) {
       strategies: () => tradingBot.strategies().filter((s) => s.activeOn.length).map((s) => s.name),
     },
   });
+  const wake = new WakeService(options.speechReader ?? new MacSpeechReader(options.videoDir && options.videoDir.replace(/[^/]+$/, 'listen')), () => usage.paused, options.videoDir ? openDashboard : undefined);
   const costLog = new CostLog({ store, usage, now });
 
   const app = {
@@ -450,6 +454,7 @@ export function createApp(options: AppOptions) {
     connectors,
     shortFactory,
     screen,
+    wake,
     youtubeOAuth,
     research,
     tradingGuard,

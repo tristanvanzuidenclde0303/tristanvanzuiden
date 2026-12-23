@@ -10,8 +10,8 @@ export type MicReady = 'ready' | 'granted_now';
 
 /**
  * Swappable speech layer. Push-to-talk only: listening starts on an explicit
- * user action and stops on release or the stop button. There is no
- * always-on listening mode, and no provider stores audio.
+ * user action and stops on release or the stop button. The wake
+ * words are separate (see ../wake), and no provider stores audio.
  */
 export interface VoiceProvider {
   readonly id: 'mock' | 'browser';

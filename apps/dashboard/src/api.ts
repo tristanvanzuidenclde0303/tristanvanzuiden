@@ -1,3 +1,4 @@
+import type { Heard } from '@sbos/types';
 import type { ScreenAnswer, ScreenMarket, ScreenMode, ScreenOverview, ScreenRead, ScreenSession, ScreenStyle } from '@sbos/types';
 import type { Planning, PlanningSettings, WeekDay, WeekTask, WeekTaskState } from '@sbos/types';
 import type {
@@ -520,6 +521,11 @@ export const api = {
   sfFrames: (id: string, sid: string, by: { version: number; client: string; scene: number }, pictures: Blob) => send<{ frames: number }>('POST', `${sf(id, sid)}/frames${qs(by)}`, pictures, 'application/octet-stream'),
   sfRender: (id: string, sid: string, by: { version: number; client: string }, layers: SfLayer[]) => request<SfRun>('POST', `${sf(id, sid)}/render${qs(by)}`, { layers }),
 
+  // ---- wake words ----
+  wake: () => request<{ available: boolean }>('GET', '/api/wake'),
+  wakePrepare: () => request<{ ready: true }>('POST', '/api/wake/prepare', {}),
+  wakeHear: (wav: Blob, question: boolean) => send<Heard>('POST', `/api/wake/hear${qs({ question: question ? 1 : undefined })}`, wav, 'application/octet-stream'),
+  wakeOpen: () => request<{ opened: boolean }>('POST', '/api/wake/open', {}),
   // ---- Screen Copilot ----
   screen: () => request<ScreenOverview>('GET', '/api/screen'),
   screenMarket: () => request<ScreenMarket>('GET', '/api/screen/market'),

@@ -1900,3 +1900,10 @@ kbd {
 @media (max-width: 1100px) {
   .screen-light:not(.is-on) { display: none; }
 }
+.screen-light.wake-light { border-color: var(--nav); background: color-mix(in srgb, var(--nav) 10%, transparent); }
+.screen-light.wake-light a { color: var(--nav); }
+.screen-light.wake-light button { background: var(--nav); }
+.wake-ask { position: fixed; z-index: 60; inset: auto 0 32px; margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 10px; padding: 14px 22px; border: 1px solid var(--nav); border-radius: 999px; background: var(--panel-raised); box-shadow: var(--glow-cyan); font: 600 16px var(--font-display); }
+@media (max-width: 1100px) {
+  .wake-light a { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+}
