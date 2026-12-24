@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector3,
 } from 'three';
 import { dancers, lisas, vasas, xerxes, years } from './tales1';
+import { islands } from './island3d';
 import { bears, cleos, davids, platos, potatoes } from './tales2';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { SfAct } from '@sbos/types';
@@ -614,7 +615,7 @@ function alps(): Act {
 }
 
 const MAKERS: [string, () => Act][] = [['sledge', sledge], ['tomb', tomb], ['grains', grains], ['alps', alps], ['map', atlas3d], ['moai', moai], ['nero', nero], ['pisa', pisa], ['rabbit', rabbits], ['emu', emus],
-  ['lisa', lisas], ['dance', dancers], ['xerxes', xerxes], ['vasa', vasas], ['year', years], ['plato', platos], ['cleo', cleos], ['david', davids], ['potato', potatoes], ['bear', bears]];
+  ['lisa', lisas], ['dance', dancers], ['xerxes', xerxes], ['vasa', vasas], ['year', years], ['plato', platos], ['cleo', cleos], ['david', davids], ['potato', potatoes], ['bear', bears], ['island', islands]];
 const made = new Map<string, Act>();
 /** The world of an act, posed for this moment. */
 export function actAt(act: SfAct, t: number, dur: number, scene: ActScene): Act {

@@ -10,10 +10,15 @@ import { box, canvas, ground, mat, pole, put, random, worldUv, type At } from '.
  */
 export interface Who extends Partial<Pose2> { at: At; /** Something else than a person, such as an animal. */ draw?: (c: Ctx2, t: number) => void; left?: boolean; size?: number; lie?: boolean; say?: string; /** How high the words start, for a crown or an animal. */ tall?: number; tilt?: number }
 export interface Crowd { n: number; at: (i: number, a: number, b: number) => At | null; pose: (i: number, t: number) => Partial<Pose2> & { kit: Kit }; left?: (i: number) => boolean; size?: number }
-export interface Shot { cam: Key[] | ((t: number, k: number) => Key[]); show?: string[]; night?: boolean; cast?: (t: number, k: number) => Who[]; crowd?: (t: number, k: number) => Crowd; go?: (t: number, k: number) => void; fov?: number }
+export interface Shot { cam: Key[] | ((t: number, k: number) => Key[]); show?: string[]; night?: boolean; cast?: (t: number, k: number) => Who[]; crowd?: (t: number, k: number) => Crowd; go?: (t: number, k: number) => void; fov?: number;
+  /** The camera swings in from the shot before, out to the next one, or both. */
+  whip?: 'in' | 'out' | 'both';
+  /** Something lands: when, where, how big. Gives a comic star, dust and a jolt of the camera. */
+  hits?: [number, At, number][] }
 export type Stage = ReturnType<typeof makeStage>;
 const INK = '#0d0a14';
-const TALL: Partial<Record<Kit, number>> = { king: 2.24, guard: 2.16, caesar: 1.98, cavalier: 2, soldier: 2.05, captain: 2.05, napoleon: 2.1, worker: 2 };
+const WHIP = 0.2;
+const TALL: Partial<Record<Kit, number>> = { king: 2.24, guard: 2.16, caesar: 1.98, cavalier: 2, soldier: 2.05, captain: 2.05, napoleon: 2.1, worker: 2, skipper: 2.12, sailor: 2.1, pilot: 1.98 };
 
 function makeStage(floor: [string, Parameters<typeof mat>[1]]) {
   const w = world({ sun: '#fff0d0', power: 4.2, from: [-8, 13, 11], sky: '#dcebff', floor: '#c9a070', fill: 1.9, fog: ['#dfeefa', 40, 125] });
@@ -42,12 +47,24 @@ export function tale(floor: [string, Parameters<typeof mat>[1]], build: (s: Stag
   let say: { text: string; x: number; y: number; pop: number }[] = [];
   const since = new Map<string, number>();
   let now = { act: '', dur: 4 };
+  let time = 0;
+  const puff = new MeshBasicMaterial({ color: '#f3e2c0' });
+  const dust = Array.from({ length: 18 }, () => put(s.scene, new SphereGeometry(0.3, 12, 9), puff, [0, 0, 0], false));
   const fog = { day: new Color('#dfeefa'), dark: new Color('#1b2350') };
   return {
     scene: s.scene, cam: s.cam,
-    look: (t) => { const q = shots[now.act]; glide(s.cam, typeof q.cam === 'function' ? q.cam(t, t / now.dur) : q.cam, t / now.dur, q.fov); },
+    look(t) {
+      const q = shots[now.act];
+      glide(s.cam, typeof q.cam === 'function' ? q.cam(t, t / now.dur) : q.cam, t / now.dur, q.fov);
+      // Always to the right, so the end of one shot and the start of the next feel like one move.
+      if (q.whip && q.whip !== 'out') s.cam.rotateY(0.8 * Math.max(0, 1 - t / WHIP) ** 2);
+      if (q.whip && q.whip !== 'in') s.cam.rotateY(-0.8 * Math.max(0, 1 - (now.dur - t) / WHIP) ** 2);
+      for (const [at, , size] of q.hits ?? []) if (t > at) s.cam.position.y += 0.13 * size * Math.exp(-(t - at) * 8) * Math.cos((t - at) * 30);
+      s.cam.updateMatrixWorld();
+    },
     pose(act: SfAct, t: number, dur: number) {
       now = { act, dur };
+      time = t;
       const q = shots[act];
       const k = t / dur;
       this.look(t);
@@ -61,6 +78,15 @@ export function tale(floor: [string, Parameters<typeof mat>[1]], build: (s: Stag
       s.scene.fog!.color.copy(q.night ? fog.dark : fog.day);
       s.follow(0);
       q.go?.(t, k);
+      const hit = q.hits?.findLast(([at]) => t >= at && t < at + 0.7);
+      dust.forEach((d, i) => {
+        d.visible = !!hit;
+        if (!hit) return;
+        const [a, u, e] = [(i / dust.length) * TAU, (t - hit[0]) / 0.7, hit[2]];
+        const r = (0.3 + 1.5 * (1 - (1 - u) ** 3)) * e;
+        d.position.set(hit[1][0] + Math.cos(a) * r, hit[1][1] + (0.12 + 0.5 * u * (1 + (i % 3) * 0.4)) * e, hit[1][2] + Math.sin(a) * r * 0.6);
+        d.scale.setScalar(e * (0.35 + 0.9 * u) * (1 - u) * (0.7 + (i % 4) * 0.22));
+      });
       const cast = q.cast?.(t, k) ?? [];
       say = [];
       cards.forEach((c, i) => {
@@ -96,9 +122,32 @@ export function tale(floor: [string, Parameters<typeof mat>[1]], build: (s: Stag
       });
     },
     over(c) {
+      for (const [at, spot, size] of shots[now.act].hits ?? []) {
+        const u = (time - at) / 0.26;
+        if (u < 0 || u > 1) continue;
+        const v = new Vector3(...spot).project(s.cam);
+        bang(c, (v.x + 1) * 540, (1 - v.y) * 960, size * 210 * (0.55 + 0.6 * u), at);
+      }
+      if (shots[now.act].whip && shots[now.act].whip !== 'in' && now.dur - time < WHIP) return;
       for (const b of say) bubble(c, b.text, b.x, b.y, b.pop);
     },
   };
+}
+
+/** The yellow star of a comic, for one short moment. */
+function bang(c: Ctx2, x: number, y: number, r: number, turn: number) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(turn);
+  for (const [size, col] of [[1, '#ffc21a'], [0.6, '#fff8d8']] as const) {
+    c.beginPath();
+    for (let i = 0; i < 22; i++) c.lineTo(Math.cos((i / 22) * TAU) * r * size * (i % 2 ? 0.56 : 1 + 0.18 * Math.sin(i * 5)), Math.sin((i / 22) * TAU) * r * size * (i % 2 ? 0.56 : 1 + 0.18 * Math.sin(i * 5)));
+    c.closePath();
+    c.fillStyle = col;
+    if (size === 1) (c.lineWidth = 14, c.lineJoin = 'round', c.strokeStyle = INK, c.stroke());
+    c.fill();
+  }
+  c.restore();
 }
 
 function bubble(c: Ctx2, text: string, x: number, y: number, pop: number) {

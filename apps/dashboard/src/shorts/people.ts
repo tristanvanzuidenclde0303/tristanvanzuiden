@@ -3,7 +3,7 @@
  * rope. Drawn from the feet at 0,0; a grown man is 400 high. Our own design: round head, thick line, thin limbs.
  */
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david';
+export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david' | 'skipper' | 'sailor' | 'pilot';
 export type Mood2 = 'calm' | 'strain' | 'smug' | 'shock' | 'happy' | 'bored' | 'angry';
 type P = [number, number];
 export interface Pose2 {
@@ -37,7 +37,7 @@ const INK = '#0d0a14';
 const LINE = 13;
 const TAU = Math.PI * 2;
 
-const fill = (c: Ctx2, col: string, path: () => void, line = LINE) => {
+export const fill = (c: Ctx2, col: string, path: () => void, line = LINE) => {
   c.beginPath();
   path();
   c.fillStyle = col;
@@ -48,7 +48,7 @@ const fill = (c: Ctx2, col: string, path: () => void, line = LINE) => {
   c.strokeStyle = INK;
   c.stroke();
 };
-const line = (c: Ctx2, col: string, w: number, pts: P[]) => {
+export const line = (c: Ctx2, col: string, w: number, pts: P[]) => {
   for (const [lw, s] of [[w + LINE * 1.7, INK], [w, col]] as const) {
     c.beginPath();
     pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
@@ -99,6 +99,9 @@ const LOOKS: Record<Kit, { skin: string[]; body: string; trim: string; arm?: str
   cavalier: { skin: SKINS.alps, body: '#2f5d8a', trim: '#f0c33c', arm: '#2f5d8a', leg: '#8a5a34', shoe: '#40281a' },
   thief: { skin: SKINS.alps, body: '#f4f1e8', trim: '#d8d2c2', arm: '#f4f1e8', leg: '#4a4f5c', shoe: '#1c1822' },
   david: { skin: ['#e9e6df'], body: '#e9e6df', trim: '#cfcac0', arm: '#e9e6df', leg: '#e9e6df', shoe: '#e9e6df' },
+  skipper: { skin: SKINS.alps, body: '#fffaf0', trim: '#f0c33c', arm: '#fffaf0', leg: '#f1ece0', shoe: '#1c1822' },
+  sailor: { skin: SKINS.alps, body: '#2f5fa8', trim: '#fffaf0', arm: '#2f5fa8', leg: '#fffaf0', shoe: '#1c1822' },
+  pilot: { skin: SKINS.alps, body: '#7d5735', trim: '#f0dcb4', arm: '#7d5735', leg: '#5f6b52', shoe: '#2a1c14' },
   friend: { skin: SKINS.alps, body: '#3f9a57', trim: '#fff6e0', arm: '#fff6e0', leg: '#8a5a34', shoe: '#40281a' },
 };
 
@@ -272,12 +275,39 @@ function hat(c: Ctx2, p: Pose2, front: boolean) {
     for (let i = 0; i < 9; i++) fill(c, '#dcd8cf', () => c.arc(-86 + i * 21, -34 - Math.sin((i / 8) * Math.PI) * 56, 25, 0, TAU), 9);
     fill(c, '#f3f1ec', () => (c.moveTo(30, 6), c.quadraticCurveTo(92, 30, 66, 44), c.quadraticCurveTo(40, 54, 14, 40), c.closePath()), 9);
   }
+  if (kit === 'skipper') {
+    beard('#c8703a', 14);
+    if (p.bare) cap('#c8703a');
+    else {
+      fill(c, '#c8703a', () => (c.moveTo(-94, 30), c.quadraticCurveTo(-112, -40, -72, -50), c.lineTo(-62, 26), c.closePath()));
+      skipperCap(c);
+    }
+  }
+  if (kit === 'sailor') {
+    fill(c, ['#e2b13c', '#5a3a28', '#b5713a', '#2b2028'][n % 4], () => (c.moveTo(-92, 26), c.bezierCurveTo(-112, -50, -60, -84, 20, -70), c.lineTo(80, -40), c.quadraticCurveTo(0, -56, -58, -30), c.lineTo(-64, 26), c.closePath()));
+    const w = Math.sin((p.t ?? 0) * 6) * 9;
+    line(c, '#1d2b52', 12, [[-84, -66], [-112, -34 + w], [-126, 6 - w]]);
+    fill(c, '#fffaf0', () => c.ellipse(-2, -106, 98, 36, -0.05, 0, TAU));
+    fill(c, '#1d2b52', () => (c.moveTo(-86, -92), c.quadraticCurveTo(0, -112, 84, -96), c.lineTo(82, -56), c.quadraticCurveTo(0, -74, -84, -50), c.closePath()), 9);
+  }
+  if (kit === 'pilot') {
+    fill(c, '#8a5a34', () => (c.moveTo(-92, 62), c.bezierCurveTo(-130, -122, 66, -146, 92, -36), c.quadraticCurveTo(20, -62, -46, -42), c.quadraticCurveTo(-62, -10, -56, 66), c.closePath()));
+    for (const x of [-10, 54]) (fill(c, '#d9a532', () => c.ellipse(x, -74, 33, 25, 0, 0, TAU), 9), fill(c, '#8fdcf2', () => c.ellipse(x, -74, 22, 15, 0, 0, TAU), 5));
+  }
   if (kit === 'friend') {
     fill(c, '#f1d27a', () => (c.moveTo(-70, -46), c.bezierCurveTo(-70, -138, 66, -138, 70, -50), c.lineTo(150, -34), c.quadraticCurveTo(0, -78, -146, -26), c.closePath()));
     line(c, '#d8443c', 13, [[-68, -56], [0, -72], [68, -60]]);
     fill(c, '#2b1a14', () => (c.moveTo(28, 30), c.bezierCurveTo(0, 20, -30, 30, -44, 8), c.quadraticCurveTo(-34, 52, 28, 44), c.quadraticCurveTo(90, 52, 100, 8), c.bezierCurveTo(86, 30, 56, 20, 28, 30)), 6);
   }
 }
+
+/** Its own drawing, because a monkey steals it. */
+export const skipperCap = (c: Ctx2) => {
+  fill(c, '#fffaf0', () => (c.moveTo(-84, -62), c.quadraticCurveTo(-122, -116, -66, -128), c.quadraticCurveTo(10, -152, 84, -124), c.quadraticCurveTo(116, -108, 82, -66), c.closePath()));
+  fill(c, '#1d2b52', () => (c.moveTo(-86, -80), c.quadraticCurveTo(0, -100, 86, -82), c.lineTo(86, -46), c.quadraticCurveTo(0, -62, -86, -42), c.closePath()), 9);
+  fill(c, '#17131d', () => (c.moveTo(-6, -52), c.quadraticCurveTo(70, -58, 124, -26), c.quadraticCurveTo(70, -34, -2, -36), c.closePath()), 8);
+  fill(c, '#f0c33c', () => c.arc(28, -76, 15, 0, TAU), 7);
+};
 
 export function person(c: Ctx2, p: Pose2) {
   const k = p.coat ? { ...LOOKS[p.kit], body: p.coat, arm: p.coat } : LOOKS[p.kit];
@@ -345,6 +375,13 @@ export function person(c: Ctx2, p: Pose2) {
     if (p.kit === 'cavalier') (line(c, '#d8443c', 17, [[-32, -112], [44, -16]]), fill(c, '#fffaf0', () => c.ellipse(4, -122, 50, 18, 0, 0, TAU), 8));
     if (p.kit === 'thief') (fill(c, k.body, () => (c.moveTo(-50, -20), c.lineTo(50, -22), c.lineTo(56, 50), c.lineTo(-56, 50), c.closePath())), line(c, k.trim, 6, [[24, -112], [26, 40]]));
     if (p.kit === 'david') fill(c, '#6faa55', () => (c.moveTo(-10, -14), c.quadraticCurveTo(28, -8, 40, 8), c.quadraticCurveTo(10, 44, -8, 26), c.closePath()), 7);
+    if (p.kit === 'skipper') {
+      line(c, '#d9d2c0', 5, [[22, -126], [22, 10]]);
+      for (const y of [-96, -66, -36]) for (const x of [6, 36]) fill(c, '#f0c33c', () => c.arc(x, y, 5.5, 0, TAU), 0);
+      for (const x of [-34, 42]) fill(c, '#1d2b52', () => c.ellipse(x, -116, 21, 10, 0, 0, TAU), 7);
+    }
+    if (p.kit === 'sailor') (fill(c, k.trim, () => (c.moveTo(-36, -124), c.lineTo(44, -122), c.lineTo(28, -66), c.lineTo(8, -88), c.lineTo(-24, -74), c.closePath()), 7), line(c, '#d8443c', 9, [[18, -84], [22, -44]]));
+    if (p.kit === 'pilot') (line(c, '#5a3a20', 7, [[22, -110], [24, 8]]), fill(c, k.trim, () => c.ellipse(4, -120, 50, 21, 0, 0, TAU), 8));
     if (p.kit === 'worker') for (const y of [-92, -44]) line(c, k.trim, 9, [[-40, y], [44, y - 2]]);
     if (p.kit === 'napoleon') {
       fill(c, k.trim, () => (c.moveTo(-6, -132), c.lineTo(42, -120), c.lineTo(46, 10), c.lineTo(6, 10), c.quadraticCurveTo(-10, -60, -6, -132)), 8);
