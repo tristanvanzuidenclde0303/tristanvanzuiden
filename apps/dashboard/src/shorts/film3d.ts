@@ -1,4 +1,4 @@
-import { BackSide, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide, Fog, HemisphereLight, Mesh, MeshBasicMaterial, MirroredRepeatWrapping, Object3D, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace } from 'three';
+import { BackSide, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide, Fog, HemisphereLight, type Material, Mesh, MeshBasicMaterial, MirroredRepeatWrapping, Object3D, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3 } from 'three';
 import { SF_HEIGHT, SF_WIDTH, type SfAct, type SfScene } from '@sbos/types';
 import type { Ctx2 } from './people';
 import { canvas, random, type At } from './stage3d';
@@ -55,6 +55,30 @@ export class Card {
 /** Drawn people always turn to the camera. */
 export const turnTo = (m: Object3D, cam: PerspectiveCamera) => {
   m.rotation.y = Math.atan2(cam.position.x - m.position.x, cam.position.z - m.position.z);
+};
+
+/** A rope between two points that move. */
+export class Rope {
+  mesh: Mesh;
+  constructor(to: Object3D, m: Material, r = 0.045) {
+    this.mesh = new Mesh(new CylinderGeometry(r, r, 1, 8), m);
+    this.mesh.castShadow = true;
+    to.add(this.mesh);
+  }
+  span(a: At, b: At) {
+    const [p, q] = [new Vector3(...a), new Vector3(...b)];
+    this.mesh.position.copy(p).lerp(q, 0.5);
+    this.mesh.scale.y = p.distanceTo(q);
+    this.mesh.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), q.sub(p).normalize());
+  }
+}
+/** Draws someone lying down, with the head to the left, on top of the point 0,0. */
+export const lying = (c: Ctx2, draw: () => void) => {
+  c.save();
+  c.translate(200, -46);
+  c.rotate(-Math.PI / 2);
+  draw();
+  c.restore();
 };
 
 export type Key = [number, At, At];

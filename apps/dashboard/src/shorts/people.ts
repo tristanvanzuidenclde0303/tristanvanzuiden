@@ -3,7 +3,7 @@
  * rope. Drawn from the feet at 0,0; a grown man is 400 high. Our own design: round head, thick line, thin limbs.
  */
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend';
+export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker';
 export type Mood2 = 'calm' | 'strain' | 'smug' | 'shock' | 'happy' | 'bored' | 'angry';
 type P = [number, number];
 export interface Pose2 {
@@ -26,6 +26,8 @@ export interface Pose2 {
   n?: number;
   /** Another colour for the coat, for the armies on a map. */
   coat?: string;
+  /** The hero of the story wears the yellow scarf of the channel. */
+  scarf?: boolean;
 }
 const INK = '#0d0a14';
 const LINE = 13;
@@ -76,6 +78,12 @@ const LOOKS: Record<Kit, { skin: string[]; body: string; trim: string; arm?: str
   scholar: { skin: SKINS.alps, body: '#6d5640', trim: '#f4efe2', arm: '#6d5640', leg: '#4a3a2c', shoe: '#241a14' },
   soldier: { skin: SKINS.alps, body: '#3d5f9e', trim: '#d8443c', arm: '#3d5f9e', leg: '#77808f', shoe: '#1c1822' },
   captain: { skin: SKINS.alps, body: '#2c4680', trim: '#f0c33c', arm: '#2c4680', leg: '#e9e4d8', shoe: '#1c1822' },
+  islander: { skin: SKINS.nile, body: '#c8452f', trim: '#f4d35e' },
+  roman: { skin: SKINS.alps, body: '#f6efdd', trim: '#c9503c', arm: '#f6efdd' },
+  nero: { skin: SKINS.alps, body: '#7d3aa8', trim: '#f0c33c', arm: '#7d3aa8', leg: '#5e2a80', shoe: '#e2b13c' },
+  guard: { skin: SKINS.alps, body: '#b9c0cc', trim: '#c8342f', arm: '#c8342f', shoe: '#5a3a20' },
+  builder: { skin: SKINS.alps, body: '#a8683a', trim: '#e9d9b4', arm: '#e9d9b4', leg: '#5f6b52', shoe: '#3a281c' },
+  worker: { skin: SKINS.alps, body: '#f5892a', trim: '#f4f4ee', arm: '#3d5f9e', leg: '#3d5f9e', shoe: '#40281a' },
   friend: { skin: SKINS.alps, body: '#3f9a57', trim: '#fff6e0', arm: '#fff6e0', leg: '#8a5a34', shoe: '#40281a' },
 };
 
@@ -138,6 +146,7 @@ function face(c: Ctx2, p: Pose2) {
 function hat(c: Ctx2, p: Pose2, front: boolean) {
   const { kit, n = 0 } = p;
   if (!front) {
+    if (kit === 'islander') fill(c, '#1d1522', () => c.arc(-46, -94, 27, 0, TAU));
     if (kit === 'boss') fill(c, '#e8b93a', () => (c.moveTo(-92, -40), c.quadraticCurveTo(-128, 60, -112, 108), c.lineTo(30, 100), c.lineTo(60, -60), c.closePath()));
     if ((kit === 'puller' && n % 3) || kit === 'pourer') fill(c, '#1d1522', () => (c.moveTo(-90, -20), c.quadraticCurveTo(-116, 40, -88, 74), c.lineTo(-20, 80), c.lineTo(10, -40), c.closePath()));
     return;
@@ -150,6 +159,27 @@ function hat(c: Ctx2, p: Pose2, front: boolean) {
     fill(c, '#f2cc55', () => (c.moveTo(-96, 6), c.bezierCurveTo(-116, -128, 70, -140, 92, -36), c.quadraticCurveTo(0, -60, -58, -40), c.lineTo(-70, 60), c.lineTo(-108, 100), c.closePath()));
     for (const [a, b, d, e] of [[-94, -24, -62, -22], [-98, 14, -66, 14], [-104, 54, -70, 46], [-60, -96, -40, -52], [-6, -112, 4, -60], [46, -98, 50, -54]]) (c.beginPath(), c.moveTo(a, b), c.lineTo(d, e), (c.lineWidth = 13), (c.strokeStyle = '#2f6fc0'), c.stroke());
     fill(c, '#e8b93a', () => c.ellipse(90, -52, 9, 20, 0.2, 0, TAU), 7);
+  }
+  if (kit === 'islander') {
+    fill(c, '#1d1522', () => (c.moveTo(-94, 10), c.bezierCurveTo(-116, -112, 60, -128, 86, -38), c.quadraticCurveTo(10, -78, -52, -46), c.quadraticCurveTo(-70, -16, -72, 20), c.closePath()));
+    line(c, ['#f4d35e', '#fffaf0', '#4fb0a5'][n % 3], 12, [[-90, -26], [-14, -58], [84, -44]]);
+  }
+  if (kit === 'roman' || kit === 'nero') {
+    const hair = kit === 'nero' ? '#c8622c' : ['#4a2f20', '#2b2028', '#a9682f', '#7a7278'][n % 4];
+    fill(c, hair, () => (c.moveTo(-94, 24), c.bezierCurveTo(-124, -110, 50, -140, 90, -44), c.quadraticCurveTo(60, -74, 38, -56), c.quadraticCurveTo(16, -78, -8, -54), c.quadraticCurveTo(-34, -70, -52, -40), c.quadraticCurveTo(-66, -14, -68, 28), c.closePath()));
+    if (kit === 'nero') {
+      fill(c, hair, () => (c.moveTo(-66, 26), c.quadraticCurveTo(-40, 92, 26, 100), c.quadraticCurveTo(86, 92, 86, 38), c.quadraticCurveTo(60, 74, 28, 74), c.quadraticCurveTo(-20, 72, -66, 26)), 9);
+      for (let i = 0; i < 7; i++) (c.save(), c.translate(-88 + i * 29, -44 - Math.sin((i / 6) * Math.PI) * 34), c.rotate(-0.9 + i * 0.3), fill(c, '#ffd23c', () => c.ellipse(0, 0, 10, 22, 0, 0, TAU), 7), c.restore());
+    }
+  }
+  if (kit === 'guard') {
+    fill(c, '#c8342f', () => (c.moveTo(-104, -30), c.bezierCurveTo(-130, -190, 60, -210, 96, -96), c.quadraticCurveTo(20, -140, -56, -86), c.closePath()));
+    fill(c, '#c3cad6', () => (c.moveTo(-98, 44), c.bezierCurveTo(-116, -130, 74, -140, 94, -34), c.lineTo(-20, -44), c.lineTo(-44, 0), c.lineTo(-34, 74), c.lineTo(-70, 70), c.closePath()));
+  }
+  if (kit === 'builder') fill(c, n % 2 ? '#e9d9b4' : '#8d5136', () => (c.moveTo(-96, 20), c.bezierCurveTo(-116, -126, 74, -136, 92, -34), c.quadraticCurveTo(0, -56, -66, -28), c.lineTo(-70, 34), c.closePath()));
+  if (kit === 'worker') {
+    fill(c, n % 3 === 2 ? '#ffffff' : '#ffd02e', () => (c.moveTo(-90, -36), c.bezierCurveTo(-92, -146, 88, -146, 90, -42), c.lineTo(126, -30), c.quadraticCurveTo(20, -50, -94, -26), c.closePath()));
+    line(c, n % 3 === 2 ? '#dfe4ea' : '#f0b400', 9, [[-6, -118], [2, -52]]);
   }
   if (kit === 'scholar') {
     if (n % 2) fill(c, '#e9ddbf', () => (c.moveTo(-98, -30), c.bezierCurveTo(-100, -140, 90, -140, 92, -34), c.lineTo(124, -24), c.lineTo(-122, -20), c.closePath()));
@@ -220,6 +250,10 @@ export function person(c: Ctx2, p: Pose2) {
     if (p.kit === 'boss') fill(c, '#e8b93a', () => c.ellipse(4, -116, 46, 20, 0, 0, TAU), 9);
   } else {
     if (p.kit === 'scholar') fill(c, k.trim, () => (c.moveTo(6, -128), c.lineTo(40, -122), c.lineTo(28, -62), c.closePath()), 7);
+    if (p.kit === 'roman' || p.kit === 'nero') (fill(c, k.body, () => (c.moveTo(-46, -20), c.lineTo(50, -24), c.lineTo(58, 82), c.quadraticCurveTo(6, 98, -54, 80), c.closePath())), line(c, k.trim, 17, [[-28, -118], [38, -12], [44, 70]]));
+    if (p.kit === 'guard') (fill(c, k.trim, () => (c.moveTo(-50, -10), c.lineTo(50, -12), c.lineTo(56, 52), c.lineTo(-54, 52), c.closePath())), line(c, '#8c94a3', 5, [[-34, -84], [42, -86]]), line(c, '#8c94a3', 5, [[-38, -52], [44, -54]]));
+    if (p.kit === 'builder') (fill(c, '#6d4526', () => c.rect(-50, -30, 100, 17), 7), fill(c, k.body, () => (c.moveTo(-50, -14), c.lineTo(50, -16), c.lineTo(56, 40), c.lineTo(-54, 40), c.closePath())));
+    if (p.kit === 'worker') for (const y of [-92, -44]) line(c, k.trim, 9, [[-40, y], [44, y - 2]]);
     if (p.kit === 'friend') fill(c, k.trim, () => (c.moveTo(8, -130), c.lineTo(42, -120), c.lineTo(38, 10), c.lineTo(20, 10), c.closePath()), 7);
     if (p.kit === 'soldier' || p.kit === 'captain') {
       line(c, '#f4efe2', 9, [[-30, -112], [40, -20]]);
@@ -241,7 +275,7 @@ export function person(c: Ctx2, p: Pose2) {
   face(c, p);
   c.restore();
   // The hero always wears the yellow scarf of the channel.
-  if (p.kit === 'pourer' || p.kit === 'friend') {
+  if (p.scarf || p.kit === 'pourer' || p.kit === 'friend') {
     const [x, y] = turn([8, -122]);
     line(c, '#ffd60a', 20, [[x - 40, y - 2], [x + 2, y + 10], [x + 42, y - 4]]);
     const w = Math.sin((p.t ?? 0) * 5) * 10;

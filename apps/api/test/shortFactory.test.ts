@@ -4,7 +4,7 @@ import { cartoonArgs, mixTrack, readWav, speedUp, trimSilence, writeWav, type Ca
 import { SF_CRITERIA, SF_MAX_SEC, SF_MIN_SEC, SF_TOPICS, captionsFor, shortDuration, shortReport, tempoFor, type SfRun, type SfSetting } from '@sbos/types';
 import { createApp } from '../src/app';
 import { ownScriptSchema, ideaProblem, ideaTotal, jsonIn, readOrder, sourceStrength } from '../src/services/shortFactory';
-import { GROWTH_PROMPTS, derivedChecks, dutchWords, historyShorts, isWeak, lostAt, openingProblem, seriesScores, studyOf, whatWorks } from '../src/services/shortFactoryRules';
+import { GROWTH_PROMPTS, derivedChecks, dutchWords, historyShorts, isWeak, lostAt, openingProblem, secondProblem, seriesScores, studyOf, whatWorks } from '../src/services/shortFactoryRules';
 import { NOW, startServer } from './helpers';
 import { approved, dir, draw, engine, judged, liveApp, scriptFor, scripted, voice } from './shortFactoryHelpers';
 
@@ -373,6 +373,16 @@ describe('Short Factory: live order with a scripted model', () => {
     const next = await approved(app, { count: 1, order: 'Maak 1 short over een andere ridder' });
     expect(next.shorts[0].plan).toBeUndefined();
     expect(asked.slice(before).filter((r) => /MAKE THIS SHORT/.test(r.prompt))).toHaveLength(1);
+    app.close();
+  });
+
+  it('warns when the second scene explains instead of going on', async () => {
+    const { app } = liveApp();
+    const [s] = (await approved(app, { count: 1 })).shorts;
+    const second = (line: string, action: 'talk' | 'run') => secondProblem({ ...s.scenes[1], act: undefined, line, figures: s.scenes[1].figures.map((f) => ({ ...f, action })) });
+    expect(second('Young Caesar, who later ruled Rome, was kidnapped by pirates.', 'run')).toMatch(/legt uit/);
+    expect(second('He laughs in their faces.', 'talk')).toMatch(/alleen te praten/);
+    expect(second('He laughs in their faces.', 'run')).toBeUndefined();
     app.close();
   });
 

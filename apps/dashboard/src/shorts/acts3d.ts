@@ -6,7 +6,10 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { SfAct } from '@sbos/types';
 import { backdrop, Card, clamp, glide, mix, ramp, talk, TAU, turnTo, world, type Act, type ActScene, type Key } from './film3d';
 import { atlas3d } from './map3d';
+import { moai } from './moai3d';
+import { nero } from './nero3d';
 import { person, walk, type Ctx2, type Pose2 } from './people';
+import { pisa } from './pisa3d';
 import { box, canvas, ground, mat, pole, put, random, worldUv, type At } from './stage3d';
 
 // ---- Egypt: a statue of 58 tonnes on a sledge ----
@@ -606,7 +609,7 @@ function alps(): Act {
   };
 }
 
-const MAKERS: [string, () => Act][] = [['sledge', sledge], ['tomb', tomb], ['grains', grains], ['alps', alps], ['map', atlas3d]];
+const MAKERS: [string, () => Act][] = [['sledge', sledge], ['tomb', tomb], ['grains', grains], ['alps', alps], ['map', atlas3d], ['moai', moai], ['nero', nero], ['pisa', pisa]];
 const made = new Map<string, Act>();
 /** The world of an act, posed for this moment. */
 export function actAt(act: SfAct, t: number, dur: number, scene: ActScene): Act {

@@ -110,6 +110,9 @@ export const BUILD_RULES: { rule: string; proof: string; en: string }[] = [
   { rule: 'Laat het geheim zien terwijl het gebeurt: een doorsnede, pijlen of een kaart die verandert.', proof: 'De bamboe van dichtbij met pijlen; een satellietkaart met legertjes: 16,5 miljoen views.', en: 'Show the secret while it happens, never as a talk: a cut through the thing, an arrow, a map that changes, a number that runs.' },
   { rule: 'Poppetjes doen iets met een echt voorwerp. Nooit alleen staan praten.', proof: 'Je eigen Trophy hield 19% vast; daar stonden de poppetjes vooral te praten.', en: 'In every scene the figures do something to a real object: pull, pour, cut, count. Nobody only stands and talks.' },
   { rule: 'Eén grote plek vol mensen, en een camera die erdoorheen reist.', proof: 'De les van Einstein speelt in één klaslokaal: 34,4 miljoen views.', en: 'One big place full of people that the viewer learns to know beats a new place in every scene. Come back to it, and let something in it change. This goes before the rule about three different places.' },
+  { rule: 'Geen uitleg na de opening: in seconde 3 tot 8 gebeurt meteen het volgende.', proof: 'Gemeten bij je Caesar-Short: tussen seconde 4 en 8 zakte het kijken van 120% naar 80%, precies toen werd uitgelegd wie Caesar was. Daarna liep het nog maar langzaam terug.', en: 'The second sentence is the next event, never an explanation of who somebody is, when it was or why. A name, a year or a reason only comes along inside something that happens.' },
+  { rule: 'Mik op 35 tot 42 seconden.', proof: 'Van je Short van 42 seconden werd 69% bekeken, van die van 58 seconden ongeveer 50%. Drie Shorts is nog weinig bewijs.', en: 'Aim for 35 to 42 seconds. Take out every sentence the story survives without.' },
+  { rule: 'Eén verhaal per Short.', proof: 'Dit is een keuze van ons, nog niet gemeten: de oude Nero-Short had twee verhalen en is daarom van de planning gehaald.', en: 'One event from start to finish. A second story about the same person is another Short.' },
 ];
 
 /** Five prompts the maker chose on 23 December 2026, fitted to a Short of 45 seconds: a payoff that is given away at once would end the story. */
@@ -204,6 +207,14 @@ export function whatWorks(trends: SfMarket | undefined, own: SfRun['own'], now: 
   return parts.join('\n\n');
 }
 
+/** Seconds 3 to 8 lost the most viewers of the Caesar Short: there the story stopped to explain. */
+export function secondProblem(second: SfShort['scenes'][number] | undefined): string | undefined {
+  if (!second) return undefined;
+  if (/,\s*(who|which|whose)\b|^(it('s| is| was)|this is|this was|in|back in)\b[^,.]{0,24}\b(\d{3,4}|century)\b/i.test(second.line)) return 'De tweede zin legt uit in plaats van te vertellen. Laat meteen het volgende gebeuren.';
+  if (!second.act && second.figures.every((f) => ['idle', 'talk'].includes(f.action))) return 'In de tweede scène staan de poppetjes alleen te praten.';
+  return undefined;
+}
+
 /** What is wrong with the first seconds, worked out without a model. */
 export function openingProblem(first: SfShort['scenes'][number] | undefined): string | undefined {
   if (!first) return 'Er is geen opening.';
@@ -263,6 +274,7 @@ export function derivedChecks(run: SfRun, s: SfShort): SfCheck[] {
   const spoken = s.voice.state === 'done';
   const badTitle = title.length > 70 ? 'De titel is langer dan 70 tekens.' : title === title.toUpperCase() && /[A-Z]{6}/.test(title) ? 'De titel staat helemaal in hoofdletters.' : !s.descriptions[0] ? 'De beschrijving ontbreekt.' : s.hashtags.length < 3 || s.hashtags.length > 8 ? 'Gebruik 3 tot 8 hashtags.' : words(s.thumbnailText) > 4 ? 'De thumbnailtekst is langer dan 4 woorden.' : undefined;
   const badOpening = openingProblem(first);
+  const badSecond = secondProblem(s.scenes[1]);
   // In acted scenes every act is another picture, also in the same place.
   const places = new Set(s.scenes.map((x) => x.act ?? x.setting)).size;
   const factsState: SfCheck['state'] = s.facts.state === 'todo' ? 'todo' : s.facts.state === 'ok' || has(s, 'facts') ? 'ok' : 'warn';
@@ -277,6 +289,7 @@ export function derivedChecks(run: SfRun, s: SfShort): SfCheck[] {
     c('language', 'Taal', run.language !== 'en' ? 'warn' : dutch.length ? 'fail' : 'ok', run.language !== 'en' ? 'Je koos Nederlands; het kanaal is Engels.' : dutch.length ? `Er staan Nederlandse woorden in: ${dutch.slice(0, 5).join(', ')}.` : 'Alles wat kijkers zien of horen is Engels.'),
     c('metadata', 'Titel en beschrijving', badTitle ? 'warn' : 'ok', badTitle ?? `Titel ${title.length} tekens, ${s.hashtags.length} hashtags.`),
     c('opening', 'Eerste seconden', badOpening ? 'warn' : 'ok', badOpening ?? `De hook begint meteen en duurt ${nl1(first?.durationSec ?? 0)} seconden.`),
+    c('second', 'Seconde 3 tot 8', badSecond ? 'warn' : 'ok', badSecond ?? 'Na de opening gaat het verhaal meteen door.'),
     c('variety', 'Afwisseling', places < 3 ? 'warn' : 'ok', places < 3 ? `Alles speelt zich af op ${places} ${places === 1 ? 'plek' : 'plekken'}. Maak een scène opnieuw op een andere plek.` : `${places} verschillende plekken.`),
     c('payoff', 'Einde', last && /\?/.test(last.line) ? 'ok' : 'warn', last && /\?/.test(last.line) ? 'Eindigt met de clou en een vraag aan de kijker.' : 'Het einde mist een korte vraag aan de kijker.'),
     c('rights', 'Rechten', !s.rights?.length ? 'todo' : s.rights.every((r) => r.ok) ? 'ok' : 'warn', !s.rights?.length ? 'Nog niet bepaald.' : s.rights.every((r) => r.ok) ? 'Alle onderdelen mogen gepubliceerd worden.' : `Niet publiceren met: ${s.rights.filter((r) => !r.ok).map((r) => r.what.toLowerCase()).join(', ')}.`),
