@@ -3,7 +3,7 @@
  * rope. Drawn from the feet at 0,0; a grown man is 400 high. Our own design: round head, thick line, thin limbs.
  */
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger';
+export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david';
 export type Mood2 = 'calm' | 'strain' | 'smug' | 'shock' | 'happy' | 'bored' | 'angry';
 type P = [number, number];
 export interface Pose2 {
@@ -28,6 +28,8 @@ export interface Pose2 {
   coat?: string;
   /** The hero of the story wears the yellow scarf of the channel. */
   scarf?: boolean;
+  /** A raised arm goes out beside the head and never over the face. */
+  wide?: boolean;
   /** The hat is gone. */
   bare?: boolean;
 }
@@ -88,6 +90,15 @@ const LOOKS: Record<Kit, { skin: string[]; body: string; trim: string; arm?: str
   worker: { skin: SKINS.alps, body: '#f5892a', trim: '#f4f4ee', arm: '#3d5f9e', leg: '#3d5f9e', shoe: '#40281a' },
   napoleon: { skin: SKINS.alps, body: '#2c4680', trim: '#fff8ea', arm: '#2c4680', leg: '#fff8ea', shoe: '#1c1822' },
   digger: { skin: SKINS.alps, body: '#b08d57', trim: '#7a5c34', arm: '#b08d57', leg: '#a07e4a', shoe: '#40281a' },
+  queen: { skin: SKINS.nile, body: '#fffaf0', trim: '#f0c33c', arm: '#c78550', leg: '#fffaf0', shoe: '#e2b13c' },
+  king: { skin: SKINS.nile, body: '#7a2f8f', trim: '#f0c33c', arm: '#7a2f8f', leg: '#e2b13c', shoe: '#5a3a20' },
+  thinker: { skin: SKINS.alps, body: '#f6efdd', trim: '#3f7fc4', arm: '#f4cda8' },
+  caesar: { skin: SKINS.alps, body: '#fffaf0', trim: '#c8342f', arm: '#fffaf0', shoe: '#8a5a34' },
+  lady: { skin: SKINS.alps, body: '#c8452f', trim: '#fffaf0', arm: '#c8452f', leg: '#fffaf0', shoe: '#40281a' },
+  dandy: { skin: SKINS.alps, body: '#3f7fc4', trim: '#fff8ea', arm: '#3f7fc4', leg: '#fff8ea', shoe: '#1c1822' },
+  cavalier: { skin: SKINS.alps, body: '#2f5d8a', trim: '#f0c33c', arm: '#2f5d8a', leg: '#8a5a34', shoe: '#40281a' },
+  thief: { skin: SKINS.alps, body: '#f4f1e8', trim: '#d8d2c2', arm: '#f4f1e8', leg: '#4a4f5c', shoe: '#1c1822' },
+  david: { skin: ['#e9e6df'], body: '#e9e6df', trim: '#cfcac0', arm: '#e9e6df', leg: '#e9e6df', shoe: '#e9e6df' },
   friend: { skin: SKINS.alps, body: '#3f9a57', trim: '#fff6e0', arm: '#fff6e0', leg: '#8a5a34', shoe: '#40281a' },
 };
 
@@ -151,6 +162,9 @@ function hat(c: Ctx2, p: Pose2, front: boolean) {
   const { kit, n = 0 } = p;
   if (!front) {
     if (kit === 'islander') fill(c, '#1d1522', () => c.arc(-46, -94, 27, 0, TAU));
+    if (kit === 'queen') fill(c, '#17131d', () => (c.moveTo(-96, -40), c.quadraticCurveTo(-118, 40, -104, 98), c.lineTo(96, 98), c.quadraticCurveTo(112, 30, 90, -40), c.closePath()));
+    if (kit === 'dandy') (fill(c, '#f1eee8', () => c.ellipse(-84, 62, 26, 46, 0.2, 0, TAU)), line(c, '#17131d', 9, [[-104, 30], [-66, 40]]));
+    if (kit === 'cavalier') fill(c, p.n ? '#8a5a34' : '#c98a3c', () => (c.moveTo(-94, -30), c.quadraticCurveTo(-130, 50, -84, 96), c.lineTo(10, 90), c.lineTo(40, -40), c.closePath()));
     if (kit === 'boss') fill(c, '#e8b93a', () => (c.moveTo(-92, -40), c.quadraticCurveTo(-128, 60, -112, 108), c.lineTo(30, 100), c.lineTo(60, -60), c.closePath()));
     if ((kit === 'puller' && n % 3) || kit === 'pourer') fill(c, '#1d1522', () => (c.moveTo(-90, -20), c.quadraticCurveTo(-116, 40, -88, 74), c.lineTo(-20, 80), c.lineTo(10, -40), c.closePath()));
     return;
@@ -210,6 +224,54 @@ function hat(c: Ctx2, p: Pose2, front: boolean) {
     fill(c, '#b89860', () => (c.moveTo(-70, -46), c.bezierCurveTo(-74, -146, 66, -146, 72, -50), c.lineTo(142, -36), c.quadraticCurveTo(10, -78, -96, -44), c.quadraticCurveTo(-132, -84, -118, -128), c.quadraticCurveTo(-100, -76, -70, -58), c.closePath()));
     line(c, '#6d4f2c', 13, [[-66, -58], [0, -74], [70, -60]]);
   }
+  const cap = (col: string) => fill(c, col, () => (c.moveTo(-94, 24), c.bezierCurveTo(-124, -112, 54, -138, 90, -40), c.quadraticCurveTo(56, -72, 34, -54), c.quadraticCurveTo(4, -76, -24, -50), c.quadraticCurveTo(-58, -46, -66, 28), c.closePath()));
+  const beard = (col: string, long: number) => fill(c, col, () => (c.moveTo(-68, 22), c.quadraticCurveTo(-52, 70 + long * 0.4, 22, 92 + long), c.quadraticCurveTo(84, 78 + long * 0.5, 90, 28), c.quadraticCurveTo(66, 40, 58, 32), c.quadraticCurveTo(28, 20, -2, 34), c.quadraticCurveTo(-40, 44, -68, 22)), 9);
+  if (kit === 'queen') {
+    fill(c, '#17131d', () => (c.moveTo(-98, 66), c.bezierCurveTo(-124, -116, 74, -140, 94, -30), c.quadraticCurveTo(0, -46, -52, -36), c.lineTo(-60, 70), c.closePath()));
+    line(c, '#f0c33c', 14, [[-94, -40], [-10, -64], [88, -46]]);
+    fill(c, '#f0c33c', () => (c.moveTo(50, -56), c.quadraticCurveTo(40, -104, 66, -110), c.quadraticCurveTo(84, -92, 70, -54), c.closePath()), 7);
+  }
+  if (kit === 'king') {
+    beard('#7a4a34', 40);
+    for (let i = 0; i < 4; i++) (c.beginPath(), c.arc(-26 + i * 28, 82 + (i % 2) * 16, 9, 0, Math.PI * 1.5), (c.lineWidth = 5), (c.strokeStyle = '#4f2c20'), c.stroke());
+    fill(c, '#7a4a34', () => (c.moveTo(-94, 30), c.quadraticCurveTo(-116, -50, -70, -60), c.lineTo(-62, 26), c.closePath()));
+    fill(c, '#f0c33c', () => (c.moveTo(-90, -44), c.lineTo(-96, -150), c.lineTo(-58, -124), c.lineTo(-30, -164), c.lineTo(0, -130), c.lineTo(32, -164), c.lineTo(58, -124), c.lineTo(94, -148), c.lineTo(88, -44), c.closePath()));
+    for (const [x, col] of [[-48, '#e0483c'], [2, '#38b6c9'], [50, '#e0483c']] as const) fill(c, col, () => c.arc(x, -82, 11, 0, TAU), 6);
+  }
+  if (kit === 'thinker') {
+    const col = ['#8a5a34', '#eceae4', '#4a3a30', '#b5a48c'][n % 4];
+    beard(col, n % 2 ? 30 : 8);
+    if (n === 0) cap(col);
+    else fill(c, col, () => (c.moveTo(-92, 30), c.bezierCurveTo(-124, -50, -76, -84, -44, -62), c.quadraticCurveTo(-64, -20, -62, 26), c.closePath()));
+  }
+  if (kit === 'caesar') {
+    cap('#5a3a28');
+    for (let i = 0; i < 7; i++) (c.save(), c.translate(-88 + i * 29, -44 - Math.sin((i / 6) * Math.PI) * 34), c.rotate(-0.9 + i * 0.3), fill(c, '#58a84c', () => c.ellipse(0, 0, 11, 23, 0, 0, TAU), 7), c.restore());
+  }
+  if (kit === 'lady') {
+    fill(c, n % 2 ? '#b5713a' : '#5a3a28', () => (c.moveTo(-70, 20), c.quadraticCurveTo(-84, -80, 0, -84), c.quadraticCurveTo(80, -84, 86, -20), c.quadraticCurveTo(40, -60, 0, -56), c.quadraticCurveTo(-50, -40, -70, 20)));
+    fill(c, '#fffaf0', () => (c.moveTo(-86, 46), c.bezierCurveTo(-134, -110, 40, -150, 82, -66), c.quadraticCurveTo(-20, -84, -58, -20), c.lineTo(-62, 40), c.closePath()));
+  }
+  if (kit === 'dandy') {
+    fill(c, '#f1eee8', () => (c.moveTo(-92, 26), c.bezierCurveTo(-126, -130, 74, -156, 92, -40), c.quadraticCurveTo(30, -70, -48, -40), c.lineTo(-60, 30), c.closePath()));
+    for (const y of [-14, 14]) fill(c, '#f1eee8', () => c.ellipse(-74, y, 24, 14, 0, 0, TAU), 8);
+  }
+  if (kit === 'cavalier') {
+    const col = n ? '#8a5a34' : '#c98a3c';
+    fill(c, col, () => (c.moveTo(6, 78), c.lineTo(28, 118), c.lineTo(50, 78), c.closePath()), 7);
+    for (const s of [-1, 1]) fill(c, col, () => (c.moveTo(28, 30), c.quadraticCurveTo(28 + s * 22, 22, 28 + s * 44, 12), c.quadraticCurveTo(28 + s * 30, 42, 28, 38), c.closePath()), 6);
+    if (n === 2) return fill(c, '#f0c33c', () => (c.moveTo(-86, -44), c.lineTo(-92, -140), c.lineTo(-50, -100), c.lineTo(0, -156), c.lineTo(50, -100), c.lineTo(92, -140), c.lineTo(86, -44), c.closePath()));
+    fill(c, '#2b2433', () => (c.moveTo(-70, -46), c.bezierCurveTo(-70, -140, 66, -140, 70, -50), c.lineTo(150, -46), c.quadraticCurveTo(0, -84, -146, -34), c.closePath()));
+    fill(c, n ? '#e0483c' : '#ffd23c', () => (c.moveTo(-50, -84), c.bezierCurveTo(-120, -190, -190, -140, -170, -84), c.quadraticCurveTo(-130, -120, -64, -66), c.closePath()), 9);
+  }
+  if (kit === 'thief') {
+    cap('#2b2028');
+    if (!n) for (const s of [-1, 1]) fill(c, '#2b2028', () => (c.moveTo(28, 26), c.bezierCurveTo(28 + s * 26, 16, 28 + s * 46, 34, 28 + s * 66, 8), c.quadraticCurveTo(28 + s * 56, 54, 28, 42), c.closePath()), 6);
+  }
+  if (kit === 'david') {
+    for (let i = 0; i < 9; i++) fill(c, '#dcd8cf', () => c.arc(-86 + i * 21, -34 - Math.sin((i / 8) * Math.PI) * 56, 25, 0, TAU), 9);
+    fill(c, '#f3f1ec', () => (c.moveTo(30, 6), c.quadraticCurveTo(92, 30, 66, 44), c.quadraticCurveTo(40, 54, 14, 40), c.closePath()), 9);
+  }
   if (kit === 'friend') {
     fill(c, '#f1d27a', () => (c.moveTo(-70, -46), c.bezierCurveTo(-70, -138, 66, -138, 70, -50), c.lineTo(150, -34), c.quadraticCurveTo(0, -78, -146, -26), c.closePath()));
     line(c, '#d8443c', 13, [[-68, -56], [0, -72], [68, -60]]);
@@ -233,9 +295,11 @@ export function person(c: Ctx2, p: Pose2) {
     line(c, k.leg ?? skin, 27, [a, knee, f]);
     fill(c, k.shoe ?? skin, () => c.ellipse(f[0] + 13, f[1] + 2, 27, 14, 0, 0, TAU), 11);
   };
+  const raised = (i: 0 | 1) => !!p.wide && p.hands[i][1] < -58 && !(i && p.hold);
   const arm = (i: 0 | 1) => {
     const s: P = [shoulder[0] + (i ? -6 : 14), shoulder[1] + 10];
-    const h: P = [shoulder[0] + p.hands[i][0], shoulder[1] + p.hands[i][1]];
+    const [hx, hy] = p.hands[i];
+    const h: P = [shoulder[0] + (raised(i) ? (i ? Math.max(hx, 124) : Math.min(hx, -112)) : hx), shoulder[1] + hy];
     const e = joint(s, h, 62, h[0] >= s[0] ? 1 : -1);
     line(c, k.arm ?? skin, 23, [s, e, h]);
     if (i && p.hold) (c.save(), c.translate(h[0], h[1]), p.hold(c), c.restore());
@@ -270,6 +334,17 @@ export function person(c: Ctx2, p: Pose2) {
     if (p.kit === 'roman' || p.kit === 'nero') (fill(c, k.body, () => (c.moveTo(-46, -20), c.lineTo(50, -24), c.lineTo(58, 82), c.quadraticCurveTo(6, 98, -54, 80), c.closePath())), line(c, k.trim, 17, [[-28, -118], [38, -12], [44, 70]]));
     if (p.kit === 'guard') (fill(c, k.trim, () => (c.moveTo(-50, -10), c.lineTo(50, -12), c.lineTo(56, 52), c.lineTo(-54, 52), c.closePath())), line(c, '#8c94a3', 5, [[-34, -84], [42, -86]]), line(c, '#8c94a3', 5, [[-38, -52], [44, -54]]));
     if (p.kit === 'builder') (fill(c, '#6d4526', () => c.rect(-50, -30, 100, 17), 7), fill(c, k.body, () => (c.moveTo(-50, -14), c.lineTo(50, -16), c.lineTo(56, 40), c.lineTo(-54, 40), c.closePath())));
+    if (['queen', 'king', 'thinker', 'caesar', 'lady'].includes(p.kit)) {
+      const [f0, f1] = [p.feet[0][0], p.feet[1][0]].sort((a, b) => a - b);
+      fill(c, k.body, () => (c.moveTo(-46, -40), c.lineTo(50, -44), c.lineTo(Math.max(58, f1 * 0.7 + 26), 92 - sink), c.quadraticCurveTo(6, 108 - sink, Math.min(-54, f0 * 0.7 - 22), 92 - sink), c.closePath()));
+      if (p.kit === 'lady') fill(c, k.trim, () => (c.moveTo(-14, -40), c.lineTo(44, -42), c.lineTo(48, 74 - sink), c.lineTo(-12, 78 - sink), c.closePath()), 7);
+      else if (p.kit === 'king' || p.kit === 'queen') (fill(c, k.trim, () => c.rect(-48, -46, 98, 18), 7), fill(c, k.trim, () => c.ellipse(4, -118, 46, 19, 0, 0, TAU), 8));
+      else line(c, k.trim, 17, [[-28, -118], [38, -12], [44, 70 - sink]]);
+    }
+    if (p.kit === 'dandy') (fill(c, k.trim, () => (c.moveTo(4, -130), c.lineTo(42, -120), c.lineTo(38, 10), c.lineTo(12, 10), c.closePath()), 7), fill(c, '#fff', () => (c.moveTo(12, -128), c.lineTo(44, -124), c.lineTo(38, -86), c.lineTo(16, -92), c.closePath()), 6));
+    if (p.kit === 'cavalier') (line(c, '#d8443c', 17, [[-32, -112], [44, -16]]), fill(c, '#fffaf0', () => c.ellipse(4, -122, 50, 18, 0, 0, TAU), 8));
+    if (p.kit === 'thief') (fill(c, k.body, () => (c.moveTo(-50, -20), c.lineTo(50, -22), c.lineTo(56, 50), c.lineTo(-56, 50), c.closePath())), line(c, k.trim, 6, [[24, -112], [26, 40]]));
+    if (p.kit === 'david') fill(c, '#6faa55', () => (c.moveTo(-10, -14), c.quadraticCurveTo(28, -8, 40, 8), c.quadraticCurveTo(10, 44, -8, 26), c.closePath()), 7);
     if (p.kit === 'worker') for (const y of [-92, -44]) line(c, k.trim, 9, [[-40, y], [44, y - 2]]);
     if (p.kit === 'napoleon') {
       fill(c, k.trim, () => (c.moveTo(-6, -132), c.lineTo(42, -120), c.lineTo(46, 10), c.lineTo(6, 10), c.quadraticCurveTo(-10, -60, -6, -132)), 8);
@@ -286,6 +361,7 @@ export function person(c: Ctx2, p: Pose2) {
     }
   }
   c.restore();
+  if (raised(1)) arm(1);
   c.save();
   const neck = turn([12, -128]);
   c.translate(neck[0] + 6, neck[1] - 66);
@@ -304,7 +380,7 @@ export function person(c: Ctx2, p: Pose2) {
     const w = Math.sin((p.t ?? 0) * 5) * 10;
     line(c, '#ffd60a', 17, [[x - 34, y + 4], [x - 62, y + 34 + w], [x - 88, y + 40 - w]]);
   }
-  arm(1);
+  if (!raised(1)) arm(1);
   if (p.mood === 'strain' || p.mood === 'shock')
     for (let i = 0; i < 3; i++) {
       const q = ((p.t ?? 0) * 1.6 + i / 3 + (p.n ?? 0) * 0.23) % 1;

@@ -2,6 +2,8 @@ import {
   BoxGeometry, BufferAttribute, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector3,
 } from 'three';
+import { dancers, lisas, vasas, xerxes, years } from './tales1';
+import { bears, cleos, davids, platos, potatoes } from './tales2';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { SfAct } from '@sbos/types';
 import { backdrop, Card, clamp, glide, mix, ramp, talk, TAU, turnTo, world, type Act, type ActScene, type Key } from './film3d';
@@ -611,7 +613,8 @@ function alps(): Act {
   };
 }
 
-const MAKERS: [string, () => Act][] = [['sledge', sledge], ['tomb', tomb], ['grains', grains], ['alps', alps], ['map', atlas3d], ['moai', moai], ['nero', nero], ['pisa', pisa], ['rabbit', rabbits], ['emu', emus]];
+const MAKERS: [string, () => Act][] = [['sledge', sledge], ['tomb', tomb], ['grains', grains], ['alps', alps], ['map', atlas3d], ['moai', moai], ['nero', nero], ['pisa', pisa], ['rabbit', rabbits], ['emu', emus],
+  ['lisa', lisas], ['dance', dancers], ['xerxes', xerxes], ['vasa', vasas], ['year', years], ['plato', platos], ['cleo', cleos], ['david', davids], ['potato', potatoes], ['bear', bears]];
 const made = new Map<string, Act>();
 /** The world of an act, posed for this moment. */
 export function actAt(act: SfAct, t: number, dur: number, scene: ActScene): Act {
