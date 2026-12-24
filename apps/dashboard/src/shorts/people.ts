@@ -3,7 +3,7 @@
  * rope. Drawn from the feet at 0,0; a grown man is 400 high. Our own design: round head, thick line, thin limbs.
  */
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker';
+export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger';
 export type Mood2 = 'calm' | 'strain' | 'smug' | 'shock' | 'happy' | 'bored' | 'angry';
 type P = [number, number];
 export interface Pose2 {
@@ -28,6 +28,8 @@ export interface Pose2 {
   coat?: string;
   /** The hero of the story wears the yellow scarf of the channel. */
   scarf?: boolean;
+  /** The hat is gone. */
+  bare?: boolean;
 }
 const INK = '#0d0a14';
 const LINE = 13;
@@ -84,6 +86,8 @@ const LOOKS: Record<Kit, { skin: string[]; body: string; trim: string; arm?: str
   guard: { skin: SKINS.alps, body: '#b9c0cc', trim: '#c8342f', arm: '#c8342f', shoe: '#5a3a20' },
   builder: { skin: SKINS.alps, body: '#a8683a', trim: '#e9d9b4', arm: '#e9d9b4', leg: '#5f6b52', shoe: '#3a281c' },
   worker: { skin: SKINS.alps, body: '#f5892a', trim: '#f4f4ee', arm: '#3d5f9e', leg: '#3d5f9e', shoe: '#40281a' },
+  napoleon: { skin: SKINS.alps, body: '#2c4680', trim: '#fff8ea', arm: '#2c4680', leg: '#fff8ea', shoe: '#1c1822' },
+  digger: { skin: SKINS.alps, body: '#b08d57', trim: '#7a5c34', arm: '#b08d57', leg: '#a07e4a', shoe: '#40281a' },
   friend: { skin: SKINS.alps, body: '#3f9a57', trim: '#fff6e0', arm: '#fff6e0', leg: '#8a5a34', shoe: '#40281a' },
 };
 
@@ -193,6 +197,19 @@ function hat(c: Ctx2, p: Pose2, front: boolean) {
     fill(c, '#17131d', () => (c.moveTo(20, -38), c.quadraticCurveTo(100, -48, 126, -16), c.quadraticCurveTo(70, -28, 20, -22), c.closePath()), 8);
     if (kit === 'captain' || n % 3 === 0) fill(c, kit === 'captain' ? '#5a3a20' : ['#8a5a2c', '#2b2028', '#c98a3c'][n % 3], () => (c.moveTo(28, 32), c.quadraticCurveTo(-12, 26, -18, 46), c.quadraticCurveTo(8, 44, 28, 42), c.quadraticCurveTo(50, 44, 74, 46), c.quadraticCurveTo(68, 26, 28, 32)), 6);
   }
+  if (kit === 'napoleon') {
+    // The famous hat, worn sideways. The marshal is grey and wears his the other way round.
+    fill(c, n ? '#c9c6c2' : '#3a281e', () => (c.moveTo(-92, 26), c.bezierCurveTo(-112, -50, -40, -96, 60, -70), c.quadraticCurveTo(26, -48, 14, -34), c.quadraticCurveTo(-20, -60, -50, -34), c.quadraticCurveTo(-66, -6, -66, 28), c.closePath()));
+    fill(c, '#1d1a26', () => (c.moveTo(-134, -46), c.quadraticCurveTo(-96, -92, -62, -124), c.quadraticCurveTo(0, -176, 66, -124), c.quadraticCurveTo(100, -92, 138, -50), c.quadraticCurveTo(0, -82, -134, -46), c.closePath()));
+    if (n) line(c, '#e8b93a', 8, [[-112, -62], [0, -92], [114, -64]]);
+    fill(c, '#d8443c', () => c.arc(52, -106, 17, 0, TAU), 7);
+    fill(c, '#fff', () => c.arc(52, -106, 8, 0, TAU), 0);
+  }
+  if (kit === 'digger' && p.bare) fill(c, n ? '#8a5a34' : '#b5713a', () => (c.moveTo(-88, 0), c.bezierCurveTo(-104, -120, 76, -132, 82, -34), c.lineTo(48, -60), c.lineTo(20, -36), c.lineTo(-14, -62), c.lineTo(-44, -30), c.lineTo(-60, 6), c.closePath()));
+  else if (kit === 'digger') {
+    fill(c, '#b89860', () => (c.moveTo(-70, -46), c.bezierCurveTo(-74, -146, 66, -146, 72, -50), c.lineTo(142, -36), c.quadraticCurveTo(10, -78, -96, -44), c.quadraticCurveTo(-132, -84, -118, -128), c.quadraticCurveTo(-100, -76, -70, -58), c.closePath()));
+    line(c, '#6d4f2c', 13, [[-66, -58], [0, -74], [70, -60]]);
+  }
   if (kit === 'friend') {
     fill(c, '#f1d27a', () => (c.moveTo(-70, -46), c.bezierCurveTo(-70, -138, 66, -138, 70, -50), c.lineTo(150, -34), c.quadraticCurveTo(0, -78, -146, -26), c.closePath()));
     line(c, '#d8443c', 13, [[-68, -56], [0, -72], [68, -60]]);
@@ -254,6 +271,12 @@ export function person(c: Ctx2, p: Pose2) {
     if (p.kit === 'guard') (fill(c, k.trim, () => (c.moveTo(-50, -10), c.lineTo(50, -12), c.lineTo(56, 52), c.lineTo(-54, 52), c.closePath())), line(c, '#8c94a3', 5, [[-34, -84], [42, -86]]), line(c, '#8c94a3', 5, [[-38, -52], [44, -54]]));
     if (p.kit === 'builder') (fill(c, '#6d4526', () => c.rect(-50, -30, 100, 17), 7), fill(c, k.body, () => (c.moveTo(-50, -14), c.lineTo(50, -16), c.lineTo(56, 40), c.lineTo(-54, 40), c.closePath())));
     if (p.kit === 'worker') for (const y of [-92, -44]) line(c, k.trim, 9, [[-40, y], [44, y - 2]]);
+    if (p.kit === 'napoleon') {
+      fill(c, k.trim, () => (c.moveTo(-6, -132), c.lineTo(42, -120), c.lineTo(46, 10), c.lineTo(6, 10), c.quadraticCurveTo(-10, -60, -6, -132)), 8);
+      for (const x of [-34, 42]) fill(c, '#f0c33c', () => c.ellipse(x, -116, 21, 11, 0, 0, TAU), 7);
+      for (const y of [-92, -62, -32]) fill(c, '#f0c33c', () => c.arc(24, y, 5, 0, TAU), 0);
+    }
+    if (p.kit === 'digger') (fill(c, k.trim, () => c.rect(-50, -28, 100, 17), 7), line(c, k.trim, 9, [[-32, -114], [40, -24]]), fill(c, '#c8a56a', () => c.roundRect(4, -92, 34, 28, 5), 7));
     if (p.kit === 'friend') fill(c, k.trim, () => (c.moveTo(8, -130), c.lineTo(42, -120), c.lineTo(38, 10), c.lineTo(20, 10), c.closePath()), 7);
     if (p.kit === 'soldier' || p.kit === 'captain') {
       line(c, '#f4efe2', 9, [[-30, -112], [40, -20]]);
