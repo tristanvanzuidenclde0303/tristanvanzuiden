@@ -3,7 +3,7 @@
  * rope. Drawn from the feet at 0,0; a grown man is 400 high. Our own design: round head, thick line, thin limbs.
  */
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david' | 'skipper' | 'sailor' | 'pilot';
+export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david' | 'skipper' | 'sailor' | 'pilot' | 'persian';
 export type Mood2 = 'calm' | 'strain' | 'smug' | 'shock' | 'happy' | 'bored' | 'angry';
 type P = [number, number];
 export interface Pose2 {
@@ -102,6 +102,7 @@ const LOOKS: Record<Kit, { skin: string[]; body: string; trim: string; arm?: str
   skipper: { skin: SKINS.alps, body: '#fffaf0', trim: '#f0c33c', arm: '#fffaf0', leg: '#f1ece0', shoe: '#1c1822' },
   sailor: { skin: SKINS.alps, body: '#2f5fa8', trim: '#fffaf0', arm: '#2f5fa8', leg: '#fffaf0', shoe: '#1c1822' },
   pilot: { skin: SKINS.alps, body: '#7d5735', trim: '#f0dcb4', arm: '#7d5735', leg: '#5f6b52', shoe: '#2a1c14' },
+  persian: { skin: SKINS.nile, body: '#23958f', trim: '#fff4dc', arm: '#23958f', leg: '#fff4dc', shoe: '#8a4a2c' },
   friend: { skin: SKINS.alps, body: '#3f9a57', trim: '#fff6e0', arm: '#fff6e0', leg: '#8a5a34', shoe: '#40281a' },
 };
 
@@ -294,6 +295,16 @@ function hat(c: Ctx2, p: Pose2, front: boolean) {
     fill(c, '#8a5a34', () => (c.moveTo(-92, 62), c.bezierCurveTo(-130, -122, 66, -146, 92, -36), c.quadraticCurveTo(20, -62, -46, -42), c.quadraticCurveTo(-62, -10, -56, 66), c.closePath()));
     for (const x of [-10, 54]) (fill(c, '#d9a532', () => c.ellipse(x, -74, 33, 25, 0, 0, TAU), 9), fill(c, '#8fdcf2', () => c.ellipse(x, -74, 22, 15, 0, 0, TAU), 5));
   }
+  if (kit === 'persian') {
+    beard(['#8a5230', '#5a3a28', '#b9b2bd', '#8a5230'][n % 4], n % 2 ? 4 : 18);
+    if (n % 3 === 2) fill(c, '#8a5a34', () => (c.moveTo(-88, -34), c.bezierCurveTo(-84, -150, 72, -150, 86, -38), c.quadraticCurveTo(0, -66, -88, -34)));
+    else {
+      const cloth = n ? ['#f0dcb4', '#fff4dc', '#ffd9a0'][n % 3] : '#fffaf0';
+      fill(c, n ? '#c8603a' : '#2f8cff', () => c.ellipse(4, -104, 50, 34, 0, 0, TAU));
+      fill(c, cloth, () => (c.moveTo(-98, -36), c.bezierCurveTo(-132, -112, -20, -138, 30, -122), c.bezierCurveTo(112, -116, 118, -62, 90, -40), c.quadraticCurveTo(0, -72, -98, -36)));
+      for (const [a, b, d, e] of [[-84, -58, 24, -114], [-40, -62, 80, -98], [16, -62, 98, -72]]) (c.beginPath(), c.moveTo(a, b), c.quadraticCurveTo((a + d) / 2, (b + e) / 2 - 22, d, e), (c.lineWidth = 6), (c.strokeStyle = '#c9b48c'), c.stroke());
+    }
+  }
   if (kit === 'friend') {
     fill(c, '#f1d27a', () => (c.moveTo(-70, -46), c.bezierCurveTo(-70, -138, 66, -138, 70, -50), c.lineTo(150, -34), c.quadraticCurveTo(0, -78, -146, -26), c.closePath()));
     line(c, '#d8443c', 13, [[-68, -56], [0, -72], [68, -60]]);
@@ -382,6 +393,7 @@ export function person(c: Ctx2, p: Pose2) {
     }
     if (p.kit === 'sailor') (fill(c, k.trim, () => (c.moveTo(-36, -124), c.lineTo(44, -122), c.lineTo(28, -66), c.lineTo(8, -88), c.lineTo(-24, -74), c.closePath()), 7), line(c, '#d8443c', 9, [[18, -84], [22, -44]]));
     if (p.kit === 'pilot') (line(c, '#5a3a20', 7, [[22, -110], [24, 8]]), fill(c, k.trim, () => c.ellipse(4, -120, 50, 21, 0, 0, TAU), 8));
+    if (p.kit === 'persian') (fill(c, k.trim, () => (c.moveTo(-4, -130), c.lineTo(40, -120), c.lineTo(20, -40), c.closePath()), 7), fill(c, '#e2b13c', () => c.rect(-50, -40, 100, 24), 8));
     if (p.kit === 'worker') for (const y of [-92, -44]) line(c, k.trim, 9, [[-40, y], [44, y - 2]]);
     if (p.kit === 'napoleon') {
       fill(c, k.trim, () => (c.moveTo(-6, -132), c.lineTo(42, -120), c.lineTo(46, 10), c.lineTo(6, 10), c.quadraticCurveTo(-10, -60, -6, -132)), 8);

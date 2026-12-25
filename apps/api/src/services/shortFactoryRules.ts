@@ -110,7 +110,7 @@ export const BUILD_RULES: { rule: string; proof: string; en: string }[] = [
   { rule: 'Laat het geheim zien terwijl het gebeurt: een doorsnede, pijlen of een kaart die verandert.', proof: 'De bamboe van dichtbij met pijlen; een satellietkaart met legertjes: 16,5 miljoen views.', en: 'Show the secret while it happens, never as a talk: a cut through the thing, an arrow, a map that changes, a number that runs.' },
   { rule: 'Poppetjes doen iets met een echt voorwerp. Nooit alleen staan praten.', proof: 'Je eigen Trophy hield 19% vast; daar stonden de poppetjes vooral te praten.', en: 'In every scene the figures do something to a real object: pull, pour, cut, count. Nobody only stands and talks.' },
   { rule: 'Eén grote plek vol mensen, en een camera die erdoorheen reist.', proof: 'De les van Einstein speelt in één klaslokaal: 34,4 miljoen views.', en: 'One big place full of people that the viewer learns to know beats a new place in every scene. Come back to it, and let something in it change. This goes before the rule about three different places.' },
-  { rule: 'Geen uitleg na de opening: in seconde 3 tot 8 gebeurt meteen het volgende.', proof: 'Gemeten bij je Caesar-Short: tussen seconde 4 en 8 zakte het kijken van 120% naar 80%, precies toen werd uitgelegd wie Caesar was. Daarna liep het nog maar langzaam terug.', en: 'The second sentence is the next event, never an explanation of who somebody is, when it was or why. A name, a year or a reason only comes along inside something that happens.' },
+  { rule: 'Geen uitleg na de opening: in seconde 3 tot 8 gebeurt meteen het volgende.', proof: 'Gemeten op 25 december bij vijf Shorts, tussen seconde 4 en 8: Egypte verloor 27 punten en hield 69,6% vast, met een tweede zin die iets groters liet zien. Caesar, Soep, Kerst en het oorlogsschip begonnen daar met een naam, plaats of jaartal en verloren 36 tot 44 punten.', en: 'The second sentence is the next event, never an explanation of who somebody is, when it was or why. A name, a year or a reason only comes along inside something that happens. Never start it with a year or a place: make the strange picture from the first sentence bigger instead.' },
   { rule: 'Mik op 35 tot 42 seconden.', proof: 'Van je Short van 42 seconden werd 69% bekeken, van die van 58 seconden ongeveer 50%. Drie Shorts is nog weinig bewijs.', en: 'Aim for 35 to 42 seconds. Take out every sentence the story survives without.' },
   { rule: 'Eén verhaal per Short.', proof: 'Dit is een keuze van ons, nog niet gemeten: de oude Nero-Short had twee verhalen en is daarom van de planning gehaald.', en: 'One event from start to finish. A second story about the same person is another Short.' },
   { rule: 'Laat de figuren zelf iets zeggen: korte, brutale woorden in een tekstballon, terwijl de verteller doorgaat.', proof: 'Bestudeerd op 24 december: in een Short over Rusland en Alaska (19,5 miljoen views, 40 keer zoveel als normaal op dat kanaal) maken de landen zelf ruzie, met maar ongeveer 50 woorden.', en: 'The figures talk back: one to four cheeky words in a bubble, that never repeat the narrator. Two people who want opposite things are better than one who explains.' },
@@ -214,10 +214,14 @@ export function whatWorks(trends: SfMarket | undefined, own: SfRun['own'], now: 
   return parts.join('\n\n');
 }
 
+/** A year among the first words, in digits or written out for the voice: "Japan, 1936." or "It's nineteen forty-two." */
+const YEAR_FIRST = /^(?:[^\s.!?]+\s+){0,4}(?:1\d{3}|(?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\s+(?:oh|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twent|thirt|fort|fift|sixt|sevent|eight|ninet)\w*)\b/i;
+
 /** Seconds 3 to 8 lost the most viewers of the Caesar Short: there the story stopped to explain. */
 export function secondProblem(second: SfShort['scenes'][number] | undefined): string | undefined {
   if (!second) return undefined;
   if (/,\s*(who|which|whose)\b|^(it('s| is| was)|this is|this was|in|back in)\b[^,.]{0,24}\b(\d{3,4}|century)\b/i.test(second.line)) return 'De tweede zin legt uit in plaats van te vertellen. Laat meteen het volgende gebeuren.';
+  if (YEAR_FIRST.test(second.line)) return 'De tweede zin begint met een jaartal. Laat eerst iets gebeuren; het jaartal kan later of in de beschrijving.';
   if (!second.act && second.figures.every((f) => ['idle', 'talk'].includes(f.action))) return 'In de tweede scène staan de poppetjes alleen te praten.';
   return undefined;
 }

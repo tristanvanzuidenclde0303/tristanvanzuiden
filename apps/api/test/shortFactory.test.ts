@@ -383,6 +383,10 @@ describe('Short Factory: live order with a scripted model', () => {
     expect(second('Young Caesar, who later ruled Rome, was kidnapped by pirates.', 'run')).toMatch(/legt uit/);
     expect(second('He laughs in their faces.', 'talk')).toMatch(/alleen te praten/);
     expect(second('He laughs in their faces.', 'run')).toBeUndefined();
+    for (const year of ['Japan, 1936. He picks his first lock.', "It's nineteen forty-two. Enemy planes hunt every ship.", 'Eighteen oh seven. He has just won a war.', 'France, the seventeen eighties. Nobody will touch them.'])
+      expect(second(year, 'run')).toMatch(/jaartal/);
+    expect(second('Behind him, a hundred and seventy-two men pull a statue.', 'run')).toBeUndefined();
+    expect(second('Twenty thousand emus eat the wheat.', 'run')).toBeUndefined();
     app.close();
   });
 

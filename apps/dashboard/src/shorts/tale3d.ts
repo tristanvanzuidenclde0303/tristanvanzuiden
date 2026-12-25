@@ -8,9 +8,9 @@ import { box, canvas, ground, mat, pole, put, random, worldUv, type At } from '.
  * One engine for short stories: a place, a few people who really do something, a crowd, day or night and speech
  * bubbles. A story only says who stands where at which moment; everything follows from the time alone.
  */
-export interface Who extends Partial<Pose2> { at: At; /** Something else than a person, such as an animal. */ draw?: (c: Ctx2, t: number) => void; left?: boolean; size?: number; lie?: boolean; say?: string; /** How high the words start, for a crown or an animal. */ tall?: number; tilt?: number }
+export interface Who extends Partial<Pose2> { at: At; /** Something else than a person, such as an animal. */ draw?: (c: Ctx2, t: number) => void; left?: boolean; size?: number; lie?: boolean; say?: string; /** How high the words start, for a crown or an animal. */ tall?: number; /** And how far beside the feet, for an animal with its head in front. */ ahead?: number; tilt?: number }
 export interface Crowd { n: number; at: (i: number, a: number, b: number) => At | null; pose: (i: number, t: number) => Partial<Pose2> & { kit: Kit }; left?: (i: number) => boolean; size?: number }
-export interface Shot { cam: Key[] | ((t: number, k: number) => Key[]); show?: string[]; night?: boolean; cast?: (t: number, k: number) => Who[]; crowd?: (t: number, k: number) => Crowd; go?: (t: number, k: number) => void; fov?: number;
+export interface Shot { cam: Key[] | ((t: number, k: number) => Key[]); show?: string[]; /** Or for a part of the shot. */ night?: boolean | ((k: number) => boolean); cast?: (t: number, k: number) => Who[]; crowd?: (t: number, k: number) => Crowd; go?: (t: number, k: number) => void; fov?: number;
   /** The camera swings in from the shot before, out to the next one, or both. */
   whip?: 'in' | 'out' | 'both';
   /** Something lands: when, where, how big. Gives a comic star, dust and a jolt of the camera. */
@@ -18,7 +18,7 @@ export interface Shot { cam: Key[] | ((t: number, k: number) => Key[]); show?: s
 export type Stage = ReturnType<typeof makeStage>;
 const INK = '#0d0a14';
 const WHIP = 0.2;
-const TALL: Partial<Record<Kit, number>> = { king: 2.24, guard: 2.16, caesar: 1.98, cavalier: 2, soldier: 2.05, captain: 2.05, napoleon: 2.1, worker: 2, skipper: 2.12, sailor: 2.1, pilot: 1.98 };
+const TALL: Partial<Record<Kit, number>> = { king: 2.24, guard: 2.16, caesar: 1.98, cavalier: 2, soldier: 2.05, captain: 2.05, napoleon: 2.1, worker: 2, skipper: 2.12, sailor: 2.1, pilot: 1.98, persian: 2.08 };
 
 function makeStage(floor: [string, Parameters<typeof mat>[1]]) {
   const w = world({ sun: '#fff0d0', power: 4.2, from: [-8, 13, 11], sky: '#dcebff', floor: '#c9a070', fill: 1.9, fog: ['#dfeefa', 40, 125] });
@@ -67,15 +67,16 @@ export function tale(floor: [string, Parameters<typeof mat>[1]], build: (s: Stag
       time = t;
       const q = shots[act];
       const k = t / dur;
+      const dark = typeof q.night === 'function' ? q.night(k) : q.night;
       this.look(t);
       s.groups.forEach((g, name) => (g.visible = !!q.show?.includes(name)));
       s.sky.position.set(s.cam.position.x, s.sky.position.y, 0);
-      s.sun.color.set(q.night ? '#8ea6ff' : '#fff0d0');
-      s.sun.intensity = q.night ? 1.5 : 4.2;
-      s.fill.intensity = q.night ? 0.85 : 1.9;
-      lamp.intensity = q.night ? 26 : 0;
-      (s.sky.material as MeshBasicMaterial).color.set(q.night ? '#27306b' : '#ffffff');
-      s.scene.fog!.color.copy(q.night ? fog.dark : fog.day);
+      s.sun.color.set(dark ? '#8ea6ff' : '#fff0d0');
+      s.sun.intensity = dark ? 1.5 : 4.2;
+      s.fill.intensity = dark ? 0.85 : 1.9;
+      lamp.intensity = dark ? 26 : 0;
+      (s.sky.material as MeshBasicMaterial).color.set(dark ? '#27306b' : '#ffffff');
+      s.scene.fog!.color.copy(dark ? fog.dark : fog.day);
       s.follow(0);
       q.go?.(t, k);
       const hit = q.hits?.findLast(([at]) => t >= at && t < at + 0.7);
@@ -93,24 +94,24 @@ export function tale(floor: [string, Parameters<typeof mat>[1]], build: (s: Stag
         const p = cast[i];
         c.mesh.visible = !!p;
         if (!p) return;
-        const { at, left, size = 1, lie, say: text, tall, tilt = 0, draw, ...pose } = p;
+        const { at, left, size = 1, lie, say: text, tall, ahead = 0, tilt = 0, draw, ...pose } = p;
         c.mesh.position.set(...at);
         c.mesh.rotation.set(0, 0, 0);
         turnTo(c.mesh, s.cam);
         c.mesh.rotation.z = tilt;
         c.mesh.scale.set(left ? -size : size, size, 1);
-        (c.mesh.material as MeshBasicMaterial).color.setScalar(q.night ? 0.86 : 1.28);
+        (c.mesh.material as MeshBasicMaterial).color.setScalar(dark ? 0.86 : 1.28);
         const full = { mood: 'calm', feet: [[-28, 0], [28, 0]], hands: [[-30, 74], [40, 74]], t: t + i, wide: true, ...pose } as Pose2;
         c.draw((x) => (draw ? draw(x, t) : lie ? lying(x, () => person(x, full)) : person(x, full)));
         const key = `${act}${i}${text}`;
         if (text) {
           if (!since.has(key) || since.get(key)! > t) since.set(key, t);
-          const head = new Vector3(at[0], at[1] + (lie ? 0.7 : (tall ?? TALL[pose.kit ?? 'friend'] ?? 1.88)) * size, at[2]).project(s.cam);
+          const head = new Vector3(at[0] + ahead * size * (left ? -1 : 1), at[1] + (lie ? 0.7 : (tall ?? TALL[pose.kit ?? 'friend'] ?? 1.88)) * size, at[2]).project(s.cam);
           say.push({ text, x: (head.x + 1) * 540, y: (1 - head.y) * 960, pop: Math.min(1, (t - since.get(key)!) * 7 + 0.35) });
         } else for (const old of since.keys()) if (old.startsWith(`${act}${i}`)) since.delete(old);
       });
       const crowd = q.crowd?.(t, k);
-      if (crowd) looks.forEach((c, i) => (c.draw((x) => person(x, { mood: 'calm', feet: [[-28, 0], [28, 0]], hands: [[-30, 74], [40, 74]], t: t + i * 0.37, n: i, wide: true, ...crowd.pose(i, t) } as Pose2)), (c.mesh.material as MeshBasicMaterial).color.setScalar(q.night ? 0.8 : 1.28)));
+      if (crowd) looks.forEach((c, i) => (c.draw((x) => person(x, { mood: 'calm', feet: [[-28, 0], [28, 0]], hands: [[-30, 74], [40, 74]], t: t + i * 0.37, n: i, wide: true, ...crowd.pose(i, t) } as Pose2)), (c.mesh.material as MeshBasicMaterial).color.setScalar(dark ? 0.8 : 1.28)));
       people.forEach((f, i) => {
         const at = crowd && i < crowd.n ? crowd.at(i, f.a, f.b) : null;
         f.m.visible = !!at;
@@ -153,7 +154,7 @@ function bang(c: Ctx2, x: number, y: number, r: number, turn: number) {
 function bubble(c: Ctx2, text: string, x: number, y: number, pop: number) {
   const lines = text.split('\n');
   c.save();
-  c.font = '800 62px Sora, sans-serif';
+  c.font = '800 62px "Sora Variable", Sora, sans-serif';
   const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 72;
   const h = lines.length * 70 + 48;
   const bx = Math.min(1020 - w, Math.max(60, x - w / 2));

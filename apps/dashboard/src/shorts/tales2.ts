@@ -6,10 +6,10 @@ import { bits, cheer, cypress, fall, framed, hills, near, paint, panic, pillar, 
 
 const INK = '#0d0a14';
 type C2 = Ctx2;
-const shape = (c: C2, col: string, path: () => void, lw = 11) => { c.beginPath(); path(); c.fillStyle = col; c.fill(); if (lw) { c.lineWidth = lw; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = INK; c.stroke(); } };
-const oval = (c: C2, col: string, x: number, y: number, a: number, b: number, lw = 11, turn = 0) => shape(c, col, () => c.ellipse(x, y, a, b, turn, 0, TAU), lw);
-const bone = (c: C2, col: string, w: number, ...p: [number, number][]) => { for (const [lw, s] of [[w + 20, INK], [w, col]] as const) { c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.lineWidth = lw; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = s; c.stroke(); } };
-const eye = (c: C2, x: number, y: number, r: number, t: number, look: [number, number], lid = '') => {
+export const shape = (c: C2, col: string, path: () => void, lw = 11) => { c.beginPath(); path(); c.fillStyle = col; c.fill(); if (lw) { c.lineWidth = lw; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = INK; c.stroke(); } };
+export const oval = (c: C2, col: string, x: number, y: number, a: number, b: number, lw = 11, turn = 0) => shape(c, col, () => c.ellipse(x, y, a, b, turn, 0, TAU), lw);
+export const bone = (c: C2, col: string, w: number, ...p: [number, number][]) => { for (const [lw, s] of [[w + 20, INK], [w, col]] as const) { c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.lineWidth = lw; c.lineJoin = c.lineCap = 'round'; c.strokeStyle = s; c.stroke(); } };
+export const eye = (c: C2, x: number, y: number, r: number, t: number, look: [number, number], lid = '') => {
   if ((t + 0.7) % 2.9 < 0.09) return bone(c, INK, 1, [x - r, y], [x + r, y]);
   oval(c, '#fff', x, y, r * 0.9, r, 7); oval(c, INK, x + look[0] * r * 0.4, y + look[1] * r * 0.4, r * 0.42, r * 0.42, 0);
   if (lid) { c.save(); c.beginPath(); c.ellipse(x, y, r * 0.9, r, 0, 0, TAU); c.clip(); shape(c, lid, () => c.rect(x - r * 2, y - r * 2, r * 4, r * 1.7), 7); c.restore(); }
