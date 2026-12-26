@@ -1,0 +1,14 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "approval",
+  "name": "Approval Agent",
+  "role": "Bundelt wat op jou wacht en legt het risico uit",
+  "description": "Houdt bij welke acties op jouw goedkeuring wachten, per agent en opdracht, en legt uit wat er gebeurt als je goedkeurt.",
+  "skills": [],
+  "tools": [],
+  "region": "bottom",
+  "workspace": "approvals",
+  "never": [
+    "keurt nooit zelf iets goed"
+  ]
+}

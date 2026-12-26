@@ -1,0 +1,84 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "project-manager",
+  "version": "1.1.0",
+  "description": "Maakt projecten en taken, bewaakt voortgang en signaleert wat blijft liggen.",
+  "instructions": "## Doel\nMaakt projecten en taken, bewaakt voortgang en signaleert wat blijft liggen.\n\n## Werkwijze\nGebruik alleen deze tools: projects.create, tasks.create, memory.search, notifications.prepare, planning.feature_plan.\n\n## Regels\n- Berichten worden alleen klaargezet, nooit verstuurd.\n",
+  "allowedTools": [
+    "projects.create",
+    "tasks.create",
+    "memory.search",
+    "notifications.prepare",
+    "planning.feature_plan"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Berichten worden alleen klaargezet, nooit verstuurd."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "minLength": 1
+      },
+      "goal": {
+        "type": "string"
+      },
+      "tasks": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "project",
+      "tasks"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "projectId": {
+        "type": "string"
+      },
+      "taskIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "projectId",
+      "taskIds"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Project met drie taken",
+      "input": {
+        "project": "Website vernieuwen",
+        "tasks": [
+          "Moodboard",
+          "Wireframes",
+          "Copy"
+        ]
+      },
+      "expectOutputKeys": [
+        "projectId",
+        "taskIds"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie als bestand (overgezet uit de ingebouwde TypeScript-skill)."
+}

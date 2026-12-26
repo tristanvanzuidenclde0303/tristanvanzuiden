@@ -1,0 +1,778 @@
+/* Home page: glass brain in the middle, areas left, overview right, one command bar below.
+   Four accent colours only: cyan (action), mint (ready), amber (attention), rose (offline/error). */
+
+.home {
+  --glass-bg: linear-gradient(180deg, rgb(202 220 229 / 0.055), rgb(202 220 229 / 0.018));
+  --glass-line: rgb(185 208 220 / 0.16);
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-areas:
+    'center center'
+    'dock   dock'
+    'result result'
+    'areas  side';
+  align-items: start;
+}
+
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+.home__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ---------- left: areas ---------- */
+.home__areas {
+  grid-area: areas;
+  padding: 16px 10px 10px;
+}
+.home__areas .home__heading {
+  padding: 0 8px;
+}
+.areas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.area {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: var(--text);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.area:hover {
+  background: rgb(157 132 255 / 0.06);
+  border-color: rgb(157 132 255 / 0.18);
+}
+.area:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+.area__text {
+  display: grid;
+  min-width: 0;
+}
+.area__label {
+  font-size: 14px;
+}
+.area__hint {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.area__count {
+  min-width: 2.2em;
+  text-align: right;
+  font-size: 13px;
+  color: var(--cyan);
+}
+
+/* ---------- centre: the interactive brain (about 80% of the first screen) ---------- */
+.home__center {
+  grid-area: center;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.brain {
+  --state: var(--mint);
+  --teal: #2fe6ff;
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+.brain--busy {
+  --state: var(--cyan);
+}
+.brain--attention {
+  --state: var(--amber);
+}
+.brain--offline {
+  --state: var(--rose);
+}
+.brain3d {
+  position: relative;
+  width: 100%;
+  /* the first screen minus the status bar and page padding: the brain takes ~80% of it */
+  height: clamp(420px, calc((100dvh - var(--bar-h, 69px)) * 0.8), 1100px);
+  border-radius: 22px;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 50%, rgb(43 199 238 / 0.22), transparent 70%),
+    radial-gradient(ellipse 120% 90% at 50% 50%, rgb(8 6 16 / 0.6), transparent);
+}
+.brain3d::before {
+  /* faint star field, as in the reference picture */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, rgb(210 225 233 / 0.55), transparent),
+    radial-gradient(1px 1px at 83% 14%, rgb(255 181 71 / 0.5), transparent),
+    radial-gradient(1px 1px at 68% 82%, rgb(210 225 233 / 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 24% 74%, rgb(255 181 71 / 0.45), transparent),
+    radial-gradient(1px 1px at 92% 58%, rgb(210 225 233 / 0.5), transparent),
+    radial-gradient(1px 1px at 6% 52%, rgb(210 225 233 / 0.4), transparent),
+    radial-gradient(1px 1px at 46% 8%, rgb(210 225 233 / 0.4), transparent),
+    radial-gradient(1px 1px at 38% 92%, rgb(255 181 71 / 0.35), transparent);
+}
+.brain3d__stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.brain3d__stage:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -4px;
+  border-radius: 22px;
+}
+.brain3d__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  transition: filter 0.6s ease;
+}
+.brain3d__halo {
+  position: absolute;
+  inset: 18% 22%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--state) 20%, transparent), transparent);
+  filter: blur(40px);
+  animation: brain-breathe 7s ease-in-out infinite;
+  pointer-events: none;
+}
+.brain--busy .brain3d__halo {
+  animation-duration: 2.2s;
+}
+.brain--busy .brain3d__canvas {
+  filter: brightness(1.15) saturate(1.15);
+}
+.brain--offline .brain3d__canvas {
+  filter: grayscale(0.85) brightness(0.55);
+}
+.brain--offline .brain3d__halo {
+  animation: none;
+  opacity: 0.5;
+}
+
+/* area labels hang on the brain and turn with it */
+.brain3d__regions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hotspot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 12px/1 var(--font-sans);
+  cursor: pointer;
+  translate: -8px -50%;
+  transition: opacity 0.25s ease;
+  will-change: transform;
+}
+.hotspot__dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--teal);
+  background: radial-gradient(circle, var(--teal) 0 3px, rgb(7 5 14 / 0.6) 4px);
+  box-shadow: 0 0 12px rgb(47 230 255 / 0.55);
+}
+.hotspot__label {
+  padding: 5px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: rgb(8 6 16 / 0.74);
+  border: 1px solid rgb(47 230 255 / 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.hotspot.is-behind {
+  opacity: 0.42;
+}
+.hotspot:hover,
+.hotspot.is-hover,
+.hotspot.is-open,
+.hotspot:focus-visible {
+  opacity: 1;
+  z-index: 2;
+}
+.hotspot:hover .hotspot__label,
+.hotspot.is-hover .hotspot__label,
+.hotspot.is-open .hotspot__label {
+  border-color: var(--teal);
+  color: #e9fffc;
+  box-shadow: 0 0 16px rgb(47 230 255 / 0.3);
+}
+.hotspot:focus-visible {
+  outline: none;
+}
+.hotspot:focus-visible .hotspot__label {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+.hotspot--core .hotspot__dot {
+  border-color: var(--cyan);
+  background: radial-gradient(circle, var(--cyan) 0 4px, rgb(7 5 14 / 0.6) 5px);
+  box-shadow: 0 0 18px rgb(157 132 255 / 0.7);
+}
+
+/* an area whose agent works: the dot takes the signal colour (violet / gold / rose) */
+.hotspot--act-working .hotspot__dot { --act: #6be1ff; }
+.hotspot--act-waiting .hotspot__dot { --act: #ffb547; }
+.hotspot--act-error .hotspot__dot { --act: #ff6f61; }
+.hotspot[class*='hotspot--act-'] .hotspot__dot {
+  border-color: var(--act);
+  background: radial-gradient(circle, var(--act) 0 4px, rgb(7 5 14 / 0.6) 5px);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--act) 70%, transparent);
+  animation: hotspot-breathe 2.4s ease-in-out infinite;
+}
+@keyframes hotspot-breathe {
+  50% { box-shadow: 0 0 22px color-mix(in srgb, var(--act) 90%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hotspot[class*='hotspot--act-'] .hotspot__dot { animation: none; }
+}
+
+/* zoom and reset: bottom right, out of the brain's way */
+.brain3d__controls {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgb(8 6 16 / 0.7);
+  border: 1px solid rgb(76 207 240 / 0.3);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.brain3d__ctl {
+  min-width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: 18px/1 var(--font-sans);
+  cursor: pointer;
+}
+.brain3d__ctl--wide {
+  padding: 0 12px;
+  font-size: 13px;
+}
+.brain3d__ctl:hover {
+  background: rgb(76 207 240 / 0.14);
+  border-color: rgb(76 207 240 / 0.4);
+}
+.brain3d__ctl:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.brain3d__zoom {
+  min-width: 46px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.brain3d__hint {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  translate: -50% 0;
+  margin: 0;
+  color: var(--faint);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* an area you opened */
+.region-panel {
+  --glass-bg: linear-gradient(180deg, rgb(22 28 34 / 0.86), rgb(8 6 16 / 0.86));
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: min(320px, calc(100% - 28px));
+  padding: 14px;
+  border-color: rgb(47 230 255 / 0.35);
+  box-shadow: 0 0 30px rgb(47 230 255 / 0.12);
+  animation: panel-in 0.18s ease-out;
+}
+.region-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.region-panel__title {
+  margin: 0;
+  font-size: 16px;
+  color: #e9fffc;
+}
+.region-panel__title:focus {
+  outline: none;
+}
+.region-panel__place {
+  margin: 2px 0 0;
+  color: var(--teal);
+}
+.region-panel__close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line-bright);
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  cursor: pointer;
+}
+.region-panel__close:focus-visible {
+  outline: 2px solid var(--teal);
+}
+.region-panel__agents {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  display: grid;
+  gap: 4px;
+  border-bottom: 1px solid var(--glass-line, rgb(185 208 220 / 0.16));
+}
+.region-agent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+.region-agent:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+.region-agent .sig-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sig, #c9d1dc);
+}
+.region-agent__name {
+  font-weight: 600;
+}
+.region-agent__status {
+  color: var(--sig, var(--muted));
+}
+.region-agent__job {
+  grid-column: 2 / -1;
+  color: var(--muted);
+}
+.region-panel__links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.region-link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgb(76 207 240 / 0.22);
+  background: rgb(76 207 240 / 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.region-link:hover {
+  border-color: var(--teal);
+  background: rgb(47 230 255 / 0.08);
+}
+.region-link:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.region-panel__count {
+  color: var(--teal);
+  font-size: 13px;
+}
+
+/* the brain's state: a small chip in the top left of the stage */
+.brain__status {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 9px;
+  align-items: center;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: rgb(6 7 11 / 0.72);
+  border: 1px solid color-mix(in srgb, var(--state) 45%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--state) 16%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  max-width: min(380px, calc(100% - 28px));
+}
+.brain__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--state);
+  box-shadow: 0 0 10px var(--state);
+}
+.brain__state {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--state);
+  justify-self: start;
+}
+.brain__detail {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.home__result {
+  grid-area: result;
+  display: grid;
+  gap: 12px;
+}
+
+.home__run {
+  padding: 16px;
+}
+
+/* ---------- right: overview ---------- */
+.home__side {
+  grid-area: side;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.side-card {
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.side-card > * {
+  justify-self: stretch;
+}
+.side-card > .ui-btn,
+.side-card > .link-button {
+  justify-self: start;
+}
+.side-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.side-count.is-pending {
+  color: var(--amber);
+}
+.side-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.side-list:empty {
+  display: none;
+}
+.side-list a {
+  color: var(--text);
+  text-decoration: none;
+}
+.side-list a:hover {
+  color: var(--cyan);
+}
+.side-list a:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.side-list__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.side-list__row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.side-list .link-button {
+  text-align: left;
+  color: var(--text);
+  text-decoration: none;
+}
+.side-list .link-button:hover {
+  color: var(--cyan);
+}
+.trail-row {
+  color: var(--muted);
+}
+.trail-row--error,
+.trail-row--blocked {
+  color: var(--rose);
+}
+.trail-row--pending_approval {
+  color: var(--amber);
+}
+.system {
+  display: grid;
+  gap: 2px;
+}
+.system__detail {
+  font-size: 12px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- bottom: one big command bar ---------- */
+.home__dock {
+  grid-area: dock;
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+  border-color: rgb(157 132 255 / 0.28);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 0 40px rgb(157 132 255 / 0.06);
+}
+.dock__form {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+.dock__input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  font-size: 17px;
+  padding: 0 16px;
+  border-radius: 10px;
+}
+.dock__form .ui-btn {
+  height: 52px;
+  padding: 0 18px;
+}
+.dock__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+}
+.dock__context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dock__context .ui-select {
+  max-width: 260px;
+}
+.dock__examples {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.example {
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: rgb(157 132 255 / 0.04);
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+.example:hover {
+  color: var(--text);
+  border-color: rgb(157 132 255 / 0.4);
+}
+.example:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.home__dock #cmd-help {
+  margin: 0;
+}
+
+/* compact push-to-talk inside the command bar */
+.ptt--compact {
+  border-top: 1px solid var(--glass-line);
+  padding-top: 12px;
+}
+.ptt--compact .ptt__row {
+  flex-wrap: wrap;
+}
+.ptt-off--compact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  border-top: 1px solid var(--glass-line);
+  padding-top: 12px;
+}
+.ptt-off--compact .ptt__mic {
+  flex: none;
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ptt__more summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* ---------- motion (switched off by prefers-reduced-motion in theme.css) ---------- */
+@keyframes brain-breathe {
+  0%, 100% { opacity: 0.65; transform: scale(0.97); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brain3d__halo,
+  .region-panel {
+    animation: none;
+  }
+}
+
+/* ---------- laptop: overview cards side by side under the brain ---------- */
+/* overview cards flow in columns like a board, without gaps under short cards */
+.home__side {
+  display: block;
+  columns: 3 260px;
+  column-gap: 14px;
+}
+.home__side > .side-card {
+  break-inside: avoid;
+  margin-bottom: 14px;
+}
+@media (max-width: 1100px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'center'
+      'dock'
+      'result'
+      'areas'
+      'side';
+  }
+}
+
+/* ---------- mobile: brain, command bar, areas, overview ---------- */
+@media (max-width: 760px) {
+  .home {
+    gap: 14px;
+  }
+  .brain3d {
+    height: clamp(360px, 62dvh, 640px);
+    border-radius: 16px;
+  }
+  .brain__status {
+    top: 10px;
+    left: 10px;
+    padding: 7px 11px;
+  }
+  .brain__detail {
+    font-size: 12px;
+  }
+  .hotspot__label {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  .hotspot.is-behind .hotspot__label {
+    display: none;
+  }
+  .brain3d__hint {
+    display: none;
+  }
+  .brain3d__controls {
+    right: 10px;
+    bottom: 10px;
+  }
+  .region-panel {
+    top: auto;
+    right: 10px;
+    left: 10px;
+    bottom: 62px;
+    width: auto;
+  }
+  .dock__form {
+    flex-wrap: wrap;
+  }
+  .dock__input {
+    flex-basis: 100%;
+  }
+  .dock__form .ui-btn {
+    flex: 1;
+  }
+  .areas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- agenda ---- */
+.agenda-day + .agenda-day { margin-top: 10px; }
+.agenda-day__label { margin: 0 0 4px; font-weight: 600; text-transform: capitalize; color: var(--text-dim, #9fb6c8); }
+.agenda-event { align-items: baseline; gap: 10px; }
+.agenda-event__time { flex: 0 0 auto; min-width: 7.5em; color: var(--cyan, #2fe6ff); }
+.agenda-event__title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

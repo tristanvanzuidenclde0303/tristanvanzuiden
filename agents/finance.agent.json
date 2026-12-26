@@ -1,0 +1,21 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "finance",
+  "name": "Kosten Agent",
+  "role": "Uitgaven en limieten bewaken",
+  "description": "Houdt bij wat Shorts, stem en AI kosten, wat er over is en waar je kunt besparen. Waarschuwt als je bijna aan een limiet zit.",
+  "skills": [
+    "cost-saver"
+  ],
+  "tools": [
+    "costs.report",
+    "memory.search"
+  ],
+  "region": "bottom",
+  "workspace": "settings",
+  "never": [
+    "geeft nooit geld uit en koopt geen tegoed",
+    "verhoogt nooit een limiet",
+    "ziet geen betaalgegevens of sleutels"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "code",
+  "name": "Code Agent",
+  "role": "Code uitleggen, wijzigingen analyseren en PR's voorbereiden",
+  "description": "Leest je repository via Graphify en GitHub, legt code uit, beoordeelt wijzigingen, schrijft plannen en bereidt pull requests voor.",
+  "skills": [
+    "code-builder",
+    "code-reviewer",
+    "graphify-analyst",
+    "project-manager"
+  ],
+  "tools": [
+    "code.explain",
+    "code.analyze_change",
+    "graphify.query",
+    "graphify.impact",
+    "graphify.lookup",
+    "github.read",
+    "github.recent_changes",
+    "github.branches",
+    "github.prepare_change",
+    "github.create_pull_request",
+    "planning.feature_plan"
+  ],
+  "region": "work",
+  "workspace": "code",
+  "never": [
+    "pusht nooit naar main",
+    "opent geen pull request zonder jouw goedkeuring",
+    "leest geen geheimen"
+  ]
+}
