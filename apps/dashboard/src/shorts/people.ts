@@ -3,7 +3,7 @@
  * rope. Drawn from the feet at 0,0; a grown man is 400 high. Our own design: round head, thick line, thin limbs.
  */
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david' | 'skipper' | 'sailor' | 'pilot' | 'persian';
+export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david' | 'skipper' | 'sailor' | 'pilot' | 'persian' | 'gent';
 export type Mood2 = 'calm' | 'strain' | 'smug' | 'shock' | 'happy' | 'bored' | 'angry';
 type P = [number, number];
 export interface Pose2 {
@@ -30,6 +30,8 @@ export interface Pose2 {
   scarf?: boolean;
   /** A raised arm goes out beside the head and never over the face. */
   wide?: boolean;
+  /** So angry that the face turns purple and steam comes out, 0 to 1. */
+  rage?: number;
   /** The hat is gone. */
   bare?: boolean;
 }
@@ -103,6 +105,7 @@ const LOOKS: Record<Kit, { skin: string[]; body: string; trim: string; arm?: str
   sailor: { skin: SKINS.alps, body: '#2f5fa8', trim: '#fffaf0', arm: '#2f5fa8', leg: '#fffaf0', shoe: '#1c1822' },
   pilot: { skin: SKINS.alps, body: '#7d5735', trim: '#f0dcb4', arm: '#7d5735', leg: '#5f6b52', shoe: '#2a1c14' },
   persian: { skin: SKINS.nile, body: '#23958f', trim: '#fff4dc', arm: '#23958f', leg: '#fff4dc', shoe: '#8a4a2c' },
+  gent: { skin: SKINS.alps, body: '#33405e', trim: '#fff8ea', arm: '#33405e', leg: '#4a4f5c', shoe: '#1c1822' },
   friend: { skin: SKINS.alps, body: '#3f9a57', trim: '#fff6e0', arm: '#fff6e0', leg: '#8a5a34', shoe: '#40281a' },
 };
 
@@ -305,6 +308,22 @@ function hat(c: Ctx2, p: Pose2, front: boolean) {
       for (const [a, b, d, e] of [[-84, -58, 24, -114], [-40, -62, 80, -98], [16, -62, 98, -72]]) (c.beginPath(), c.moveTo(a, b), c.quadraticCurveTo((a + d) / 2, (b + e) / 2 - 22, d, e), (c.lineWidth = 6), (c.strokeStyle = '#c9b48c'), c.stroke());
     }
   }
+  if (kit === 'gent') {
+    // 0 a top hat, 1 a bowler, 2 young and without a hat, 3 a flat cap.
+    const style = p.bare ? 2 : n % 4;
+    const hair = ['#4a3226', '#8d8790', '#7a4a2a', '#b5713a'][n % 4];
+    if (style === 2) fill(c, hair, () => (c.moveTo(-94, 26), c.bezierCurveTo(-126, -112, 40, -150, 94, -52), c.quadraticCurveTo(40, -44, -8, -66), c.quadraticCurveTo(-50, -40, -66, 28), c.closePath()));
+    else fill(c, hair, () => (c.moveTo(-92, 30), c.quadraticCurveTo(-112, -40, -72, -52), c.lineTo(-62, 28), c.closePath()));
+    const felt = p.coat && style === 0 ? '#1d1a26' : ['#1d1a26', '#5a3a28', '', '#6b6f5a'][style];
+    if (style === 0) {
+      fill(c, felt, () => (c.moveTo(-72, -46), c.lineTo(-82, -188), c.quadraticCurveTo(0, -206, 82, -188), c.lineTo(72, -50), c.closePath()));
+      fill(c, p.scarf ? '#ffd60a' : '#d8443c', () => (c.moveTo(-74, -60), c.lineTo(-76, -92), c.quadraticCurveTo(0, -108, 76, -92), c.lineTo(74, -62), c.quadraticCurveTo(0, -80, -74, -60)), 8);
+      fill(c, felt, () => (c.moveTo(-124, -56), c.quadraticCurveTo(0, -84, 124, -56), c.quadraticCurveTo(0, -36, -124, -56)));
+    }
+    if (style === 1) (fill(c, felt, () => (c.moveTo(-82, -46), c.bezierCurveTo(-92, -160, 92, -160, 82, -48), c.closePath())), line(c, felt, 9, [[-108, -44], [0, -58], [112, -44]]));
+    if (style === 3) (fill(c, felt, () => (c.moveTo(-96, -40), c.bezierCurveTo(-112, -132, 60, -142, 92, -56), c.quadraticCurveTo(0, -78, -96, -40))), fill(c, felt, () => (c.moveTo(10, -62), c.quadraticCurveTo(92, -74, 124, -38), c.quadraticCurveTo(60, -46, 8, -44), c.closePath()), 9));
+    if (style < 2) fill(c, hair, () => (c.moveTo(28, 28), c.bezierCurveTo(4, 14, -24, 26, -40, 4), c.quadraticCurveTo(-32, 48, 28, 42), c.quadraticCurveTo(86, 48, 96, 4), c.bezierCurveTo(82, 26, 52, 14, 28, 28)), 6);
+  }
   if (kit === 'friend') {
     fill(c, '#f1d27a', () => (c.moveTo(-70, -46), c.bezierCurveTo(-70, -138, 66, -138, 70, -50), c.lineTo(150, -34), c.quadraticCurveTo(0, -78, -146, -26), c.closePath()));
     line(c, '#d8443c', 13, [[-68, -56], [0, -72], [68, -60]]);
@@ -320,9 +339,11 @@ export const skipperCap = (c: Ctx2) => {
   fill(c, '#f0c33c', () => c.arc(28, -76, 15, 0, TAU), 7);
 };
 
+const blend = (a: string, b: string, u: number) => `rgb(${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - u) + parseInt(b.slice(i, i + 2), 16) * u)).join(' ')})`;
+
 export function person(c: Ctx2, p: Pose2) {
   const k = p.coat ? { ...LOOKS[p.kit], body: p.coat, arm: p.coat } : LOOKS[p.kit];
-  const skin = k.skin[(p.n ?? 0) % k.skin.length];
+  const skin = p.rage ? blend(k.skin[(p.n ?? 0) % k.skin.length], '#9a4fd0', p.rage) : k.skin[(p.n ?? 0) % k.skin.length];
   const lean = p.lean ?? 0;
   const sink = p.sink ?? 0;
   const mid = (p.feet[0][0] + p.feet[1][0]) / 2;
@@ -401,6 +422,7 @@ export function person(c: Ctx2, p: Pose2) {
       for (const y of [-92, -62, -32]) fill(c, '#f0c33c', () => c.arc(24, y, 5, 0, TAU), 0);
     }
     if (p.kit === 'digger') (fill(c, k.trim, () => c.rect(-50, -28, 100, 17), 7), line(c, k.trim, 9, [[-32, -114], [40, -24]]), fill(c, '#c8a56a', () => c.roundRect(4, -92, 34, 28, 5), 7));
+    if (p.kit === 'gent') (fill(c, k.trim, () => (c.moveTo(0, -130), c.lineTo(42, -120), c.lineTo(34, -46), c.lineTo(22, -40), c.closePath()), 7), fill(c, '#d8443c', () => (c.moveTo(14, -122), c.lineTo(36, -118), c.lineTo(28, -76), c.closePath()), 6), [-24, 2].forEach((y) => fill(c, '#f0c33c', () => c.arc(24, y, 5.5, 0, TAU), 0)));
     if (p.kit === 'friend') fill(c, k.trim, () => (c.moveTo(8, -130), c.lineTo(42, -120), c.lineTo(38, 10), c.lineTo(20, 10), c.closePath()), 7);
     if (p.kit === 'soldier' || p.kit === 'captain') {
       line(c, '#f4efe2', 9, [[-30, -112], [40, -20]]);
@@ -430,6 +452,13 @@ export function person(c: Ctx2, p: Pose2) {
     line(c, '#ffd60a', 17, [[x - 34, y + 4], [x - 62, y + 34 + w], [x - 88, y + 40 - w]]);
   }
   if (!raised(1)) arm(1);
+  if ((p.rage ?? 0) > 0.5)
+    for (let i = 0; i < 6; i++) {
+      const q = ((p.t ?? 0) * 1.5 + i / 3) % 1;
+      c.globalAlpha = 1 - q * q;
+      fill(c, '#ffffff', () => c.arc(neck[0] + (i % 2 ? 1 : -1) * (106 + q * 78), neck[1] - 80 - q * 58, 13 + q * 22, 0, TAU), 7);
+      c.globalAlpha = 1;
+    }
   if (p.mood === 'strain' || p.mood === 'shock')
     for (let i = 0; i < 3; i++) {
       const q = ((p.t ?? 0) * 1.6 + i / 3 + (p.n ?? 0) * 0.23) % 1;

@@ -18,7 +18,7 @@ export interface Shot { cam: Key[] | ((t: number, k: number) => Key[]); show?: s
 export type Stage = ReturnType<typeof makeStage>;
 const INK = '#0d0a14';
 const WHIP = 0.2;
-const TALL: Partial<Record<Kit, number>> = { king: 2.24, guard: 2.16, caesar: 1.98, cavalier: 2, soldier: 2.05, captain: 2.05, napoleon: 2.1, worker: 2, skipper: 2.12, sailor: 2.1, pilot: 1.98, persian: 2.08 };
+const TALL: Partial<Record<Kit, number>> = { king: 2.24, guard: 2.16, caesar: 1.98, cavalier: 2, soldier: 2.05, captain: 2.05, napoleon: 2.1, worker: 2, skipper: 2.12, sailor: 2.1, pilot: 1.98, persian: 2.08, gent: 2.3 };
 
 function makeStage(floor: [string, Parameters<typeof mat>[1]]) {
   const w = world({ sun: '#fff0d0', power: 4.2, from: [-8, 13, 11], sky: '#dcebff', floor: '#c9a070', fill: 1.9, fog: ['#dfeefa', 40, 125] });

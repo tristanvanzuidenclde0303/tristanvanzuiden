@@ -3,6 +3,8 @@ import {
   MeshStandardMaterial, PlaneGeometry, Quaternion, SphereGeometry, TorusGeometry, Vector3,
 } from 'three';
 import { dancers, lisas, vasas, xerxes, years } from './tales1';
+import { balls, hotels } from './hits1';
+import { ellys, lifts } from './hits2';
 import { ices } from './ice3d';
 import { islands } from './island3d';
 import { bears, cleos, davids, platos, potatoes } from './tales2';
@@ -616,7 +618,7 @@ function alps(): Act {
 }
 
 const MAKERS: [string, () => Act][] = [['sledge', sledge], ['tomb', tomb], ['grains', grains], ['alps', alps], ['map', atlas3d], ['moai', moai], ['nero', nero], ['pisa', pisa], ['rabbit', rabbits], ['emu', emus],
-  ['lisa', lisas], ['dance', dancers], ['xerxes', xerxes], ['vasa', vasas], ['year', years], ['plato', platos], ['cleo', cleos], ['david', davids], ['potato', potatoes], ['bear', bears], ['island', islands], ['ice', ices]];
+  ['lisa', lisas], ['dance', dancers], ['xerxes', xerxes], ['vasa', vasas], ['year', years], ['plato', platos], ['cleo', cleos], ['david', davids], ['potato', potatoes], ['bear', bears], ['island', islands], ['ice', ices], ['balls', balls], ['hotel', hotels], ['rope', lifts], ['elly', ellys]];
 const made = new Map<string, Act>();
 /** The world of an act, posed for this moment. */
 export function actAt(act: SfAct, t: number, dur: number, scene: ActScene): Act {
