@@ -3,7 +3,7 @@
  * rope. Drawn from the feet at 0,0; a grown man is 400 high. Our own design: round head, thick line, thin limbs.
  */
 export type Ctx2 = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david' | 'skipper' | 'sailor' | 'pilot' | 'persian' | 'gent' | 'you' | 'mailman';
+export type Kit = 'puller' | 'pourer' | 'boss' | 'scholar' | 'soldier' | 'captain' | 'friend' | 'islander' | 'roman' | 'nero' | 'guard' | 'builder' | 'worker' | 'napoleon' | 'digger' | 'queen' | 'king' | 'thinker' | 'caesar' | 'lady' | 'dandy' | 'cavalier' | 'thief' | 'david' | 'skipper' | 'sailor' | 'pilot' | 'persian' | 'gent' | 'you' | 'mailman' | 'granny';
 export type Mood2 = 'calm' | 'strain' | 'smug' | 'shock' | 'happy' | 'bored' | 'angry';
 type P = [number, number];
 export interface Pose2 {
@@ -108,6 +108,7 @@ const LOOKS: Record<Kit, { skin: string[]; body: string; trim: string; arm?: str
   gent: { skin: SKINS.alps, body: '#33405e', trim: '#fff8ea', arm: '#33405e', leg: '#4a4f5c', shoe: '#1c1822' },
   you: { skin: SKINS.alps, body: '#e8663c', trim: '#fff6e0', arm: '#e8663c', leg: '#3f5f95', shoe: '#fff6e8' },
   mailman: { skin: SKINS.alps, body: '#4a86cf', trim: '#ffd23c', arm: '#4a86cf', leg: '#27406e', shoe: '#1c1822' },
+  granny: { skin: SKINS.alps, body: '#8a5fb0', trim: '#f3d9ea', arm: '#8a5fb0', leg: '#f0dcc8', shoe: '#6d3a4a' },
   friend: { skin: SKINS.alps, body: '#3f9a57', trim: '#fff6e0', arm: '#fff6e0', leg: '#8a5a34', shoe: '#40281a' },
 };
 
@@ -326,6 +327,10 @@ function hat(c: Ctx2, p: Pose2, front: boolean) {
     if (style === 3) (fill(c, felt, () => (c.moveTo(-96, -40), c.bezierCurveTo(-112, -132, 60, -142, 92, -56), c.quadraticCurveTo(0, -78, -96, -40))), fill(c, felt, () => (c.moveTo(10, -62), c.quadraticCurveTo(92, -74, 124, -38), c.quadraticCurveTo(60, -46, 8, -44), c.closePath()), 9));
     if (style < 2) fill(c, hair, () => (c.moveTo(28, 28), c.bezierCurveTo(4, 14, -24, 26, -40, 4), c.quadraticCurveTo(-32, 48, 28, 42), c.quadraticCurveTo(86, 48, 96, 4), c.bezierCurveTo(82, 26, 52, 14, 28, 28)), 6);
   }
+  if (kit === 'granny') {
+    fill(c, '#e9e6ee', () => c.arc(-34, -98, 36, 0, TAU));
+    fill(c, '#f6f4f8', () => (c.moveTo(-90, 40), c.bezierCurveTo(-134, -116, 44, -152, 92, -34), c.quadraticCurveTo(44, -66, 4, -58), c.quadraticCurveTo(-52, -44, -64, 38), c.closePath()));
+  }
   if (kit === 'you') fill(c, '#5a3726', () => (c.moveTo(-94, 26), c.bezierCurveTo(-130, -108, 30, -156, 96, -50), c.lineTo(62, -58), c.lineTo(38, -36), c.lineTo(4, -62), c.lineTo(-22, -36), c.quadraticCurveTo(-54, -34, -66, 28), c.closePath()));
   if (kit === 'mailman') {
     fill(c, '#a8622f', () => (c.moveTo(-92, 30), c.quadraticCurveTo(-112, -40, -72, -52), c.lineTo(-62, 28), c.closePath()));
@@ -406,10 +411,11 @@ export function person(c: Ctx2, p: Pose2) {
     if (p.kit === 'roman' || p.kit === 'nero') (fill(c, k.body, () => (c.moveTo(-46, -20), c.lineTo(50, -24), c.lineTo(58, 82), c.quadraticCurveTo(6, 98, -54, 80), c.closePath())), line(c, k.trim, 17, [[-28, -118], [38, -12], [44, 70]]));
     if (p.kit === 'guard') (fill(c, k.trim, () => (c.moveTo(-50, -10), c.lineTo(50, -12), c.lineTo(56, 52), c.lineTo(-54, 52), c.closePath())), line(c, '#8c94a3', 5, [[-34, -84], [42, -86]]), line(c, '#8c94a3', 5, [[-38, -52], [44, -54]]));
     if (p.kit === 'builder') (fill(c, '#6d4526', () => c.rect(-50, -30, 100, 17), 7), fill(c, k.body, () => (c.moveTo(-50, -14), c.lineTo(50, -16), c.lineTo(56, 40), c.lineTo(-54, 40), c.closePath())));
-    if (['queen', 'king', 'thinker', 'caesar', 'lady'].includes(p.kit)) {
+    if (['queen', 'king', 'thinker', 'caesar', 'lady', 'granny'].includes(p.kit)) {
       const [f0, f1] = [p.feet[0][0], p.feet[1][0]].sort((a, b) => a - b);
       fill(c, k.body, () => (c.moveTo(-46, -40), c.lineTo(50, -44), c.lineTo(Math.max(58, f1 * 0.7 + 26), 92 - sink), c.quadraticCurveTo(6, 108 - sink, Math.min(-54, f0 * 0.7 - 22), 92 - sink), c.closePath()));
       if (p.kit === 'lady') fill(c, k.trim, () => (c.moveTo(-14, -40), c.lineTo(44, -42), c.lineTo(48, 74 - sink), c.lineTo(-12, 78 - sink), c.closePath()), 7);
+      else if (p.kit === 'granny') (fill(c, k.trim, () => c.ellipse(6, -118, 48, 20, 0, 0, TAU), 8), [-84, -54].forEach((y) => fill(c, '#fff6ff', () => c.arc(22, y, 6, 0, TAU), 0)));
       else if (p.kit === 'king' || p.kit === 'queen') (fill(c, k.trim, () => c.rect(-48, -46, 98, 18), 7), fill(c, k.trim, () => c.ellipse(4, -118, 46, 19, 0, 0, TAU), 8));
       else line(c, k.trim, 17, [[-28, -118], [38, -12], [44, 70 - sink]]);
     }
@@ -433,7 +439,7 @@ export function person(c: Ctx2, p: Pose2) {
     }
     if (p.kit === 'digger') (fill(c, k.trim, () => c.rect(-50, -28, 100, 17), 7), line(c, k.trim, 9, [[-32, -114], [40, -24]]), fill(c, '#c8a56a', () => c.roundRect(4, -92, 34, 28, 5), 7));
     if (p.kit === 'gent') (fill(c, k.trim, () => (c.moveTo(0, -130), c.lineTo(42, -120), c.lineTo(34, -46), c.lineTo(22, -40), c.closePath()), 7), fill(c, '#d8443c', () => (c.moveTo(14, -122), c.lineTo(36, -118), c.lineTo(28, -76), c.closePath()), 6), [-24, 2].forEach((y) => fill(c, '#f0c33c', () => c.arc(24, y, 5.5, 0, TAU), 0)));
-    if (p.kit === 'you') (line(c, k.trim, 6, [[0, -116], [2, -78]]), line(c, k.trim, 6, [[30, -114], [30, -82]]), fill(c, '#cf5228', () => (c.moveTo(-26, 0), c.lineTo(34, -2), c.lineTo(42, 40), c.lineTo(-34, 42), c.closePath()), 7));
+    if (p.kit === 'you') (line(c, k.trim, 6, [[0, -116], [2, -78]]), line(c, k.trim, 6, [[30, -114], [30, -82]]), fill(c, p.coat ? 'rgb(0 0 0 / 0.16)' : '#cf5228', () => (c.moveTo(-26, 0), c.lineTo(34, -2), c.lineTo(42, 40), c.lineTo(-34, 42), c.closePath()), 7));
     if (p.kit === 'mailman') (line(c, '#8a5a34', 11, [[-34, -116], [40, 20]]), fill(c, '#a8713e', () => c.roundRect(-74, 4, 78, 62, 10), 9), fill(c, '#fffaf0', () => c.roundRect(-60, -14, 34, 26, 3), 6));
     if (p.kit === 'friend') fill(c, k.trim, () => (c.moveTo(8, -130), c.lineTo(42, -120), c.lineTo(38, 10), c.lineTo(20, 10), c.closePath()), 7);
     if (p.kit === 'soldier' || p.kit === 'captain') {

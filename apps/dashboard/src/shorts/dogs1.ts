@@ -7,11 +7,11 @@ import { bits, cheer, fall, framed, gable, paint, panic, room, small, stroll, ta
 import { bone, oval, shape } from './tales2';
 
 type Half = Partial<Pose2>;
-const cam = (a: At, b: At, on: At, to: At = on): Key[] => [[0, a, on], [1, b, to]];
+export const cam = (a: At, b: At, on: At, to: At = on): Key[] => [[0, a, on], [1, b, to]];
 const you = (p: Half = {}): Half => ({ kit: 'you', scarf: true, ...p });
 const post = (p: Half = {}): Half => ({ kit: 'mailman', ...p });
 const pup = (at: At, p: Omit<Dog, 't'>, more: Partial<Who> = {}): Who => ({ at, draw: (c, t) => dog(c, { t, ...p }), tall: p.at === 'lie' ? 0.62 : 1.45, ahead: p.at === 'sit' ? 0.2 : 0.45, ...more });
-const thing = (at: At, draw: (c: Ctx2, t: number) => void, size = 1): Who => ({ at, draw: (c, t) => (c.translate(0, -104), draw(c, t)), size });
+export const thing = (at: At, draw: (c: Ctx2, t: number) => void, size = 1): Who => ({ at, draw: (c, t) => (c.translate(0, -104), draw(c, t)), size });
 export const sock = (c: Ctx2, smelly = true) => {
   shape(c, '#f4f1e8', () => (c.moveTo(-22, -10), c.lineTo(24, -10), c.lineTo(22, 58), c.quadraticCurveTo(76, 62, 80, 88), c.quadraticCurveTo(74, 108, 20, 104), c.quadraticCurveTo(-26, 104, -22, 60), c.closePath()));
   bone(c, '#e0342c', 1, [-18, 12], [20, 12]);
