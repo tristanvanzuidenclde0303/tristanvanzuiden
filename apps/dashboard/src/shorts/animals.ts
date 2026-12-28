@@ -172,3 +172,61 @@ export function emu(c: Ctx2, { n, t, feel = 'smug', run, dip = 0, tall = 0, look
   eyes(c, 6, -14, 22, 19, feel, t + n * 0.77, look, '#4a3d35');
   c.restore();
 }
+
+export interface Dog { t: number; feel?: Feel | 'sad'; at?: 'stand' | 'sit' | 'lie'; /** 1 is two steps; without it the dog stands. */ run?: number; wag?: number; look?: [number, number]; bark?: boolean; /** Head to one side. */ tilt?: number; ears?: number; hold?: (c: Ctx2) => void; medal?: boolean; coat?: [string, string] }
+/** The dog of the house: brown with a white nose, floppy ears and a red collar. */
+export function dog(c: Ctx2, { t, feel = 'calm', at = 'stand', run, wag = 1, look = [0.3, 0], bark, tilt = 0, ears = 0, hold, medal, coat = ['#c98645', '#7d4a28'] }: Dog) {
+  const [fur, dark] = coat;
+  const cream = '#fff1da';
+  const yap = bark ? Math.max(0, Math.sin(t * 13)) : 0;
+  const bob = run === undefined ? 2.5 * Math.sin(t * 3) : 10 * Math.abs(Math.sin(run * TAU));
+  const tail = (x: number, y: number, up: number) => { const a = up + 0.42 * wag * Math.sin(t * 17); limb(c, fur, 21, [[x, y], [x + 46 * Math.cos(a), y + 46 * Math.sin(a)], [x + 82 * Math.cos(a - 0.4), y + 82 * Math.sin(a - 0.4)]]); };
+  let head: [number, number];
+  c.save();
+  c.translate(0, -bob);
+  if (at === 'lie') {
+    head = [104, -58];
+    tail(-138, -34, -2.9);
+    part(c, fur, () => c.ellipse(-30, -50, 122, 48, 0, 0, TAU));
+    part(c, fur, () => c.ellipse(-92, -36, 54, 38, 0, 0, TAU));
+    for (const x of [70, 112]) part(c, cream, () => c.ellipse(x, -12, 44, 14, 0, 0, TAU), 10);
+  } else if (at === 'sit') {
+    head = [40, -258];
+    tail(-92, -22, -2.7);
+    limb(c, dark, 27, [[26, -140], [50, -6]]);
+    part(c, fur, () => c.ellipse(-20, -118, 108, 64, -1.02, 0, TAU));
+    part(c, cream, () => c.ellipse(30, -146, 34, 56, -0.25, 0, TAU), 0);
+    part(c, fur, () => c.ellipse(-46, -46, 60, 47, 0, 0, TAU));
+    part(c, cream, () => c.ellipse(-10, -10, 38, 14, 0, 0, TAU), 9);
+    limb(c, fur, 27, [[14, -136], [28, -6]]);
+    part(c, cream, () => c.ellipse(38, -8, 28, 13, 0, 0, TAU), 9);
+  } else {
+    head = [100, -226];
+    const [front, back] = run === undefined ? [[[0, 0], [0, 0]], [[0, 0], [0, 0]]] : [walk(run % 1, 84, 46), walk((run + 0.55) % 1, 84, 46)];
+    tail(-108, -152, -2.2);
+    const leg = (x: number, [fx, fy]: number[], col: string) => { const f: [number, number] = [x + fx, fy - 10 + bob]; limb(c, col, 27, [[x, -118], joint([x, -118], f, 58, x > 0 ? 1 : -1), f]); part(c, cream, () => c.ellipse(f[0] + 9, f[1] + 1, 23, 12, 0, 0, TAU), 8); };
+    leg(74, front[0], dark); leg(-66, back[0], dark);
+    part(c, fur, () => c.ellipse(-8, -136, 116, 54, -0.06, 0, TAU));
+    part(c, dark, () => c.ellipse(-30, -160, 46, 24, -0.1, 0, TAU), 0);
+    limb(c, fur, 62, [[72, -150], [92, -196]]);
+    leg(50, front[1], fur); leg(-90, back[1], fur);
+  }
+  const lie = at === 'lie';
+  if (!lie) limb(c, '#e0342c', 15, [[head[0] - 42, head[1] + 46], [head[0] - 6, head[1] + 62], [head[0] + 24, head[1] + 56]]);
+  if (medal) { limb(c, '#2f7ac0', 9, [[head[0] - 30, head[1] + 56], [head[0] - 4, head[1] + 104], [head[0] + 20, head[1] + 58]]); part(c, '#ffd23c', () => c.arc(head[0] - 4, head[1] + 122, 29, 0, TAU), 9); part(c, '#b77d12', () => { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const r = i % 2 ? 7 : 17; c.lineTo(head[0] - 4 + Math.cos(a) * r, head[1] + 122 + Math.sin(a) * r); } c.closePath(); }, 0); } else if (!lie) part(c, '#ffd23c', () => c.arc(head[0] - 6, head[1] + 78, 13, 0, TAU), 7);
+  c.translate(...head);
+  c.rotate(tilt - 0.16 * yap + 0.03 * Math.sin(t * 2.3));
+  const ear = (x: number, y: number, s: number) => { c.save(); c.translate(x, y); c.rotate(s * (0.36 + ears * 1.5 + 0.06 * Math.sin(t * 5 + x))); part(c, dark, () => (c.moveTo(-20, -8), c.bezierCurveTo(-40, 40, -30, 88, 0, 90), c.bezierCurveTo(28, 86, 32, 34, 18, -8), c.closePath())); c.restore(); };
+  ear(40, -40, -1);
+  part(c, fur, () => c.ellipse(0, 0, 68, 62, 0, 0, TAU));
+  part(c, cream, () => (c.moveTo(10, -58), c.quadraticCurveTo(34, -30, 26, 0), c.lineTo(8, 0), c.quadraticCurveTo(12, -30, 2, -60), c.closePath()), 0);
+  if (yap > 0.1 || feel === 'happy') { part(c, '#6d1626', () => c.ellipse(40, 42 + 12 * yap, 25, 12 + 16 * yap, 0.1, 0, TAU), 9); part(c, '#ff7f92', () => c.ellipse(44, 52 + 16 * yap, 14, feel === 'happy' ? 17 : 8, 0.1, 0, TAU), 5); }
+  part(c, cream, () => c.ellipse(42, 21 - 7 * yap, 47, 28, 0.05, 0, TAU));
+  part(c, INK, () => c.ellipse(74, 5 - 9 * yap, 18, 13, 0.1, 0, TAU), 0);
+  part(c, '#ffffff', () => c.ellipse(78, 0 - 9 * yap, 5, 3, 0, 0, TAU), 0);
+  eyes(c, 14, -17, 24, 19, feel === 'sad' ? 'calm' : feel, t, feel === 'sad' ? [look[0], 0.5] : look, fur);
+  if (feel === 'sad') for (const s of [-1, 1]) { c.beginPath(); c.moveTo(14 + s * 14, -52); c.lineTo(14 + s * 42, -40); c.lineWidth = 9; c.lineCap = 'round'; c.strokeStyle = INK; c.stroke(); }
+  ear(-40, -34, 1);
+  if (hold) (c.translate(66, 40), hold(c));
+  c.restore();
+}
