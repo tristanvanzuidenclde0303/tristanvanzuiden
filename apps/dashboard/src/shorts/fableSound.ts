@@ -9,7 +9,7 @@ const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 const SAD = [[57, 60, 64], [53, 57, 60], [48, 55, 64], [55, 59, 62]];
 const GLAD = [[53, 57, 60, 65], [55, 59, 62, 67], [57, 60, 64, 69], [48, 55, 64, 72]];
 
-export async function sound(f: Fable, beat = 0.75): Promise<AudioBuffer> {
+export async function sound(f: Fable, beat = f.fun ? 0.5 : 0.75): Promise<AudioBuffer> {
   const a = new OfflineAudioContext(2, Math.ceil(f.dur * RATE), RATE);
   const out = new DynamicsCompressorNode(a, { threshold: -14, ratio: 4, attack: 0.004, release: 0.2 });
   out.connect(a.destination);
@@ -64,7 +64,26 @@ export async function sound(f: Fable, beat = 0.75): Promise<AudioBuffer> {
   const bar = beat * 4;
   // The bars count back from the turn, so the new chord falls exactly on it.
   const first = lift - Math.ceil(lift / bar) * bar;
-  for (let i = 0; first + i * bar < f.dur; i++) {
+  // The playful tune: short wooden notes over a walking bass; after the turn everything joins in.
+  const FUN = [[60, 64, 67, 71], [57, 60, 64, 67], [65, 69, 72, 76], [55, 59, 62, 65]];
+  if (f.fun) for (let i = 0; first + i * bar < f.dur; i++) {
+    const at = first + i * bar;
+    const after = at >= lift - 0.01;
+    const hush = !after && at + bar > lift - 0.01;
+    const n = FUN[(after ? Math.round((at - lift) / bar) : i + 8) % 4];
+    for (let b = 0; b < 8; b++) {
+      const u = at + (b * beat) / 2;
+      if (u < 0 || (hush && b > 1)) continue;
+      const wood = (note: number, loud: number) => { tone(u, note, 0.34, loud, 'sine', 0.002, 5200); tone(u, note + 24, 0.09, loud * 0.35, 'sine', 0.001); };
+      if ([0, 2, 3, 5, 6].includes(b)) wood(n[[0, 0, 2, 1, 0, 3, 2, 0][b]] + 12, after ? 0.15 : 0.1);
+      if (after) wood(n[(b * 3) % 4] + 24, 0.05);
+      if (b === 0 || b === 3 || b === 6) tone(u, n[0] - 24 + (b === 6 ? 7 : 0), 0.3, after ? 0.3 : 0.2, 'triangle', 0.004, 700);
+      if (b % 4 === 0) kick(u, after ? 0.5 : 0.26);
+      if (after && b % 4 === 2) air(u, 0.12, 2200, 1600, 0.2, 0.7);
+      air(u + (b % 2 ? 0.02 : 0), 0.035, 9000, 8000, b % 2 ? 0.05 : 0.025, 0.9);
+    }
+  }
+  else for (let i = 0; first + i * bar < f.dur; i++) {
     const at = first + i * bar;
     const after = at >= lift - 0.01;
     const chord = (after ? GLAD : SAD)[(after ? Math.round((at - lift) / bar) : i) % 4];

@@ -413,4 +413,4 @@ export const frame = (c: C2, dark = 0.5) => {
 export const flash = (c: C2, k: number, col = '255 246 214') => { if (k <= 0) return; c.fillStyle = `rgb(${col} / ${clamp(k)})`; c.fillRect(0, 0, W, H); };
 
 export type Cue = [at: number, sound: string, loud?: number];
-export interface Fable { dur: number; /** The moment the story turns. */ lift?: number; cues: Cue[]; draw(t: number, c: C2): void }
+export interface Fable { dur: number; /** The moment the story turns. */ lift?: number; cues: Cue[]; /** A light, playful tune instead of the slow piano. */ fun?: boolean; /** Where the words of the narrator are on the picture. */ capY?: number; draw(t: number, c: C2): void }
