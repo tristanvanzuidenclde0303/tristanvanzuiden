@@ -32,6 +32,8 @@ export interface Pose2 {
   wide?: boolean;
   /** So angry that the face turns purple and steam comes out, 0 to 1. */
   rage?: number;
+  /** The figure is mirrored: the sun then stands on its other side. */
+  flip?: boolean;
   /** The hat is gone. */
   bare?: boolean;
 }
@@ -145,13 +147,8 @@ function face(c: Ctx2, p: Pose2) {
     c.save();
     c.translate(26 + s * 33, brow[1] - (mood === 'smug' && s > 0 ? 12 : 0));
     c.rotate(brow[0] * -s);
-    c.beginPath();
-    c.moveTo(-19, 0);
-    c.lineTo(19, 0);
-    c.lineWidth = 11;
-    c.lineCap = 'round';
-    c.strokeStyle = INK;
-    c.stroke();
+    // A wedge, heavy above the nose.
+    fill(c, INK, () => (c.moveTo(s * 22, -1), c.lineTo(-s * 21, -8), c.lineTo(-s * 21, 8), c.closePath()), 5);
     c.restore();
   }
   const open = p.mouth ?? 0;
@@ -395,7 +392,7 @@ export function person(c: Ctx2, p: Pose2) {
   c.beginPath();
   torso();
   c.clip();
-  fill(c, 'rgb(40 10 40 / 0.2)', () => c.rect(-70, -150, 46, 200), 0);
+  fill(c, 'rgb(40 10 40 / 0.2)', () => c.rect(p.flip ? -70 : 20, -150, 46, 200), 0);
   c.restore();
   if (bare) {
     fill(c, k.body, () => (c.moveTo(-50, -26), c.lineTo(52, -30), c.lineTo(66, 58), c.quadraticCurveTo(8, 76, -58, 56), c.closePath()));
@@ -457,7 +454,15 @@ export function person(c: Ctx2, p: Pose2) {
   c.rotate(lean * 0.35 + (p.nod ?? 0));
   hat(c, p, false);
   fill(c, skin, () => c.ellipse(0, 0, 92, 88, 0, 0, TAU));
-  fill(c, 'rgb(60 10 40 / 0.13)', () => (c.arc(0, 0, 85, 1.7, 4.5), c.quadraticCurveTo(-40, 0, -10, 84)), 0);
+  // Round like a ball: light in the middle, warm shade towards the side away from the sun.
+  const sun = p.flip ? 1 : -1;
+  const ball = c.createRadialGradient(sun * 30, -26, 44, sun * 18, -14, 118);
+  ball.addColorStop(0, 'rgb(120 52 34 / 0)');
+  ball.addColorStop(1, 'rgb(120 52 34 / 0.34)');
+  c.beginPath();
+  c.ellipse(0, 0, 87, 83, 0, 0, TAU);
+  c.fillStyle = ball;
+  c.fill();
   fill(c, 'rgb(240 80 90 / 0.28)', () => (c.ellipse(-18, 34, 15, 9, 0, 0, TAU), c.moveTo(88, 32), c.ellipse(73, 32, 13, 9, 0, 0, TAU)), 0);
   hat(c, p, true);
   face(c, p);

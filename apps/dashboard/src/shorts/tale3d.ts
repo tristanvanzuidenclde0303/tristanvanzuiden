@@ -20,8 +20,14 @@ const INK = '#0d0a14';
 const WHIP = 0.2;
 const TALL: Partial<Record<Kit, number>> = { king: 2.24, guard: 2.16, caesar: 1.98, cavalier: 2, soldier: 2.05, captain: 2.05, napoleon: 2.1, worker: 2, skipper: 2.12, sailor: 2.1, pilot: 1.98, persian: 2.08, gent: 2.3, you: 2, mailman: 2.08 };
 
+/** Low and from the side, so everything throws a long shadow across the picture. */
+const LOW: At = [-12, 9, 5];
+const SUN = '#ffe2b0';
+/** Throws a shadow, is never seen. */
+const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
 function makeStage(floor: [string, Parameters<typeof mat>[1]]) {
-  const w = world({ sun: '#fff0d0', power: 4.2, from: [-8, 13, 11], sky: '#dcebff', floor: '#c9a070', fill: 1.9, fog: ['#dfeefa', 40, 125] });
+  const w = world({ sun: SUN, power: 5.4, from: LOW, sky: '#cbdaf2', floor: '#c4946a', fill: 1.65, fog: ['#dfeefa', 40, 125] });
   const sky = backdrop(w.scene);
   const land = ground(w.scene, mat(floor[0], floor[1], 1));
   land.scale.set(3, 1, 3);
@@ -31,7 +37,12 @@ function makeStage(floor: [string, Parameters<typeof mat>[1]]) {
     if (!groups.has(name)) { const g = new G3(); w.scene.add(g); groups.set(name, g); }
     return groups.get(name)!;
   };
-  return { ...w, sky, land, groups, part };
+  // A tree outside the picture that breaks up the empty ground in front.
+  const leaves = new G3();
+  for (let i = 0; i < 34; i++) put(leaves, new SphereGeometry(0.14 + (i % 4) * 0.09, 10, 8), unseen, [((i * 0.618) % 1) * 8 - 4, 0.5 * Math.sin(i * 2.3), ((i * 0.37) % 1) * 2.6]);
+  leaves.position.set(LOW[0] * 0.75, LOW[1] * 0.75, LOW[2] * 0.75 + 2.9);
+  w.scene.add(leaves);
+  return { ...w, sky, land, groups, part, leaves };
 }
 
 export function tale(floor: [string, Parameters<typeof mat>[1]], build: (s: Stage) => Record<string, Shot>): Act {
@@ -71,9 +82,11 @@ export function tale(floor: [string, Parameters<typeof mat>[1]], build: (s: Stag
       this.look(t);
       s.groups.forEach((g, name) => (g.visible = !!q.show?.includes(name)));
       s.sky.position.set(s.cam.position.x, s.sky.position.y, 0);
-      s.sun.color.set(dark ? '#8ea6ff' : '#fff0d0');
-      s.sun.intensity = dark ? 1.5 : 4.2;
-      s.fill.intensity = dark ? 0.85 : 1.9;
+      s.sun.color.set(dark ? '#8ea6ff' : SUN);
+      s.leaves.visible = !dark && ![...s.groups.values()].some((g) => g.visible && g.userData.room);
+      s.leaves.rotation.z = 0.03 * Math.sin(t * 1.3);
+      s.sun.intensity = dark ? 1.7 : 5.4;
+      s.fill.intensity = dark ? 0.75 : 1.65;
       lamp.intensity = dark ? 26 : 0;
       (s.sky.material as MeshBasicMaterial).color.set(dark ? '#27306b' : '#ffffff');
       s.scene.fog!.color.copy(dark ? fog.dark : fog.day);
@@ -100,9 +113,9 @@ export function tale(floor: [string, Parameters<typeof mat>[1]], build: (s: Stag
         turnTo(c.mesh, s.cam);
         c.mesh.rotation.z = tilt;
         c.mesh.scale.set(left ? -size : size, size, 1);
-        (c.mesh.material as MeshBasicMaterial).color.setScalar(dark ? 0.86 : 1.28);
-        const full = { mood: 'calm', feet: [[-28, 0], [28, 0]], hands: [[-30, 74], [40, 74]], t: t + i, wide: true, ...pose } as Pose2;
-        c.draw((x) => (draw ? draw(x, t) : lie ? lying(x, () => person(x, full)) : person(x, full)));
+        (c.mesh.material as MeshBasicMaterial).color.setScalar(dark ? 0.86 : 1.24);
+        const full = { flip: left, mood: 'calm', feet: [[-28, 0], [28, 0]], hands: [[-30, 74], [40, 74]], t: t + i, wide: true, ...pose } as Pose2;
+        c.draw((x) => (draw ? draw(x, t) : lie ? lying(x, () => person(x, full)) : person(x, full)), left);
         const key = `${act}${i}${text}`;
         if (text) {
           if (!since.has(key) || since.get(key)! > t) since.set(key, t);
@@ -234,7 +247,12 @@ export const pillar = (to: Object3D, at: At, h = 5, col = '#f4ecdc') => {
 export function room(to: Object3D, wall: string, floor: [string, Parameters<typeof mat>[1]], trim = '#e2b13c') {
   box(to, 13, 0.1, 15, mat(...floor), [0, -0.04, -1.5]);
   box(to, 13, 7.5, 0.3, mat(wall, 'plaster'), [0, 0, -4.6]);
-  for (const x of [-4.6, 4.6]) box(to, 0.3, 7.5, 15, mat(wall, 'plaster'), [x, 0, -1]);
+  // The low sun comes in through a big window on the left, just outside the picture.
+  to.userData.room = true;
+  for (const x of [-4.6, 4.6]) box(to, 0.3, 7.5, 15, mat(wall, 'plaster'), [x, 0, -1], x > 0);
+  for (const [w, y, z] of [[15, 0, -1], [15, 6.4, -1]]) box(to, 0.1, y ? 3 : 0.7, w, unseen, [-4.6, y, z]);
+  for (const [w, z] of [[1.5, -4], [0.16, -2.2], [1.3, -0.4], [0.16, 1.4], [3, 4.6]]) box(to, 0.1, 7, w, unseen, [-4.6, 0, z]);
+  box(to, 0.1, 0.16, 15, unseen, [-4.6, 3.6, -1]);
   for (const y of [0, 4.9]) box(to, 13, 0.22, 0.12, mat(trim, undefined, 0.5, 0.2), [0, y, -4.4]);
 }
 export const paint = (to: Object3D, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, at: At, px = 400) => {

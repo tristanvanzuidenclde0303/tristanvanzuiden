@@ -42,13 +42,29 @@ export class Card {
     to.add(m);
     return m;
   }
-  draw(what: (c: Ctx2) => void) {
+  /** `flip` when the card is mirrored, so light and thick lines still follow the sun, which stands on the left. */
+  draw(what: (c: Ctx2) => void, flip = false) {
     const c = this.c;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, 4000, 4000);
     c.scale(this.res, this.res);
     c.translate(-this.area[0], -this.area[1]);
     what(c);
+    c.save();
+    // Warm light on the side of the sun, warm shade on the other.
+    const g = c.createLinearGradient(flip ? 120 : -120, 0, flip ? -120 : 120, 0);
+    for (const [at, col] of [[0, 'rgb(255 214 140 / 0.16)'], [0.42, 'rgb(255 214 140 / 0)'], [0.55, 'rgb(74 34 40 / 0)'], [1, 'rgb(74 34 40 / 0.24)']] as const) g.addColorStop(at, col);
+    c.globalCompositeOperation = 'source-atop';
+    c.fillStyle = g;
+    c.fillRect(...this.area);
+    // An outline that is heavier at the bottom right, as if drawn by hand.
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'destination-over';
+    c.shadowColor = '#0d0a14';
+    c.shadowOffsetX = (flip ? -5 : 5) * this.res;
+    c.shadowOffsetY = 5 * this.res;
+    c.drawImage(c.canvas, 0, 0);
+    c.restore();
     this.map.needsUpdate = true;
   }
 }
@@ -103,8 +119,8 @@ export function world(l: Sunny) {
   const cam = new PerspectiveCamera(40, SF_WIDTH / SF_HEIGHT, 0.3, 140);
   const sun = new DirectionalLight(l.sun, l.power);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 0.5, far: 70 });
+  sun.shadow.mapSize.set(4096, 4096);
+  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 0.5, far: 80 });
   sun.shadow.normalBias = 0.04;
   sun.shadow.bias = -0.0004;
   const fill = new HemisphereLight(l.sky, l.floor, l.fill);
