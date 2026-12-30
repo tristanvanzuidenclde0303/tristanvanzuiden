@@ -1,6 +1,6 @@
 import { Vector3, type Mesh } from 'three';
 import { clamp, flash, frame, label, pop, rnd, shot, W, World, type C2, type Fable, type V } from './fable';
-import { confetti, counter, countries, DAY, land, nameAt, nr, plate, title, YELLOW, type Land } from './globe';
+import { back, box, confetti, counter, countries, DAY, DEG, land, nameAt, nr, plate, title, YELLOW, type Land } from './globe';
 import { stage } from './globeScale';
 
 const GREEN = '#8dffb0';
@@ -187,6 +187,117 @@ export function bangla(): Fable {
       }
       confetti(c, t, TIP + 0.3, rnd);
       flash(c, Math.max(0, t > TIP ? 0.5 - (t - TIP) * 3 : 0, t > HIT ? 0.35 - (t - HIT) * 3 : 0));
+    },
+  };
+}
+
+const AFRICA = 'dz ao bj bw bf bi cv cm cf td km cg cd ci dj eg gq er sz et ga gm gh gn gw ke ls lr ly mg mw ml mr mu ma mz na ne ng rw st sn sc sl so za ss sd tz tg tn ug zm zw'.split(' ');
+/** Flat map around the middle of Africa, in kilometres; surfaces stay true. */
+const flat = ([lon, lat]: number[]) => {
+  const [a, b, l] = [2 * DEG, lat * DEG, (lon - 18) * DEG];
+  const k = 6371 * Math.sqrt(2 / (1 + Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos(l)));
+  return [k * Math.cos(b) * Math.sin(l), k * (Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(l))];
+};
+
+/** India against the 54 countries of Africa, heaviest first. After 33 they are 3 million short; Togo tips it. */
+export function africa(): Fable {
+  const w = new World();
+  const { lean, left, right, R } = stage(w);
+  const K = 0.00049;
+  const india = land('in');
+  const pile = AFRICA.map(land).sort((a, b) => b.pop - a.pop);
+  const N = pile.findIndex((_, i) => people(pile.slice(0, i + 1)) > india.pop) + 1;
+  const [ten, thirty, last] = [10, 30, N - 1];
+  const at = (i: number) => i < 3 ? 6.55 + i * 0.75 : i < ten ? 8.75 + (i - 3) * 0.22 : i < 20 ? 11 + (i - ten) * 0.115 : i < thirty ? 12.7 + (i - 20) * 0.08 : i < last ? 14.4 + (i - thirty) * 0.65 : i === last ? 20.15 : 21.7 + (i - N) * 0.075;
+  const TIP = at(last) + 0.42;
+  const size = (l: Land) => plate(l, { k: K, thick: 0.2, rim: '#fff4dc' });
+  const mi = size(india);
+  left.add(mi);
+  const all = pile.map((l, i) => {
+    const m = plate(l, { thick: 0.17, rim: i % 2 ? '#fff4dc' : '#f0dcb4' });
+    const b = box(l);
+    const [p, q] = [flat(back(l, b.x, b.y)), flat(back(l, b.x + 60, b.y))];
+    const u = Math.min(1, i / N);
+    const a = i * 2.39996 + 1.2;
+    const r = (0.35 + 0.65 * rnd(i + 3)) * (R - 0.75) * (1 - u * 0.6);
+    m.userData = {
+      map: [p[0] * K, p[1] * K], turn: Math.atan2(q[1] - p[1], q[0] - p[0]), k: Math.sqrt(l.S) * K, big: 1.6 * Math.max(0.03, l.pop / 340e6) ** 0.34,
+      rest: [Math.cos(a) * r, 0.5 + u * 2.7 + Math.max(0, i - last) * 0.012, Math.sin(a) * r * 0.8], lie: [-0.75 + (rnd(i + 5) - 0.5) * 0.4, (rnd(i + 6) - 0.5) * 0.5, (rnd(i + 7) - 0.5) * 0.5],
+    };
+    right.add(m);
+    return m;
+  });
+  const OFF = 5.25;
+  const cues: Fable['cues'] = [[0.25, 'thud', 1.3], [2.5, 'hit', 0.7], [OFF, 'whoosh'], [OFF + 0.75, 'thud', 1.2], ...pile.slice(0, N).map((_, i): [number, string, number] => [at(i) + 0.42, i < 3 || i >= last ? 'thud' : 'pop', i < 3 ? 1 : 0.6]), [16.9, 'rise', 0.8], [at(last) - 0.3, 'whoosh'], [TIP, 'thud', 1.4], [TIP + 0.35, 'give'], [21.7, 'whoosh', 0.8], [24.7, 'end']];
+  return {
+    dur: 27.5, lift: TIP + 0.3, cues, fun: true, capY: 1540,
+    draw(t: number, c: C2) {
+      const n = pile.filter((_, i) => t >= at(i) + 0.42).length;
+      const sum = people(pile.slice(0, n));
+      let tilt: number;
+      if (t < OFF + 0.35) tilt = 0.11 * Math.sin(t * 3.4) * Math.exp(-t * 0.3);
+      else if (t < TIP) tilt = swing(t - OFF - 0.35, 0, 0.31) * (1 - (sum / india.pop) ** 4 * 0.88);
+      else tilt = swing(t - TIP, 0.04, -0.3);
+      // So close that the scale cannot make up its mind.
+      if (t > 16.9 && t < TIP) tilt += 0.03 * Math.sin((t - 16.9) * 5);
+      lean(tilt, t);
+      const [lp, rp] = [left.position, right.position];
+      const d = clamp(t / 0.25);
+      mi.position.set(0, (mi.userData.h as number) / 2 + 0.14 + (1 - d * d) * 1.2, 0.6);
+      mi.rotation.set(-0.08, Math.sin(t * 0.8) * 0.05, 0);
+      const s = 1 + 0.45 * clamp((t - OFF) / 0.6);
+      mi.scale.setScalar(s);
+      mi.position.y += ((s - 1) * (mi.userData.h as number)) / 2;
+      all.forEach((m, i) => {
+        const x = m.userData as { map: number[]; turn: number; k: number; big: number; rest: V; lie: V };
+        if (t < OFF + 0.9) {
+          // The whole continent, still in one piece; then every country shoots up.
+          const u = Math.max(0, t - OFF - rnd(i + 11) * 0.22);
+          m.visible = u < 0.62;
+          m.scale.set(x.k, x.k, 1.2);
+          m.position.set(x.map[0] - 0.4 + u * (rnd(i + 2) - 0.5) * 5, 2.2 + x.map[1] + (1 - d * d) * 1.2 + u * 5 + u * u * 26, 1.15);
+          m.rotation.set(-u * 2, u * 3 * (rnd(i + 4) - 0.5), x.turn);
+        } else {
+          m.scale.setScalar(x.big * (i === last ? 1.2 : 1));
+          if (i !== last) return fall(m, t, at(i), x.rest, x.lie);
+          // Togo hangs above the pile for a moment, then drops on top.
+          fall(m, t, at(i), [0.1, 3.2, 0.9], [-0.25, 0, 0.1], 1.05);
+          m.visible = t > 19.55;
+          m.rotation.y = 0;
+        }
+      });
+
+      if (t < 2.4) shot(w.cam, t / 2.4, [0.1, 5.7, 24], [0.2, 5.6, 23], [0.1, 4.7, 0], [0.15, 4.7, 0], 42, t > 0.25 && t < 0.6 ? 0.09 : 0, t);
+      else if (t < 6.3) shot(w.cam, (t - 2.4) / 3.9, [0.2, 5.6, 23], [0.1, 5.8, 23.6], [0.15, 4.7, 0], [0.1, 4.7, 0], 42, t > OFF + 0.35 && t < OFF + 0.7 ? 0.1 : 0, t);
+      else if (t < 9) shot(w.cam, (t - 6.3) / 2.7, [5.4, 9.4, 15], [5, 8.8, 13.6], [near(1.4, rp.x), rp.y + 0.8, 0], [near(1.8, rp.x), rp.y + 0.9, 0], 43);
+      else if (t < 12) shot(w.cam, (t - 9) / 3, [0.4, 6.8, 23.6], [0, 6.4, 22.4], [0, 4.8, 0], [0, 4.7, 0], 41);
+      else if (t < 16) shot(w.cam, (t - 12) / 4, [-2.4, 6.8, 23], [1.6, 6.6, 23], [0, 4.7, 0], [0.3, 4.6, 0], 42);
+      else if (t < 19.6) shot(w.cam, (t - 16) / 3.6, [0.2, 6, 24.4], [0.2, 5.6, 23], [0.15, 4.4, 0], [0.15, 4.4, 0], 41);
+      else if (t < TIP) shot(w.cam, (t - 19.6) / (TIP - 19.6), [4.4, 7.6, 11], [4.3, 7.4, 10.2], [rp.x, rp.y + 3, 0], [rp.x, rp.y + 2.9, 0], 44);
+      else if (t < 24.5) shot(w.cam, (t - TIP) / (24.5 - TIP), [0.6, 6.2, 22.8], [0, 6, 21.6], [0, 4.5, 0], [0, 4.5, 0], 42, t < TIP + 0.35 ? 0.14 : 0, t);
+      else shot(w.cam, (t - 24.5) / 3, [-1.2, 6, 21.6], [1, 5.8, 20.6], [0, 4.5, 0], [0, 4.5, 0], 42);
+      w.light(DAY, DAY, 0, [0, 4, 0], [7, 15, 10]);
+      w.cast.begin();
+      w.cast.end();
+      c.drawImage(w.render(), 0, 0);
+      frame(c, 0.28);
+
+      const name = (p: Vector3, a: string, px: number, col?: string) => { const q = w.spot(p); if (q.seen) nameAt(c, q.x, q.y, a, px, col); };
+      const under = (p: Vector3, a: string, b: string, col = '#ffe9a8') => { name(new Vector3(p.x, p.y - 0.75, 1), a, 56); name(new Vector3(p.x, p.y - 1.25, 1), b, 40, col); };
+      title(c, t, 2.4, 'INDIA VS', 'ALL OF AFRICA', 300);
+      const close = (t >= 6.3 && t < 9) || (t >= 19.6 && t < TIP);
+      if (!close) {
+        under(lp, 'INDIA', t < 2.4 ? '' : t < OFF ? '3.3M KM²' : nr(india.pop));
+        under(rp, 'AFRICA', t < 2.4 ? '' : t < OFF ? '30M KM²' : n ? nr(sum) : '', t > TIP ? GREEN : '#ffe9a8');
+      }
+      if (t > 2.6 && t < OFF) { label(c, '9x MORE LAND', W / 2, 330, 100 * (0.7 + 0.3 * pop(t, 2.6, 2.9)), YELLOW); if (t > 3.9) label(c, 'BUT WE COUNT PEOPLE', W / 2, 440, 58 * (0.7 + 0.3 * pop(t, 3.9, 4.2)), '#ffffff'); }
+      if (t >= OFF + 0.2) counter(c, String(n), n === 1 ? 'COUNTRY' : 'COUNTRIES', 260, t > TIP ? YELLOW : '#ffffff', W / 2, 150 * (t > TIP ? 1 + 0.25 * (1 - pop(t, TIP, TIP + 0.5)) : 1));
+      if (t > 17.2 && t < 19.6) label(c, `${((india.pop - sum) / 1e6).toFixed(0)} MILLION SHORT`, W / 2, 505, 80 * (0.7 + 0.3 * pop(t, 17.2, 17.5)), RED);
+      if (t > 23.3 && t < 24.5) label(c, `+${nr((sum - india.pop) / 1e6)} MILLION`, W / 2, 505, 80 * (0.7 + 0.3 * pop(t, 23.3, 23.6)), GREEN);
+      pile.slice(0, N).forEach((l, i) => { const u = t - at(i); const star = i === last; if (u > (star ? -0.6 : 0.05) && u < (star ? 1.6 : i < 3 ? 0.75 : i < thirty ? 0.2 : 0.3)) name(all[i].getWorldPosition(new Vector3()).add(new Vector3(0, 0.9, 0.3)), l.name.toUpperCase(), star ? 104 : i < 3 ? 76 : 60, star ? YELLOW : '#ffffff'); });
+      if (t > 24.5) label(c, 'WHERE ARE YOU FROM?', W / 2, 505, 78 * (0.7 + 0.3 * pop(t, 24.5, 24.8)), YELLOW);
+      confetti(c, t, TIP + 0.3, rnd);
+      flash(c, t > TIP ? Math.max(0, 0.5 - (t - TIP) * 3) : 0);
     },
   };
 }
