@@ -59,6 +59,13 @@ return s.clone().applyAxisAngle(axis, a).addScaledVector(axis, (lap - (Math.floo
       for (const m of made) {
         const on = m === p;
         m.tube.visible = m.head.visible = on && t >= m.go && m.km > 100;
+        // The race starts in the first picture: three ropes already run.
+        if (t < 2.6 && ['gb', 'us', 'ca'].includes(m.id)) {
+          const k = Math.min(1, ((0.12 + t * 0.3) * ROUND * 0.6) / m.km);
+          m.tube.visible = m.head.visible = true;
+          m.tube.geometry.setDrawRange(0, Math.floor((m.n * k) / 48) * 48);
+          m.head.position.copy(m.place(m.total * k));
+        }
         m.flag.visible = on || (t < 2.6 && m.id !== 'mc');
         m.flag.material.opacity = on ? ramp(t, m.a, m.a + 0.25) : 1;
         if (!on) continue;
@@ -86,7 +93,7 @@ return s.clone().applyAxisAngle(axis, a).addScaledVector(axis, (lap - (Math.floo
       c.drawImage(w.render(), 0, 0);
       frame(c, 0.3);
 
-      title(c, t, 2.6, 'EVERY COAST,', 'PULLED STRAIGHT', 290);
+      title(c, t, 2.6, 'WHOSE COAST IS', 'THE LONGEST?', 290);
       if (p) {
         counter(c, `${nr(p.km > 100 ? km : t > p.go ? 4 : 0)} KM`, p.name, 270, t >= p.full ? YELLOW : '#ffffff', W / 2, 136);
         const laps = Math.floor(km / ROUND);

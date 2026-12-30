@@ -92,7 +92,7 @@ export function year(): Fable {
       spots.forEach(([a, b, from, n], i) => burst(a, b, from, n, i * 7 + 1, i > 7 ? 0.8 : 1.1));
       c.restore();
 
-      title(c, t, 2.5, 'NEW YEAR TAKES', '26 HOURS', 290);
+      title(c, t, 2.5, 'WHO GETS NEW YEAR', '12 TIMES?', 290);
       if (t >= 2.6 && !fr) { const m = Math.round(h * 60); counter(c, `+${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, 'HOURS AFTER THE FIRST', 270, t > 24 ? YELLOW : '#ffffff', W / 2, 138); }
       const tag = (from: number, to: number, a: number, b: number, s: string, px = 84, col = '#ffffff', dy = 150) => { if (t < from || t > to) return; const q = w.spot(onBall(a, b, R)); if (q.seen) nameAt(c, q.x, q.y - dy, s, px * (0.6 + 0.4 * pop(t, from, from + 0.25)), col, 520); };
       tag(2.9, 5.95, -157, 1.9, 'KIRIBATI', 104, YELLOW);

@@ -92,7 +92,7 @@ export function pluto(): Fable {
       shot(w.cam, 1, eye, eye, [0, 0, 0], [0, -0.15, 0], 38, hit ? 0.1 : 0, t);
       let share = 0;
       let now: (typeof tries)[0] | undefined;
-      for (const x of tries) {
+      for (const [i, x] of tries.entries()) {
         const on = t >= x.a && t < x.b;
         const u = clamp((t - x.a) / (x.hit - x.a));
         x.fly.visible = on && t < x.hit + 0.12;
@@ -100,6 +100,13 @@ export function pluto(): Fable {
         x.fly.position.copy(from.lerp(front.clone().multiplyScalar(R + 0.1), u * u));
         x.fly.scale.setScalar(mix(1.7, 2.6, u));
         x.fly.rotation.set((1 - u) * 0.5 - 0.12, Math.sin((1 - u) * 5) * 0.5, (1 - u) * 0.4);
+        // The three candidates wait in front of Pluto in the first picture.
+        if (t < 3.1) {
+          x.fly.visible = true;
+          x.fly.position.set((i - 1) * 1.1, -1.25 - 5 * ramp(t, 2.5, 3.1) + Math.sin(t * 3 + i) * 0.05, 4.4);
+          x.fly.scale.setScalar(0.62);
+          x.fly.rotation.set(-0.1, Math.sin(t * 2 + i) * 0.15, 0);
+        }
         const k = clamp((t - x.hit) / (x.full - x.hit));
         const s = on ? (x.area / PLUTO) * (1 - (1 - k) ** 2.4) : 0;
         x.cap(s, front, up, x.id === 'ru' ? 0.05 : 0.1);

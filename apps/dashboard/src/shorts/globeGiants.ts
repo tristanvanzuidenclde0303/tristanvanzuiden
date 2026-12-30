@@ -148,7 +148,10 @@ export function bangla(): Fable {
       // The hit throws Russia up a little; later it leaves the pan.
       if (t > HIT) { const u = t - HIT; mr.position.y += Math.max(0, 5.4 * u - 9 * u * u); mr.rotation.z = Math.max(0, 0.6 - u) * Math.sin(u * 9) * 0.5; }
       if (t > 5.6) { const u = t - 5.6; mr.position.x -= u * 9; mr.position.y += u * 5 - u * u * 6; mr.rotation.z += u * 4; mr.visible = u < 1.3; } else mr.visible = true;
-      fall(mb, t, 2.03, [0, low(mb), 0.4], [-0.1, 0, 0], 6);
+      fall(mb, t, 2.03, [0, low(mb), 0.4], [-0.1, 0, 0], 1.4);
+      // Both rivals are in the first picture: Bangladesh hangs above its pan until it drops.
+      mb.visible = true;
+      mb.rotation.y = 0;
       all.forEach((m, i) => fall(m, t, at[i], spots[i], [-0.08, (i % 2 ? 1 : -1) * 0.06, 0]));
 
       if (t < HIT) shot(w.cam, t / HIT, [-0.6, 5.8, 21], [0, 5.7, 22], [-0.8, 4.7, 0], [0, 4.6, 0], 42, t > 0.25 && t < 0.6 ? 0.1 : 0, t);
@@ -169,13 +172,13 @@ export function bangla(): Fable {
       title(c, t, 2.4, 'RUSSIA VS', 'BANGLADESH', 300);
       if (t < 5.6) under(lp, 'RUSSIA', t > HIT ? nr(ru.pop) : '');
       else if (n && t < 21.6) under(lp, n === 1 ? 'CANADA' : `${n} GIANTS`, nr(sum), t > TIP ? GREEN : '#ffe9a8');
-      if (t > 1.9 && t < 21.6) under(rp, 'BANGLADESH', t > HIT ? nr(bd.pop) : '');
+      if (t < 21.6) under(rp, 'BANGLADESH', t > HIT ? nr(bd.pop) : '');
       if (t > 3 && t < 5.6) { label(c, `+${nr((bd.pop - ru.pop) / 1e6)} MILLION`, W / 2, 330, 104 * (0.7 + 0.3 * pop(t, 3, 3.3)), YELLOW); label(c, `${Math.round(ru.area / bd.area)} TIMES SMALLER`, W / 2, 440, 54, '#ffffff'); }
       if (t >= 6.2 && t < 21.6) counter(c, String(n), n === 1 ? 'GIANT' : 'GIANTS', 260, t > TIP ? YELLOW : '#ffffff', W / 2, 150 * (t > TIP ? 1 + 0.25 * (1 - pop(t, TIP, TIP + 0.5)) : 1));
       if (t > 15.3 && t < 16.4) label(c, `${nr((bd.pop - sum) / 1e6)} MILLION SHORT`, W / 2, 505, 72 * (0.7 + 0.3 * pop(t, 15.3, 15.6)), RED);
       team.forEach((l, i) => { const u = t - at[i]; if (u > 0.05 && u < 1.5) name(all[i].getWorldPosition(new Vector3()).add(new Vector3(0, 0.4, 0.4)), l.name.toUpperCase(), i === 4 ? 96 : 72, i === 4 ? YELLOW : '#ffffff'); });
       if (t >= 21.6) { label(c, 'BANGLADESH', W / 2, 400, 96, YELLOW); label(c, nr(bd.pop), W / 2, 500, 64, '#ffffff'); }
-      else if (t > HIT) {
+      else {
         // So small that it needs an arrow.
         const q = w.spot(mb.getWorldPosition(new Vector3()).add(new Vector3(0, 0.45, 0)));
         const y = q.y - 26 - Math.abs(Math.sin(t * 4)) * 26;
