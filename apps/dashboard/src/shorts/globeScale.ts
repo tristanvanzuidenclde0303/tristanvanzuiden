@@ -2,19 +2,8 @@ import { CylinderGeometry, CircleGeometry, Group, Mesh, MeshStandardMaterial, To
 import { block, clamp, flash, frame, label, pop, rnd, shot, stuff, tex, World, W, type C2, type Fable, type V } from './fable';
 import { confetti, counter, countries, DAY, nameAt, nr, plate, title, YELLOW } from './globe';
 
-/** India against everybody else, on one big scale. People: World Bank 2024. The 157th country tips it. */
-export function scale(): Fable {
-  const w = new World();
-  const all = countries().sort((a, b) => a.pop - b.pop);
-  const india = all.find((l) => l.id === 'in')!;
-  let sum = 0;
-  const pile: { l: (typeof all)[0]; sum: number }[] = [];
-  for (const l of all) { sum += l.pop; pile.push({ l, sum }); if (sum > india.pop) break; }
-  const N = pile.length;
-  // When every country falls; the last one waits.
-  const at = (i: number) => i === 0 ? 2.75 : i < 50 ? 5 + ((i - 1) / 49) * 2.7 : i < 100 ? 8.3 + ((i - 50) / 50) * 2.9 : i < 141 ? 12 + ((i - 100) / 41) * 1.7 : i < N - 1 ? 13.8 + ((i - 141) / (N - 143)) * 3.6 : 22;
-  const TIP = at(N - 1) + 0.55;
-
+/** The desert with the golden scale; every film of the series uses the same one. */
+export function stage(w: World) {
   const floor = new Mesh(new CircleGeometry(90, 64), new MeshStandardMaterial({ roughness: 0.5, metalness: 0.05, map: tex(512, 512, (c) => { c.fillStyle = '#e8c48f'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 2600; i++) { c.fillStyle = `rgb(${rnd(i) > 0.5 ? '255 240 210' : '150 100 50'} / ${rnd(i + 7) * 0.1})`; c.fillRect(rnd(i + 1000) * 512, rnd(i + 2000) * 512, 4, 2); } }, 26, 26) }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -60,6 +49,28 @@ export function scale(): Fable {
     return g;
   };
   const [left, right] = [pan(), pan()];
+  /** Tilts the scale; above zero the left side is down. */
+  const lean = (tilt: number, t: number) => {
+    beam.rotation.z = tilt;
+    for (const [g, s] of [[left, -1], [right, 1]] as const) { g.position.set(s * ARM * Math.cos(tilt), H0 + s * ARM * Math.sin(tilt) - DROP, -0.6); g.rotation.z = -Math.sin(t * 2.1 + s) * 0.012; }
+  };
+  return { lean, left, right, R };
+}
+
+/** India against everybody else, on one big scale. People: World Bank 2024. The 157th country tips it. */
+export function scale(): Fable {
+  const w = new World();
+  const all = countries().sort((a, b) => a.pop - b.pop);
+  const india = all.find((l) => l.id === 'in')!;
+  let sum = 0;
+  const pile: { l: (typeof all)[0]; sum: number }[] = [];
+  for (const l of all) { sum += l.pop; pile.push({ l, sum }); if (sum > india.pop) break; }
+  const N = pile.length;
+  // When every country falls; the last one waits.
+  const at = (i: number) => i === 0 ? 2.75 : i < 50 ? 5 + ((i - 1) / 49) * 2.7 : i < 100 ? 8.3 + ((i - 50) / 50) * 2.9 : i < 141 ? 12 + ((i - 100) / 41) * 1.7 : i < N - 1 ? 13.8 + ((i - 141) / (N - 143)) * 3.6 : 22;
+  const TIP = at(N - 1) + 0.55;
+
+  const { lean, left, right, R } = stage(w);
   const big = plate(india, { thick: 0.17, rim: '#fff4dc' });
   big.scale.setScalar(2.75);
   left.add(big);
@@ -92,10 +103,7 @@ export function scale(): Fable {
       let tilt = t < 0.28 ? 0 : 0.3 * pop(t, 0.28, 0.9) * (1 - clamp(share) ** 5 * 0.985);
       if (t > TIP) { const u = t - TIP; tilt = 0.004 - 0.33 * (1 - Math.exp(-3.4 * u) * Math.cos(7.5 * u)); }
       else if (t > 18) tilt += Math.sin(t * 9) * 0.0035;
-      beam.rotation.z = tilt;
-      const hang = (g: Group, s: number) => { g.position.set(s * ARM * Math.cos(tilt), H0 + s * ARM * Math.sin(tilt) - DROP, -0.6); g.rotation.z = -Math.sin(t * 2.1 + s) * 0.012; };
-      hang(left, -1);
-      hang(right, 1);
+      lean(tilt, t);
       const drop = clamp(t / 0.28);
       w.cast.begin();
       w.cast.end();
