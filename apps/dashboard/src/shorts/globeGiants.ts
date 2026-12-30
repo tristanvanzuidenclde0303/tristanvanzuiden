@@ -301,3 +301,99 @@ export function africa(): Fable {
     },
   };
 }
+
+/** Asked by a viewer: China and Bhutan against India. Alone it does nothing; after Canada it is exactly enough. */
+export function bhutan(): Fable {
+  const w = new World();
+  const { lean, left, right } = stage(w);
+  const [india, chn, bt, np, ca] = ['in', 'cn', 'bt', 'np', 'ca'].map(land);
+  const mk = (l: Land, k: number) => { const m = plate(l, { thick: 0.18, rim: '#fff4dc' }); m.scale.setScalar(k); return m; };
+  const [mi, mc, mb, mn, ma] = [mk(india, 2.25), mk(chn, 2.15), mk(bt, 0.58), mk(np, 1.25), mk(ca, 1.45)];
+  left.add(mi);
+  right.add(mc, mb, mn, ma);
+  const gap = india.pop - chn.pop;
+  const [IN, OFF, NEP, SWAP, CAN] = [6, 8.4, 8.9, 11.2, 11.9];
+  const DROP = 19.6;
+  const TIP = DROP + 0.42;
+  const off = (m: Mesh, t: number, at: number) => { if (t < at) return; const u = t - at; m.position.x += u * 8; m.position.y += u * 5 - u * u * 7; m.rotation.z -= u * 6; m.visible = u < 1.3; };
+  const cues: Fable['cues'] = [[0.25, 'thud', 1.2], [2.6, 'thud', 1.2], [4.4, 'hit', 0.7], [IN + 0.42, 'pop', 0.8], [7.3, 'hit', 0.4], [OFF, 'whoosh', 0.7], [NEP + 0.42, 'thud', 1], [10.3, 'hit', 0.6], [SWAP, 'whoosh', 0.7], [CAN + 0.42, 'thud', 1.4], [14.4, 'rise', 0.8], [15.4, 'hit', 0.7], [18.2, 'whoosh', 0.7], [DROP, 'whoosh'], [TIP, 'pop', 1.4], [TIP + 0.1, 'thud', 1.3], [TIP + 0.4, 'give'], [23.3, 'end']];
+  return {
+    dur: 26.4, lift: TIP + 0.3, cues, fun: true, capY: 1540,
+    draw(t: number, c: C2) {
+      const extra = t > TIP ? ca.pop + bt.pop : t > CAN + 0.42 ? ca.pop : t > NEP + 0.42 && t < SWAP ? np.pop : t > IN + 0.42 && t < OFF ? bt.pop : 0;
+      let tilt: number;
+      if (t < 2.6) tilt = 0.08 * Math.sin(t * 3.6) * Math.exp(-t * 0.25);
+      else if (t < NEP + 0.42) tilt = swing(t - 2.6, 0, 0.3);
+      else if (t < SWAP + 0.2) tilt = swing(t - NEP - 0.42, 0.3, 0.19);
+      else if (t < CAN + 0.42) tilt = swing(t - SWAP - 0.2, 0.19, 0.3);
+      else if (t < TIP) tilt = swing(t - CAN - 0.42, 0.3, 0.05, 2.2) + (t > 14.2 ? 0.018 * Math.sin((t - 14.2) * 5) : 0);
+      else tilt = swing(t - TIP, 0.05, -0.29, 2.6);
+      lean(tilt, t);
+      const [lp, rp] = [left.position, right.position];
+      const d = clamp(t / 0.25);
+      mi.position.set(0.1, 1.9 + (1 - d * d) * 1.3, 0.1);
+      mi.rotation.set(-0.14, 0.08 + Math.sin(t * 0.8) * 0.04, 0);
+      mc.position.set(-0.1, 1.55 + (1 - d * d) * 1.3, -0.35);
+      mc.rotation.set(-0.14, -0.08, 0);
+      if (t < IN) {
+        // In the first picture Bhutan already hangs above its pan, small and brave.
+        const up = clamp((t - 2.5) / 0.5);
+        mb.visible = up < 1;
+        mb.position.set(0.75, 4.05 + Math.sin(t * 5) * 0.12 + up * up * 9, 1.2);
+        mb.rotation.set(-0.1, Math.sin(t * 2.4) * 0.35, 0);
+      } else if (t < 15) { fall(mb, t, IN, [0.75, 0.42, 1.35], [-0.2, 0, 0], 3); off(mb, t, OFF); }
+      else {
+        const k = clamp((t - DROP) / 0.42);
+        const show = pop(t, 18.1, 18.5);
+        mb.visible = t > 18.1;
+        mb.position.set(0.45, 2.3 + (1 - k * k) * 1.15 + (k ? 0 : Math.sin(t * 5) * 0.07) + (1 - show) * 3, 1.25);
+        mb.rotation.set(-0.12, Math.sin(t * 2.4) * 0.3 * (1 - k), 0);
+      }
+      fall(mn, t, NEP, [0.1, 0.75, 1.3], [-0.2, -0.05, 0.1]);
+      off(mn, t, SWAP);
+      fall(ma, t, CAN, [0.45, 1.15, 0.95], [-0.24, -0.1, 0.03]);
+
+      if (t < 2.4) shot(w.cam, t / 2.4, [0.1, 5.9, 25.4], [0.1, 5.8, 24.6], [0.1, 4.9, 0], [0.1, 4.9, 0], 42, t > 0.25 && t < 0.6 ? 0.09 : 0, t);
+      else if (t < 4.05) shot(w.cam, (t - 2.4) / 1.65, [0.1, 6, 25.2], [0, 5.8, 24.2], [0, 4.7, 0], [0, 4.7, 0], 42, t > 2.6 && t < 2.95 ? 0.1 : 0, t);
+      else if (t < 5.7) shot(w.cam, (t - 4.05) / 1.65, [1.4, 5.4, 15.4], [2.6, 5.6, 13.4], [rp.x - 0.3, rp.y + 1.2, 0], [rp.x - 0.1, rp.y + 1.3, 0], 43);
+      else if (t < 8.4) shot(w.cam, (t - 5.7) / 2.7, [5.2, 8.6, 12.6], [4.6, 7.8, 10.8], [rp.x, rp.y + 1.3, 0], [rp.x, rp.y + 1.1, 0.4], 42);
+      else if (t < 10) shot(w.cam, (t - 8.4) / 1.6, [4.2, 7, 14.6], [3.8, 6.4, 12.8], [rp.x, rp.y + 1.5, 0], [rp.x, rp.y + 1.4, 0.3], 43);
+      else if (t < 11.4) shot(w.cam, (t - 10) / 1.4, [0.8, 6.2, 25], [0.4, 6, 24.4], [0.1, 4.7, 0], [0.1, 4.6, 0], 42);
+      else if (t < 14.2) shot(w.cam, (t - 11.4) / 2.8, [4.8, 7.4, 15.4], [4, 6.6, 14.2], [rp.x - 0.8, rp.y + 1.7, 0], [rp.x - 0.7, rp.y + 1.6, 0], 43, t > CAN + 0.42 && t < CAN + 0.75 ? 0.12 : 0, t);
+      else if (t < 17.8) shot(w.cam, (t - 14.2) / 3.6, [-1.2, 5.6, 25.4], [0.4, 5.4, 24.2], [0, 4.6, 0], [0, 4.5, 0], 42);
+      else if (t < TIP + 0.12) shot(w.cam, (t - 17.8) / (TIP + 0.12 - 17.8), [3.9, 7, 14], [3.6, 6.6, 12.4], [rp.x, rp.y + 2.45, 0], [rp.x, rp.y + 2.3, 0.4], 44);
+      else if (t < 23.2) shot(w.cam, (t - TIP) / (23.2 - TIP), [0.5, 6, 25.4], [0, 5.8, 24.4], [0, 4.6, 0], [0, 4.6, 0], 42, t < TIP + 0.5 ? 0.14 : 0, t);
+      else if (t < 24.7) shot(w.cam, (t - 23.2) / 1.5, [3.4, 6, 11.4], [3.1, 5.6, 10.2], [rp.x, rp.y + 1.7, 0], [rp.x, rp.y + 1.7, 0], 43);
+      else shot(w.cam, (t - 24.7) / 1.7, [-0.8, 5.8, 25], [0.6, 5.7, 24.2], [0, 4.6, 0], [0, 4.6, 0], 42);
+      w.light(DAY, DAY, 0, [0, 4, 0], [7, 15, 10]);
+      w.cast.begin();
+      w.cast.end();
+      c.drawImage(w.render(), 0, 0);
+      frame(c, 0.28);
+
+      const name = (p: Vector3, s: string, px: number, col?: string) => { const q = w.spot(p); if (q.seen) nameAt(c, q.x, q.y, s, px, col); };
+      const under = (p: Vector3, a: string, b: string, col = '#ffe9a8') => { name(new Vector3(p.x, p.y - 0.75, 1), a, 50); name(new Vector3(p.x, p.y - 1.25, 1), b, 40, col); };
+      title(c, t, 2.4, 'INDIA VS CHINA', '+ TINY BHUTAN?', 300);
+      const close = (t >= 4.05 && t < 8.4) || (t >= 8.4 && t < 10) || (t >= 11.4 && t < 14.2) || (t >= 17.8 && t < TIP + 0.12) || (t >= 23.2 && t < 24.7);
+      if (!close) {
+        under(lp, 'INDIA', nr(india.pop));
+        under(rp, t < 2.6 ? 'CHINA' : t > TIP ? 'CHINA + 2' : t > CAN ? 'CHINA + CANADA' : t > NEP && t < SWAP ? 'CHINA + NEPAL' : 'CHINA', nr(chn.pop + extra), t > TIP ? GREEN : '#ffe9a8');
+      }
+      const short = (from: number, to: number, s: string, px = 96) => { if (t > from && t < to) label(c, s, W / 2, 360, px * (0.7 + 0.3 * pop(t, from, from + 0.3)), RED); };
+      short(4.2, 5.7, `${Math.round(gap / 1e6)} MILLION SHORT`, 88);
+      short(7, 8.4, `STILL ${Math.round((gap - bt.pop) / 1e6)} MILLION SHORT`, 72);
+      short(10.1, 11.4, `${Math.round((gap - np.pop) / 1e6)} MILLION SHORT`, 88);
+      short(15.2, 17.8, `ONLY ${nr(gap - ca.pop)} SHORT`, 80);
+      if (t > TIP + 0.9 && t < 23.2) { label(c, `+${nr(ca.pop + bt.pop - gap)}`, W / 2, 330, 150 * (0.7 + 0.3 * pop(t, TIP + 0.9, TIP + 1.2)), YELLOW); label(c, 'PEOPLE', W / 2, 450, 62, '#ffffff'); }
+      if (t >= 23.2) { label(c, '3 COUNTRIES VS 1 INDIA', W / 2, 330, 72 * (0.7 + 0.3 * pop(t, 23.2, 23.5)), '#ffffff'); if (t > 24.7) label(c, 'WHERE ARE YOU FROM?', W / 2, 440, 78 * (0.7 + 0.3 * pop(t, 24.7, 25)), YELLOW); }
+      const over = (m: Mesh, s: string, px: number, up: number, col = '#ffffff', sub = '') => { const p = m.getWorldPosition(new Vector3()).add(new Vector3(0, up, 0.3)); const q = w.spot(p); if (!q.seen) return; const y = Math.max(q.y, 510 + (sub ? px * 0.82 : 0)); nameAt(c, q.x, y, s, px, col); if (sub) nameAt(c, q.x, y - px * 0.82, sub, px * 0.6, '#ffe9a8'); };
+      if (t < 2.45) over(mb, 'BHUTAN', 64, 0.7, YELLOW);
+      if (t > IN + 0.1 && t < OFF) over(mb, 'BHUTAN', 84, 0.62, YELLOW, nr(bt.pop));
+      if (t > NEP + 0.3 && t < 10) over(mn, 'NEPAL', 100, 0.75, YELLOW, nr(np.pop));
+      if (t > CAN + 0.1 && t < 14.2) over(ma, 'CANADA', 100, 1.5, YELLOW, nr(ca.pop));
+      if (t > 18.3 && t < TIP + 0.1) over(mb, 'BHUTAN', 96, 0.72, YELLOW, nr(bt.pop));
+      confetti(c, t, TIP + 0.3, rnd);
+      flash(c, t > TIP ? Math.max(0, 0.5 - (t - TIP) * 3) : 0);
+    },
+  };
+}
