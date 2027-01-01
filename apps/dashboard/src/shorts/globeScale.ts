@@ -2,14 +2,18 @@ import { CylinderGeometry, CircleGeometry, Group, Mesh, MeshStandardMaterial, To
 import { block, clamp, flash, frame, label, pop, rnd, shot, stuff, tex, World, W, type C2, type Fable, type V } from './fable';
 import { confetti, counter, countries, DAY, nameAt, nr, plate, title, YELLOW } from './globe';
 
-/** The desert with the golden scale; every film of the series uses the same one. */
-export function stage(w: World) {
-  const floor = new Mesh(new CircleGeometry(90, 64), new MeshStandardMaterial({ roughness: 0.5, metalness: 0.05, map: tex(512, 512, (c) => { c.fillStyle = '#e8c48f'; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 2600; i++) { c.fillStyle = `rgb(${rnd(i) > 0.5 ? '255 240 210' : '150 100 50'} / ${rnd(i + 7) * 0.1})`; c.fillRect(rnd(i + 1000) * 512, rnd(i + 2000) * 512, 4, 2); } }, 26, 26) }));
+export interface Place { ground: string; light: string; shade: string; hills: string[] }
+const DESERT: Place = { ground: '#e8c48f', light: '255 240 210', shade: '150 100 50', hills: ['#c98f5c', '#b97c50', '#d8a26c'] };
+export const ISLE: Place = { ground: '#1f8fc4', light: '190 240 255', shade: '8 60 120', hills: ['#2f9e63', '#237d4f', '#46b574'] };
+export const ALPS: Place = { ground: '#6fb650', light: '220 250 160', shade: '40 100 40', hills: ['#e9f1f8', '#b9cadb', '#d3e0ec'] };
+/** The place with the golden scale; every film of the series uses the same scale, the land round it can differ. */
+export function stage(w: World, at: Place = DESERT) {
+  const floor = new Mesh(new CircleGeometry(90, 64), new MeshStandardMaterial({ roughness: 0.5, metalness: 0.05, map: tex(512, 512, (c) => { c.fillStyle = at.ground; c.fillRect(0, 0, 512, 512); for (let i = 0; i < 2600; i++) { c.fillStyle = `rgb(${rnd(i) > 0.5 ? at.light : at.shade} / ${rnd(i + 7) * 0.1})`; c.fillRect(rnd(i + 1000) * 512, rnd(i + 2000) * 512, 4, 2); } }, 26, 26) }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   w.scene.add(floor);
   // Far hills, so the sky has an edge.
-  for (let i = 0; i < 16; i++) { const h = new Mesh(new CylinderGeometry(0, 7 + rnd(i) * 9, 5 + rnd(i + 4) * 8, 5), stuff(['#c98f5c', '#b97c50', '#d8a26c'][i % 3], 1)); h.position.set(-62 + i * 8.4, 1.5, -46 - rnd(i + 9) * 16); h.rotation.y = i; w.scene.add(h); }
+  for (let i = 0; i < 16; i++) { const h = new Mesh(new CylinderGeometry(0, 7 + rnd(i) * 9, 5 + rnd(i + 4) * 8, 5), stuff(at.hills[i % 3], 1)); h.position.set(-62 + i * 8.4, 1.5, -46 - rnd(i + 9) * 16); h.rotation.y = i; w.scene.add(h); }
 
   const gold = new MeshStandardMaterial({ color: '#e9b03c', roughness: 0.26, metalness: 0.75 });
   const dark = new MeshStandardMaterial({ color: '#7a4a1e', roughness: 0.5, metalness: 0.2 });

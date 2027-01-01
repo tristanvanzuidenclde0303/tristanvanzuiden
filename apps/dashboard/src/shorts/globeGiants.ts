@@ -3,13 +3,13 @@ import { clamp, flash, frame, label, pop, rnd, shot, W, World, type C2, type Fab
 import { back, box, confetti, counter, countries, DAY, DEG, land, nameAt, nr, plate, title, YELLOW, type Land } from './globe';
 import { stage } from './globeScale';
 
-const GREEN = '#8dffb0';
-const RED = '#ff6b6b';
+export const GREEN = '#8dffb0';
+export const RED = '#ff6b6b';
 const people = (l: Land[]) => l.reduce((n, x) => n + x.pop, 0);
 /** A swing that dies out after a hit: starts at `from`, ends at `to`. */
-const swing = (u: number, from: number, to: number, hard = 3.2) => u < 0 ? from : to + (from - to) * Math.exp(-hard * u) * Math.cos(7 * u);
+export const swing = (u: number, from: number, to: number, hard = 3.2) => u < 0 ? from : to + (from - to) * Math.exp(-hard * u) * Math.cos(7 * u);
 /** Falls on its place, with one small bounce. */
-const fall = (m: Mesh, t: number, at: number, p: V, turn: V, high = 8) => {
+export const fall = (m: Mesh, t: number, at: number, p: V, turn: V, high = 8) => {
   const u = (t - at) / 0.42;
   m.visible = u > 0;
   const k = clamp(u);

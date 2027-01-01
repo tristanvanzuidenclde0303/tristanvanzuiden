@@ -5,7 +5,7 @@ import { label, pop, W, type C2, type Mood, type V } from './fable';
  * Countries as real things: every country is a thick plate in its own shape with its own flag, made from open map data
  * (Natural Earth) and real numbers (World Bank, Wikipedia). No figures, no faces: the countries do the acting.
  */
-export interface Land { id: string; name: string; area: number; pop: number; high: number; coast: number; shape: [number, number][][]; S: number; lon: number; lat: number; /** How it lies in the hole of Texas: turn, x, y, and whether it fits. */ fit?: [number, number, number, number] }
+export interface Land { id: string; name: string; area: number; pop: number; high: number; coast: number; shape: [number, number][][]; S: number; lon: number; lat: number; /** How it lies in the hole of Texas: turn, x, y, and whether it fits. */ fit?: [number, number, number, number]; /** The same for the hole of India. */ fitIn?: [number, number, number, number] }
 export let LANDS: Land[] = [];
 let sheet: Texture;
 export let earthMap: Texture;
