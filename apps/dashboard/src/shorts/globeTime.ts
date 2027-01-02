@@ -98,7 +98,7 @@ export function usapast(): Fable {
   const map = plate(land('us'), { thick: 0.2, rim: '#fff4dc' });
   w.scene.add(map);
 
-  const cues: Fable['cues'] = [[0.1, 'thud', 1.1], [at[1] + 0.2, 'hit', 0.7], ...at.slice(2, 6).flatMap((x): [number, string, number][] => [[x, 'whoosh', 1], [x + 0.25, 'pop', 0.4], [x + 0.4, 'pop', 0.4], [x + 0.55, 'pop', 0.4], [x + 0.75, 'thud', 0.8]]), [8.1, 'no', 0.7], [12.4, 'no', 0.7], [16.3, 'pop', 0.6], [19.4, 'rise', 0.9], [YES, 'thud', 1.3], [YES + 0.2, 'give'], [at[6], 'whoosh', 0.6], [at[7] + 0.4, 'end']];
+  const cues: Fable['cues'] = [[0.05, 'whoosh', 1], [0.35, 'rise', 0.9], [2.1, 'thud', 1.2], [at[1] + 0.2, 'hit', 0.7], ...at.slice(2, 6).flatMap((x): [number, string, number][] => [[x, 'whoosh', 1], [x + 0.25, 'pop', 0.4], [x + 0.4, 'pop', 0.4], [x + 0.55, 'pop', 0.4], [x + 0.75, 'thud', 0.8]]), [8.1, 'no', 0.7], [12.4, 'no', 0.7], [16.3, 'pop', 0.6], [19.4, 'rise', 0.9], [YES, 'thud', 1.3], [YES + 0.2, 'give'], [at[6], 'whoosh', 0.6], [at[7] + 0.4, 'end']];
   return {
     dur: 26.84, lift: YES + 0.2, cues, fun: true, capY: 1560,
     draw(t: number, c: C2) {
@@ -109,7 +109,9 @@ export function usapast(): Fable {
       const ky = ramp(t, t0, t0 + 0.75);
       // In the last step the year is there at once, but the crowd is counted until the "yes".
       const kp = i === 4 ? ramp(t, t0 + 0.2, YES) ** 0.8 : ramp(t, t0, t0 + 0.9);
-      const [year, people] = [mix(y0, y1, ky), mix(p0, p1, kp)];
+      // The film opens with two equal discs, and the world swells at once.
+      const grown = ramp(t, 0.15, 2.1);
+      const [year, people] = [mix(y0, y1, ky), i ? mix(p0, p1, kp) : mix(us, now, grown ** 1.5)];
       const won = t > YES;
       const rw = R(people);
       const rise = won ? 0.9 * pop(t, YES, YES + 0.6) : 0;
@@ -125,7 +127,7 @@ export function usapast(): Fable {
       for (const m of all) { m.count = last; m.instanceMatrix.needsUpdate = true; }
       for (const m of mine) m.instanceMatrix.needsUpdate = true;
       // The hands turn back, fast while the year runs.
-      const spin = t * 0.25 + steps.slice(1).reduce((q, x) => q + ramp(t, x[0], x[0] + 0.9) * Math.PI * 2, 0);
+      const spin = t * 0.25 + ramp(t, 0, 2.6) * Math.PI * 2 + steps.slice(1).reduce((q, x) => q + ramp(t, x[0], x[0] + 0.9) * Math.PI * 2, 0);
       hands[0].rotation.y = spin;
       hands[1].rotation.y = 0.9 + spin / 4;
 
@@ -148,7 +150,7 @@ export function usapast(): Fable {
       const far = Math.max(wide * 2.5, len * 1.95, 13);
       const mid = ru - len / 2;
       if (won && s >= 6 && t < at[7]) { const a = 0.55 - (t - at[6]) * 0.3; shot(w.cam, 1, [0, 0, 0], [Math.sin(a) * 12, 7.4, Math.cos(a) * 12 - 1], [0, 0, 0], [0, 0.9, -1.2], 42); }
-      else { const sway = Math.sin(t * 0.55) * far * 0.1; shot(w.cam, 1, [0, 0, 0], [sway, far * 0.72, mid + far * 0.72], [0, 0, 0], [0, 0.4, mid + far * 0.03], 42, (t > 0.1 && t < 0.35) || (won && t < YES + 0.35) ? 0.1 : 0, t); }
+      else { const sway = Math.sin(t * 0.55) * far * 0.1; shot(w.cam, 1, [0, 0, 0], [sway, far * 0.72, mid + far * 0.72], [0, 0, 0], [0, 0.4, mid + far * 0.03], 42, (t > 2.1 && t < 2.35) || (won && t < YES + 0.35) ? 0.1 : 0, t); }
       const moods = [DAY, DUSK, WOOD, SAIL, NORTH];
       const floor = ['#3f6fe0', '#c98a4a', '#3fa878', '#9a5ad0', '#2f62b0'];
       dial.material.color.set(floor[Math.max(0, i - 1)]).lerp(new Color(floor[i]), ky);
@@ -161,9 +163,9 @@ export function usapast(): Fable {
       const tag = (o: V, px: number, a: string, b: string, col: string) => { const q = w.spot(new Vector3(o[0], o[1] + 0.6, o[2])); nameAt(c, q.x, q.y - px * 0.3, a, px, col, 480); nameAt(c, q.x, q.y + px * 0.65, b, px * 0.8, '#ffe9a8', 530); };
       title(c, t, at[1], 'USA TODAY VS', 'THE WHOLE WORLD', 250);
       if (t >= at[1] && t < at[7]) counter(c, i ? String(Math.round(year)) : 'TODAY', won ? 'USA BEATS THE WORLD OF THIS YEAR' : 'THE WHOLE WORLD IN THIS YEAR', 230, won ? YELLOW : '#ffffff', W / 2, 140);
-      if (s !== 6) tag(oh, i ? 60 : 46, 'USA TODAY', mln(us), won ? GREEN : '#ffffff');
+      if (s !== 6) tag(oh, i ? 60 : mix(72, 46, grown), 'USA TODAY', mln(us), won ? GREEN : '#ffffff');
       const busy = (t > 8.1 && t < 9.4) || (s === 3 && t > at[3] + 0.9 && t < 13.6);
-      if (s !== 6 && !(busy && s === 3)) tag([ow[0], ow[1], ow[2] - (s && !won && t > at[s] + 1.1 && s < 5 ? rw * 0.35 : 0)], i ? 60 : 76, 'THE WORLD', kp < 1 && i ? '???' : mln(people), '#ffffff');
+      if (s !== 6 && !(busy && s === 3)) tag([ow[0], ow[1], ow[2] - (s && !won && t > at[s] + 1.1 && s < 5 ? rw * 0.35 : 0)], i ? 60 : 76, 'THE WORLD', (i ? kp : grown) < 1 ? '???' : mln(people), '#ffffff');
       const ratio = people / us;
       if (s >= 1 && s < 5 && t > at[s] + 1.1 && !busy) big(c, s === 1 ? '24x BIGGER' : `${ratio.toFixed(1)}x BIGGER`, w.spot(new Vector3(0, 0.6, ow[2] + rw * 0.3)).y, 92, RED, 0.7 + 0.3 * pop(t, at[s] + 1.1, at[s] + 1.4));
       if (t > 8.1 && t < 9.4) big(c, 'NO AIRPLANES YET', 500, 84, '#ffffff', 0.7 + 0.3 * pop(t, 8.1, 8.4));
@@ -230,7 +232,7 @@ export function nigeria(): Fable {
   const six = ['in', 'cn', 'us', 'id', 'pk', 'ng'].map((id) => { const m = plate(land(id), { thick: 0.2, rim: '#e9b03c' }); w.scene.add(m); return { m, l: land(id) }; });
   const stops: [number, string, string, string, number, number][] = [[7.1, 'it', 'ROME', 'ITALY: 7 MILLION', 12.5, 42], [7.86, 'eg', 'EGYPT', '4 MILLION', 31, 27], [8.5, 'in', 'INDIA', '75 MILLION', 79, 22], [9.12, 'cn', 'CHINA', '58 MILLION', 105, 34]];
   const ALL = 9.72;
-  const cues: Fable['cues'] = [[0.1, 'whoosh', 0.9], ...Array.from({ length: 12 }, (_, i): [number, string, number] => [0.3 + i * 0.16, 'pop', 0.3]), [at[1], 'whoosh', 0.7], [at[1] + 0.5, 'pop', 1], ...stops.map((x): [number, string, number] => [x[0], 'thud', 0.8]), [ALL, 'whoosh', 0.7], [10.6, 'rise', 0.7], [12.1, 'hit', 0.9], [at[4], 'whoosh', 1], ...Array.from({ length: 14 }, (_, i): [number, string, number] => [at[4] + 0.65 + i * 0.095, 'pop', 0.4]), [at[5] + 0.5, 'thud', 1.3], [at[5] + 0.7, 'give'], [at[6], 'whoosh', 0.6], [at[7], 'whoosh', 0.7], ...six.map((_, i): [number, string, number] => [at[7] + 0.15 + i * 0.13, 'pop', 0.7]), [at[7] + 1.7, 'end']];
+  const cues: Fable['cues'] = [[0.1, 'whoosh', 0.9], ...Array.from({ length: 20 }, (_, i): [number, string, number] => [0.2 + i * 0.17, 'pop', 0.35]), [at[1], 'whoosh', 0.7], [at[1] + 0.5, 'pop', 1], ...stops.map((x): [number, string, number] => [x[0], 'thud', 0.8]), [ALL, 'whoosh', 0.7], [10.6, 'rise', 0.7], [12.1, 'hit', 0.9], [at[4], 'whoosh', 1], ...Array.from({ length: 14 }, (_, i): [number, string, number] => [at[4] + 0.65 + i * 0.095, 'pop', 0.4]), [at[5] + 0.5, 'thud', 1.3], [at[5] + 0.7, 'give'], [at[6], 'whoosh', 0.6], [at[7], 'whoosh', 0.7], ...six.map((_, i): [number, string, number] => [at[7] + 0.15 + i * 0.13, 'pop', 0.7]), [at[7] + 1.7, 'end']];
   const p = new Vector3();
   return {
     dur: 24.82, lift: at[5] + 0.6, cues, fun: true, capY: 1560,
@@ -240,23 +242,26 @@ export function nigeria(): Fable {
       globe.visible = !show;
       tray.visible = !show && (s === 0 || s >= 3);
       lamps.visible = !show;
-      globe.rotation.y = s === 0 ? -2.15 - t * 0.07 : t >= ALL ? -2.49 - (t - ALL) * 0.11 : -2.49;
+      globe.rotation.y = s === 0 ? -2.49 + 1.1 * (1 - ramp(t, -0.6, 4.6)) : t >= ALL ? -2.49 - (t - ALL) * 0.11 : -2.49;
       globe.updateMatrixWorld();
-      tray.rotation.set(-0.35, Math.sin(t * 0.9) * 0.16, 0);
+      tray.rotation.set(-0.35, Math.sin(t * (s ? 0.9 : 2.2)) * (s ? 0.16 : 0.42), 0);
       tray.updateMatrixWorld();
       // In the country the lights stand close together, so there they are calmer.
       const calm = ramp(t, at[4] + 0.4, at[5]);
       (lamps.material as MeshBasicMaterial).color.setRGB(mix(3, 1, calm), mix(1.25, 0.5, calm), mix(0.12, 0.02, calm));
       let home = 0;
       for (let i = 0; i < N; i++) {
-        const lit = pop(t, -0.9 + order[i] * 2.2, -0.6 + order[i] * 2.2);
+        // In the opening the lights rain down on the earth.
+        const land0 = -1 + order[i] * 4.2;
+        const down = ramp(t, land0, land0 + 0.8);
+        const lit = t > land0 ? 1 : 0;
         const a = at[4] + order[i] * 1.25;
         const f = ramp(t, a, a + 0.75);
         if (f >= 1) home++;
-        p.copy(from[i]).applyMatrix4(globe.matrixWorld);
+        p.copy(from[i]).multiplyScalar(1 + (1 - down) * 1.9).applyMatrix4(globe.matrixWorld);
         if (f > 0) { const q = new Vector3(...to[i]).applyMatrix4(tray.matrixWorld); const arc = Math.sin(f * Math.PI); p.lerp(q, f).add(new Vector3((rnd(i + 5) - 0.5) * 3 * arc, 0, (1.2 + rnd(i + 8) * 2.4) * arc)); }
         const near = s === 1 || (s === 2 && t < ALL);
-        mat.compose(p, quat.identity(), size.setScalar(lit * mix(near ? 0.022 : 0.036, 0.085, f) * (1 + Math.sin(t * 5 + i * 1.7) * 0.14)));
+        mat.compose(p, quat.identity(), size.setScalar(lit * mix(near ? 0.022 : mix(0.075, 0.036, down), 0.085, f) * (1 + Math.sin(t * 5 + i * 1.7) * 0.14)));
         lamps.setMatrixAt(i, mat);
       }
       lamps.instanceMatrix.needsUpdate = true;
@@ -383,7 +388,7 @@ export function indiatime(): Fable {
     const a = i ? towers[i - 1].x + 2.6 : -4.6;
     return mix(a, towers[i].x - 1.2, ramp(t, at[i + 2], at[i + 2] + 0.55)) + 3.8 * ramp(t, at[i + 2] + 0.55, at[i + 3]);
   };
-  const cues: Fable['cues'] = [[0.1, 'whoosh', 0.9], [at[1], 'whoosh', 0.7], [at[1] + 0.6, 'pop', 0.9], ...at.slice(2, 7).flatMap((x): [number, string, number][] => [[x, 'whoosh', 0.9], [x + 0.55, 'pop', 0.8]]), [16.2, 'hit', 0.5], [18.5, 'rise', 0.8], [19.3, 'give', 0.8], [at[7], 'rise', 0.9], [HIT, 'thud', 1.5], [HIT + 0.05, 'hit', 1], [HIT + 1.1, 'thud', 1], [at[8], 'whoosh', 0.8], ...next.map((_, i): [number, string, number] => [at[8] + 0.1 + i * 0.12, 'pop', 0.8]), [at[8] + 1.1, 'end']];
+  const cues: Fable['cues'] = [[0.05, 'whoosh', 1], ...towers.map((_, i): [number, string, number] => [0.3 + i * 0.5, 'pop', 0.6]), [at[1], 'whoosh', 0.7], [at[1] + 0.6, 'pop', 0.9], ...at.slice(2, 7).flatMap((x): [number, string, number][] => [[x, 'whoosh', 0.9], [x + 0.55, 'pop', 0.8]]), [16.2, 'hit', 0.5], [18.5, 'rise', 0.8], [19.3, 'give', 0.8], [at[7], 'rise', 0.9], [HIT, 'thud', 1.5], [HIT + 0.05, 'hit', 1], [HIT + 1.1, 'thud', 1], [at[8], 'whoosh', 0.8], ...next.map((_, i): [number, string, number] => [at[8] + 0.1 + i * 0.12, 'pop', 0.8]), [at[8] + 1.1, 'end']];
   return {
     dur: 25.57, lift: 19.3, cues, fun: true, capY: 1560,
     draw(t: number, c: C2) {
@@ -392,13 +397,15 @@ export function indiatime(): Fable {
       const x = along(Math.min(t, HIT));
       const fall = Math.max(0, t - HIT);
       const bob = s === 6 || s === 7 ? 0 : 0.05 + Math.sin(t * 3) * 0.05;
+      // It starts large in front of the camera and climbs to its own height.
+      const near = 1 - ramp(t, -0.3, 3.5);
       // After the blow it bounces back, turns over and lies on the road.
-      hero.position.set(x - side - Math.min(fall, 1.1) * 2.6, Math.max(0.5, TIP + half + bob + fall * 5 - fall * fall * 17), 0.9 + Math.min(fall, 1.1) * 2.2);
+      hero.position.set(x - side - Math.min(fall, 1.1) * 2.6 - near * 10.5, Math.max(0.5, TIP + half + bob + fall * 5 - fall * fall * 17) - near * 5, 0.9 + Math.min(fall, 1.1) * 2.2 + near * 8);
       const flat = clamp(fall / 1.1);
-      hero.rotation.set(-flat * 1.35, Math.sin(t * 1.3) * 0.1 * (1 - flat), flat * 6.1 - (fall ? 0 : 0.03 * Math.sin(t * 2)));
+      hero.rotation.set(-flat * 1.35, Math.sin(t * 1.3) * 0.1 * (1 - flat) - near * 0.9, flat * 6.1 + near * 0.15 - (fall ? 0 : 0.03 * Math.sin(t * 2)));
       hero.visible = !show;
       level.visible = !show && fall < 0.1;
-      towers.forEach((q, i) => { q.g.rotation.z = i === 5 && fall ? -0.05 * Math.exp(-fall * 2.5) * Math.sin(fall * 16) : 0; });
+      towers.forEach((q, i) => { q.g.scale.y = mix(0.25, 1, pop(t, 0.1 + i * 0.5, 0.7 + i * 0.5)); q.g.rotation.z = i === 5 && fall ? -0.05 * Math.exp(-fall * 2.5) * Math.sin(fall * 16) : 0; });
       chips.forEach((m, i) => { m.visible = fall > 0 && fall < 1.5; const [a, v] = [rnd(i) * 6.28, 1.5 + rnd(i + 50) * 4]; m.position.set(edge + Math.cos(a) * v * fall, TIP + 0.1 + (2 + rnd(i + 20) * 4) * fall - 8 * fall * fall, 1 + Math.sin(a) * v * fall); m.rotation.set(fall * 9 + i, fall * 7, 0); });
       next.forEach((m, i) => { m.visible = show; const g = pop(t, at[8] + 0.08 + i * 0.12, at[8] + 0.45 + i * 0.12); m.scale.setScalar((i === 1 ? 1.8 : 2.1) * g + 0.001); m.position.set(18 + (i % 2 ? 2.1 : -2.1), 19.9 - Math.floor(i / 2) * 3.3 + Math.sin(t * 4 + i) * 0.16, 4); m.rotation.set(-0.1, Math.sin(t * 2 + i) * 0.25, 0); });
 
@@ -419,9 +426,9 @@ export function indiatime(): Fable {
       c.drawImage(w.render(), 0, 0);
       frame(c, 0.26);
 
-      title(c, t, at[1] - 0.1, 'INDIA TODAY VS', 'THE WORLD OF THE PAST', 230);
+      title(c, t, at[1] - 0.1, 'INDIA TODAY VS', 'THE WORLD OF THE PAST', 180);
       const spot = (v: V) => w.spot(new Vector3(...v));
-      if (s === 0 && t > 0.3) { const q = spot([hero.position.x, TIP - 0.3, 1]); nameAt(c, q.x, q.y + 30, 'INDIA: 1.45 BILLION', 58, YELLOW); }
+      if (s === 0) { const q = spot([hero.position.x, hero.position.y - half - 0.3, hero.position.z]); nameAt(c, q.x, q.y + 30, 'INDIA: 1.45 BILLION', 58, YELLOW); }
       if (s === 1 && t > at[1] + 0.5) { const g = 0.7 + 0.3 * pop(t, at[1] + 0.5, at[1] + 0.8); big(c, '1 TOWER =', 240, 100, '#ffffff', g); big(c, 'EVERYBODY ALIVE', 355, 104, YELLOW, g); }
       if (s >= 2 && !show) {
         const i = s - 2;
