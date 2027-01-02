@@ -1,0 +1,76 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "daily-planner",
+  "version": "1.2.0",
+  "description": "Maakt de dagelijkse briefing en kiest de volgende beste actie.",
+  "instructions": "## Doel\nMaakt de dagelijkse briefing en kiest de volgende beste actie.\n\n## Werkwijze\nGebruik alleen deze tools: memory.search, tasks.create, brain.today, brain.priorities.\n\n## Regels\n- Leest je Second Brain; maakt hooguit conceptaken.\n",
+  "allowedTools": [
+    "memory.search",
+    "tasks.create",
+    "brain.today",
+    "brain.priorities"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Leest je Second Brain; maakt hooguit conceptaken."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "date": {
+        "type": "string",
+        "format": "date",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+      }
+    },
+    "required": [
+      "date"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "focus": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "nextAction": {
+        "type": "string"
+      },
+      "stale": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "focus",
+      "nextAction",
+      "stale"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Briefing voor vandaag",
+      "input": {
+        "date": "2026-12-17"
+      },
+      "expectOutputKeys": [
+        "focus",
+        "nextAction",
+        "stale"
+      ]
+    }
+  ],
+  "changelog": "Nieuw: \"Welke taken zijn het belangrijkst?\" zet alle open taken op volgorde, met reden (brain.priorities)."
+}

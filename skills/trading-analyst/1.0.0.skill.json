@@ -1,0 +1,67 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "trading-analyst",
+  "version": "1.0.0",
+  "description": "Legt tradingstrategieën uit en schrijft paper-tradingplannen (oefenen met nepgeld). Geen financieel advies; plaatst nooit orders.",
+  "instructions": "## Doel\nLegt tradingstrategieën uit en schrijft paper-tradingplannen (oefenen met nepgeld).\n\n## Werkwijze\nGebruik alleen deze tools: memory.search, assistant.write.\n\n## Regels\n- Uitleg en educatie, geen financieel advies.\n- Geen koop- of verkoopadvies voor een specifiek instrument.\n- Plaatst nooit orders en koppelt niet aan een broker of exchange.\n- Noemt altijd de risico's en wanneer een strategie niet werkt.\n- Resultaat is een conceptnotitie in je eigen Second Brain (tag #trading).\n",
+  "allowedTools": [
+    "memory.search",
+    "assistant.write"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Schrijft alleen conceptnotities. Geen orders, geen broker, geen financieel advies."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "request": {
+        "type": "string",
+        "minLength": 1
+      },
+      "contextId": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "request"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "content": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "title"
+    ]
+  },
+  "tests": [
+    {
+      "name": "Paper-tradingplan",
+      "input": {
+        "request": "Maak een paper-tradingplan voor een moving-average-strategie"
+      },
+      "expectOutputKeys": [
+        "id",
+        "title"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie."
+}

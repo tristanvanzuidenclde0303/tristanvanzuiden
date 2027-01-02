@@ -1,0 +1,121 @@
+//@version=6
+// Nasdaq en goud: vaste regels, geen voorspelling. Handelen kan verlies geven.
+// Open een grafiek van 5 minuten: OANDA:NAS100USD (Nasdaq) of OANDA:XAUUSD (goud), gratis en live.
+// Met een CME-abonnement kan het ook op CME_MINI:MNQ1! en COMEX:MGC1!.
+// Kosten zijn een aanname: 0,004% per kant, plus 2 ticks slippage.
+strategy("Second Brain: Nasdaq en goud", shorttitle = "SB bot", overlay = true, initial_capital = 50000, currency = currency.USD, default_qty_type = strategy.fixed, default_qty_value = 1, commission_type = strategy.commission.percent, commission_value = 0.004, slippage = 2, pyramiding = 0, margin_long = 5, margin_short = 5, max_labels_count = 300)
+
+gRisk = "Risico"
+riskPct = input.float(0.25, "Risico per trade (% van startgeld)", minval = 0.05, maxval = 1, step = 0.05, group = gRisk)
+maxContracts = input.int(40, "Maximaal aantal contracten (bij OANDA: eenheden)", minval = 1, maxval = 40, group = gRisk)
+maxTrades = input.int(3, "Maximaal trades per dag", minval = 1, maxval = 10, group = gRisk)
+dayLossPct = input.float(1.0, "Stop voor vandaag na verlies van (%)", minval = 0.1, maxval = 2, step = 0.1, group = gRisk)
+gPlan = "Regels"
+stopAtr = input.float(1.5, "Stop: aantal keer de gemiddelde beweging", minval = 0.5, step = 0.25, group = gPlan)
+rr = input.float(2.0, "Doel: aantal keer het risico", minval = 1, step = 0.25, group = gPlan)
+tradeHours = input.session("0945-1530", "Instappen tussen (New York)", group = gPlan)
+flatHours = input.session("1555-1700", "Alles dicht vanaf (New York)", group = gPlan)
+allowShort = input.bool(true, "Ook op daling handelen (short)", group = gPlan)
+gExam = "Oefenexamen (LucidFlex 50K)"
+examTarget = input.float(3000, "Winst om te halen ($)", group = gExam)
+examLoss = input.float(2000, "Maximaal verlies ($)", group = gExam)
+examConsistency = input.float(40, "Beste dag hooguit (% van de winst)", group = gExam)
+
+// ---- de markt lezen ----
+fast = ta.ema(close, 20)
+slow = ta.ema(close, 50)
+vwap = ta.vwap(hlc3)
+rsi = ta.rsi(close, 14)
+atr = ta.atr(14)
+avgAtr = ta.sma(atr, 100)
+avgVol = ta.sma(volume, 20)
+// [1] with lookahead_on: the last finished hour, so history shows exactly what you would have seen live.
+[hourClose, hourEma, hourEmaBefore] = request.security(syminfo.tickerid, "60", [close[1], ta.ema(close, 50)[1], ta.ema(close, 50)[4]], lookahead = barmerge.lookahead_on)
+
+calm = atr < 2 * avgAtr
+busy = volume >= avgVol
+inHours = not na(time(timeframe.period, tradeHours, "America/New_York"))
+flatNow = not na(time(timeframe.period, flatHours, "America/New_York"))
+dipped = ta.lowest(low, 6) <= fast
+popped = ta.highest(high, 6) >= fast
+breakUp = close > ta.highest(high, 3)[1]
+breakDown = close < ta.lowest(low, 3)[1]
+
+longSetup = hourClose > hourEma and hourEma > hourEmaBefore and close > vwap and fast > slow and dipped and breakUp and rsi < 70 and busy and calm
+shortSetup = allowShort and hourClose < hourEma and hourEma < hourEmaBefore and close < vwap and fast < slow and popped and breakDown and rsi > 30 and busy and calm
+
+// ---- oefenexamen en limieten ----
+newDay = timeframe.change("1D")
+var float dayStart = 50000.0
+var int tradesAtStart = 0
+var float examStart = 50000.0
+var float peak = 50000.0
+var float bestDay = 0.0
+var int passed = 0
+var int failed = 0
+realised = strategy.initial_capital + strategy.netprofit
+opened = strategy.closedtrades + strategy.opentrades
+if newDay
+    bestDay := math.max(bestDay, realised - dayStart)
+    // The loss limit moves up with the best closing balance and stops at the start plus 100 dollars.
+    peak := math.max(peak, realised)
+    dayStart := realised
+    tradesAtStart := opened
+examFloor = math.min(peak - examLoss, examStart + 100)
+examProfit = realised - examStart
+bestSoFar = math.max(bestDay, realised - dayStart)
+examPassed = strategy.position_size == 0 and examProfit >= examTarget and bestSoFar <= examProfit * examConsistency / 100
+examFailed = strategy.equity <= examFloor
+if examPassed or examFailed
+    passed += examPassed ? 1 : 0
+    failed += examPassed ? 0 : 1
+    examStart := strategy.equity
+    peak := strategy.equity
+    dayStart := strategy.equity
+    bestDay := 0.0
+if examFailed and not examPassed
+    strategy.close_all(comment = "examen af")
+
+dayOk = realised - dayStart > -strategy.initial_capital * dayLossPct / 100 and opened - tradesAtStart < maxTrades
+canTrade = barstate.isconfirmed and inHours and dayOk and not examFailed and strategy.position_size == 0
+
+// ---- trade ----
+risk = stopAtr * atr
+contracts = math.min(maxContracts, math.floor(strategy.initial_capital * riskPct / 100 / (risk * syminfo.pointvalue)))
+goLong = canTrade and longSetup and contracts >= 1
+goShort = canTrade and shortSetup and contracts >= 1
+var float stopPrice = na
+var float targetPrice = na
+if goLong or goShort
+    side = goLong ? 1 : -1
+    stopPrice := math.round_to_mintick(close - side * risk)
+    targetPrice := math.round_to_mintick(close + side * risk * rr)
+    word = goLong ? "KOOP (long)" : "VERKOOP (short)"
+    plan = word + " " + syminfo.ticker + "\nInstap rond " + str.tostring(close, format.mintick) + "\nStop-loss " + str.tostring(stopPrice, format.mintick) + "\nTake-profit " + str.tostring(targetPrice, format.mintick) + "\nContracten " + str.tostring(contracts) + "\nRisico ongeveer $" + str.tostring(contracts * risk * syminfo.pointvalue, "#")
+    strategy.entry(goLong ? "Long" : "Short", goLong ? strategy.long : strategy.short, qty = contracts)
+    label.new(bar_index, goLong ? low : high, plan, style = goLong ? label.style_label_up : label.style_label_down, color = color.new(goLong ? color.teal : color.maroon, 10), textcolor = color.white, size = size.small)
+    alert(plan + "\nMogelijke setup, geen zekerheid.", alert.freq_once_per_bar_close)
+strategy.exit("Long uit", "Long", stop = stopPrice, limit = targetPrice, comment_loss = "stop", comment_profit = "doel")
+strategy.exit("Short uit", "Short", stop = stopPrice, limit = targetPrice, comment_loss = "stop", comment_profit = "doel")
+if flatNow
+    strategy.close_all(comment = "einde dag")
+
+// ---- in beeld ----
+inTrade = strategy.position_size != 0
+plot(fast, "Gemiddelde 20", color.new(color.aqua, 30))
+plot(slow, "Gemiddelde 50", color.new(color.purple, 30))
+plot(vwap, "VWAP", color.new(color.orange, 40))
+plot(inTrade ? stopPrice : na, "Stop-loss", color.red, 2, plot.style_linebr)
+plot(inTrade ? targetPrice : na, "Take-profit", color.green, 2, plot.style_linebr)
+
+var table t = table.new(position.top_right, 2, 6, bgcolor = color.new(#0a0d12, 10), border_width = 1)
+row(int i, string a, string b, color c) =>
+    table.cell(t, 0, i, a, text_color = color.gray, text_halign = text.align_left, text_size = size.small)
+    table.cell(t, 1, i, b, text_color = c, text_halign = text.align_right, text_size = size.small)
+if barstate.islast
+    row(0, "Uurtrend", hourClose > hourEma ? "stijgend" : "dalend", color.white)
+    row(1, "Nu", inTrade ? "trade loopt" : not inHours ? "buiten handelstijd" : not dayOk ? "limiet van vandaag bereikt" : "wacht op setup", color.white)
+    row(2, "Examens gehaald", str.tostring(passed), color.aqua)
+    row(3, "Examens mislukt", str.tostring(failed), color.red)
+    row(4, "Huidig examen", "$" + str.tostring(realised - examStart, "#"), color.white)
+    row(5, "Resultaat na kosten", "$" + str.tostring(strategy.netprofit, "#"), color.white)

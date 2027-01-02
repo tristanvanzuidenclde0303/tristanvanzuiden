@@ -1,0 +1,100 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "social-media-strategist",
+  "version": "1.0.0",
+  "description": "Bepaalt kanaalmix, ritme en contentpijlers op basis van doelen en doelgroep.",
+  "instructions": "## Doel\nBepaalt kanaalmix, ritme en contentpijlers op basis van doelen en doelgroep.\n\n## Werkwijze\nGebruik alleen deze tools: memory.search, content.draft, memory.save.\n\n## Regels\n- Adviseert en maakt concepten; plaatst niets.\n",
+  "allowedTools": [
+    "memory.search",
+    "content.draft",
+    "memory.save"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Adviseert en maakt concepten; plaatst niets."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "goal": {
+        "type": "string",
+        "minLength": 1
+      },
+      "audience": {
+        "type": "string",
+        "minLength": 1
+      },
+      "channels": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "instagram",
+            "linkedin",
+            "x",
+            "youtube",
+            "tiktok",
+            "newsletter"
+          ]
+        }
+      }
+    },
+    "required": [
+      "goal",
+      "audience",
+      "channels"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "pillars": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "cadence": {
+        "type": "string"
+      },
+      "firstPosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "pillars",
+      "cadence",
+      "firstPosts"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Strategie voor LinkedIn + nieuwsbrief",
+      "input": {
+        "goal": "Autoriteit opbouwen",
+        "audience": "Developers",
+        "channels": [
+          "linkedin",
+          "newsletter"
+        ]
+      },
+      "expectOutputKeys": [
+        "pillars",
+        "cadence",
+        "firstPosts"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie als bestand (overgezet uit de ingebouwde TypeScript-skill)."
+}

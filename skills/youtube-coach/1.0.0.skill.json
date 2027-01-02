@@ -1,0 +1,63 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "youtube-coach",
+  "version": "1.0.0",
+  "description": "Leest de cijfers van je eigen kanaal en laat zien welke video het best loopt. Zonder AI, dus gratis.",
+  "instructions": "## Doel\nLeest de cijfers van je eigen kanaal en laat zien welke video het best loopt. Zonder AI, dus gratis.\n\n## Werkwijze\nVraag bijvoorbeeld: \"Hoe doen mijn Shorts het?\" Gebruik alleen deze tool: youtube.report.\n\n## Regels\n- Leest alleen openbare cijfers; verandert, uploadt of publiceert niets en belooft geen groei.\n",
+  "allowedTools": [
+    "youtube.report"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Leest alleen openbare cijfers; verandert, uploadt of publiceert niets en belooft geen groei."
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "detail"
+          ]
+        }
+      }
+    },
+    "required": [
+      "answer",
+      "lines"
+    ]
+  },
+  "tests": [
+    {
+      "name": "Hoe doen mijn Shorts het?",
+      "input": {},
+      "expectOutputKeys": [
+        "answer",
+        "lines"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie."
+}

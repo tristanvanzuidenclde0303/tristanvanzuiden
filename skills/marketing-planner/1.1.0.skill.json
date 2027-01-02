@@ -1,0 +1,104 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "marketing-planner",
+  "version": "1.1.0",
+  "description": "Plant campagnes en contentkalenders met fasen, kanalen en meetpunten.",
+  "instructions": "## Doel\nPlant campagnes en contentkalenders met fasen, kanalen en meetpunten.\n\n## Werkwijze\nGebruik alleen deze tools: memory.search, content.draft, projects.create, tasks.create, assistant.write.\n\n## Regels\n- Maakt plannen, projecten en taken in je eigen Second Brain.\n",
+  "allowedTools": [
+    "memory.search",
+    "content.draft",
+    "projects.create",
+    "tasks.create",
+    "assistant.write"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Maakt plannen, projecten en taken in je eigen Second Brain."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "campaign": {
+        "type": "string",
+        "minLength": 1
+      },
+      "goal": {
+        "type": "string",
+        "minLength": 1
+      },
+      "startDate": {
+        "type": "string",
+        "format": "date",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+      },
+      "weeks": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 26
+      }
+    },
+    "required": [
+      "campaign",
+      "goal",
+      "startDate",
+      "weeks"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "phases": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "calendar": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string"
+            },
+            "item": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "date",
+            "item"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "phases",
+      "calendar"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Lanceringscampagne van 4 weken",
+      "input": {
+        "campaign": "Nieuwe cursus",
+        "goal": "100 inschrijvingen",
+        "startDate": "2027-01-11",
+        "weeks": 4
+      },
+      "expectOutputKeys": [
+        "phases",
+        "calendar"
+      ]
+    }
+  ],
+  "changelog": "Nieuw: marketingideeën als conceptnotitie (assistant.write). Publiceert niets."
+}

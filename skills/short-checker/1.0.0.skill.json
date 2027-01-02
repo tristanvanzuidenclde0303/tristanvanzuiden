@@ -1,0 +1,63 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "short-checker",
+  "version": "1.0.0",
+  "description": "Laat zien welke Shorts op je wachten en wat je nog moet nakijken. Zonder AI, dus gratis.",
+  "instructions": "## Doel\nLaat zien welke Shorts op je wachten en wat je nog moet nakijken. Zonder AI, dus gratis.\n\n## Werkwijze\nVraag bijvoorbeeld: \"Zijn mijn Shorts goed?\" Gebruik alleen deze tool: shorts.check.\n\n## Regels\n- Leest alleen de controles; keurt niets goed en verandert niets.\n",
+  "allowedTools": [
+    "shorts.check"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Leest alleen de controles; keurt niets goed en verandert niets."
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "detail"
+          ]
+        }
+      }
+    },
+    "required": [
+      "answer",
+      "lines"
+    ]
+  },
+  "tests": [
+    {
+      "name": "Zijn mijn Shorts goed?",
+      "input": {},
+      "expectOutputKeys": [
+        "answer",
+        "lines"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie."
+}

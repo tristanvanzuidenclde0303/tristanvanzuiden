@@ -1,0 +1,103 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "content-writer",
+  "version": "1.0.0",
+  "description": "Schrijft conceptcontent per kanaal en bewaart elke versie met de reden achter keuzes.",
+  "instructions": "## Doel\nSchrijft conceptcontent per kanaal en bewaart elke versie met de reden achter keuzes.\n\n## Werkwijze\nGebruik alleen deze tools: content.draft, content.repurpose, memory.search.\n\n## Regels\n- Maakt alleen concepten; publiceren gebeurt nooit door deze skill.\n",
+  "allowedTools": [
+    "content.draft",
+    "content.repurpose",
+    "memory.search"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Maakt alleen concepten; publiceren gebeurt nooit door deze skill."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "idea": {
+        "type": "string",
+        "minLength": 1
+      },
+      "goal": {
+        "type": "string",
+        "minLength": 1
+      },
+      "audience": {
+        "type": "string",
+        "minLength": 1
+      },
+      "style": {
+        "type": "string",
+        "minLength": 1
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "instagram_post",
+          "linkedin_post",
+          "x_post",
+          "script",
+          "newsletter",
+          "caption",
+          "hooks",
+          "carousel",
+          "content_calendar",
+          "campaign"
+        ]
+      }
+    },
+    "required": [
+      "idea",
+      "goal",
+      "audience",
+      "style",
+      "format"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "draftId": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "rationale": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "draftId",
+      "text",
+      "rationale"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "LinkedIn-post over focus",
+      "input": {
+        "idea": "Diep werk in de ochtend",
+        "goal": "Inspireren",
+        "audience": "Ondernemers",
+        "style": "Persoonlijk",
+        "format": "linkedin_post"
+      },
+      "expectOutputKeys": [
+        "draftId",
+        "text",
+        "rationale"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie als bestand (overgezet uit de ingebouwde TypeScript-skill)."
+}

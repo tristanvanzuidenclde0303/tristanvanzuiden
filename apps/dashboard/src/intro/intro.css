@@ -1,0 +1,91 @@
+/* The start screen: a head of light on obsidian, in the colours of the brain it turns into. */
+.intro {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: none;
+}
+.intro::backdrop {
+  background: none;
+}
+/* the dark in front of the dashboard; it fades while the head flows into the brain */
+.intro::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(52vmax 42vmax at 50% 38%, rgb(34 58 92 / 0.34), transparent 70%),
+    radial-gradient(60vmax 30vmax at 50% 112%, rgb(92 60 190 / 0.2), transparent 70%),
+    var(--void);
+}
+.intro__head {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.intro__words {
+  position: absolute;
+  inset: auto 0 max(4.5dvh, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0 20px;
+  text-align: center;
+}
+.intro__words h1 {
+  margin: 0;
+  font: 600 clamp(32px, 5.6dvh, 60px) / 1.05 var(--font-display);
+  letter-spacing: -0.03em;
+  text-shadow: 0 0 40px rgb(124 150 255 / 0.55);
+}
+.intro__words p {
+  margin: 0 0 16px;
+  font: 400 clamp(16px, 2.3dvh, 22px) / 1.3 var(--font-display);
+  color: #c3cddb;
+}
+.intro__words span { display: inline-block; white-space: pre; opacity: 0; }
+.intro[data-speaks='true'] .intro__words span { animation: intro-word 0.3s var(--at) var(--ease) both; }
+
+.intro__go {
+  min-height: 48px;
+  padding: 0 28px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: linear-gradient(rgb(10 14 24), rgb(7 8 16)) padding-box, linear-gradient(100deg, var(--cyan), var(--violet) 60%, var(--magenta)) border-box;
+  color: var(--text);
+  font: 600 16px / 1 var(--font-display);
+  cursor: pointer;
+  box-shadow: 0 0 36px -14px var(--violet);
+  transition: box-shadow 0.25s;
+}
+.intro__hint { margin-top: 10px; color: #c3cddb; font-size: 14px; }
+.intro__go:hover { box-shadow: 0 0 44px -6px var(--violet); }
+.intro__go:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+/* ---- the opening: the dashboard comes up out of the dark behind the lines ---- */
+.intro[data-phase='opening'] { pointer-events: none; }
+.intro[data-phase='opening']::before { animation: intro-fade 1.1s 0.9s ease-in-out both; }
+.intro[data-phase='opening'] .intro__words { animation: intro-fade 0.35s both; }
+.intro[data-phase='opening'] .intro__words span { opacity: 1; animation: none; }
+.intro-opening .statusbar { animation: intro-arrive 0.8s 1.3s var(--ease) both; --from: 0 -16px; }
+.intro-opening .rail { animation: intro-arrive 0.8s 1.4s var(--ease) both; --from: -16px 0; }
+
+@keyframes intro-word { from { opacity: 0; filter: blur(6px); } to { opacity: 1; } }
+@keyframes intro-fade { to { opacity: 0; } }
+@keyframes intro-arrive { from { opacity: 0; translate: var(--from); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro *, .intro[data-phase] *, .intro-opening :is(.statusbar, .rail) { animation: none !important; transition: none !important; }
+  .intro[data-speaks='true'] .intro__words span { opacity: 1; }
+  .intro[data-phase='opening'] { animation: intro-fade 0.3s both; }
+}

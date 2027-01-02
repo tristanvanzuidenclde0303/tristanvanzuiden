@@ -1,0 +1,87 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "code-builder",
+  "version": "1.0.0",
+  "description": "Plant features, stelt bestanden voor, genereert code en bereidt pull requests voor.",
+  "instructions": "## Doel\nPlant features, stelt bestanden voor, genereert code en bereidt pull requests voor.\n\n## Werkwijze\nGebruik alleen deze tools: graphify.query, graphify.impact, github.read, github.prepare_change, github.create_pull_request.\n\n## Regels\n- Toont altijd: gewijzigde bestanden, waarom, geraakte dependencies, benodigde tests, risico’s en de diff.\n- Schrijft nooit naar GitHub zonder expliciete goedkeuring; nooit direct naar main.\n",
+  "allowedTools": [
+    "graphify.query",
+    "graphify.impact",
+    "github.read",
+    "github.prepare_change",
+    "github.create_pull_request"
+  ],
+  "risk": "high",
+  "approval": {
+    "requireApprovalFor": [
+      "github.create_pull_request"
+    ],
+    "notes": [
+      "Toont altijd: gewijzigde bestanden, waarom, geraakte dependencies, benodigde tests, risico’s en de diff.",
+      "Schrijft nooit naar GitHub zonder expliciete goedkeuring; nooit direct naar main."
+    ]
+  },
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "feature": {
+        "type": "string",
+        "minLength": 3
+      },
+      "constraints": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "feature",
+      "constraints"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "changeSetId": {
+        "type": "string"
+      },
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "risks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "changeSetId",
+      "files",
+      "risks"
+    ],
+    "additionalProperties": false
+  },
+  "tests": [
+    {
+      "name": "Kleine feature",
+      "input": {
+        "feature": "Voeg een dark-mode toggle toe"
+      },
+      "expectOutputKeys": [
+        "changeSetId",
+        "files",
+        "risks"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie als bestand (overgezet uit de ingebouwde TypeScript-skill)."
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "story-scout",
+  "version": "1.0.0",
+  "description": "Kiest het volgende uitgezochte verhaal dat je nog niet als Short hebt gemaakt. Zonder AI, dus gratis.",
+  "instructions": "## Doel\nKiest het volgende uitgezochte verhaal dat je nog niet als Short hebt gemaakt. Zonder AI, dus gratis.\n\n## Werkwijze\nVraag bijvoorbeeld: \"Wat wordt mijn volgende Short?\" Gebruik alleen deze tool: shorts.next.\n\n## Regels\n- Doet alleen een voorstel; start geen opdracht en geeft geen geld uit.\n",
+  "allowedTools": [
+    "shorts.next"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Doet alleen een voorstel; start geen opdracht en geeft geen geld uit."
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "detail"
+          ]
+        }
+      }
+    },
+    "required": [
+      "answer",
+      "lines"
+    ]
+  },
+  "tests": [
+    {
+      "name": "Wat wordt mijn volgende Short?",
+      "input": {},
+      "expectOutputKeys": [
+        "answer",
+        "lines"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie."
+}

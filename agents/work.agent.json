@@ -1,0 +1,24 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "work",
+  "name": "Work Agent",
+  "role": "Planning, projecten, deadlines en voortgang",
+  "description": "Maakt je dag- en weekplanning, zet taken op volgorde, bewaakt deadlines en schrijft briefings en voortgangsrapporten.",
+  "skills": [
+    "daily-planner",
+    "project-manager"
+  ],
+  "tools": [
+    "brain.today",
+    "brain.priorities",
+    "tasks.create",
+    "projects.create",
+    "memory.search",
+    "assistant.write"
+  ],
+  "region": "work",
+  "workspace": "projects",
+  "never": [
+    "wijzigt of verwijdert geen taken zonder jouw bevestiging"
+  ]
+}

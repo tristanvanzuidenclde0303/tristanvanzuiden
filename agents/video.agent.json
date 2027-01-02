@@ -1,0 +1,21 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "video",
+  "name": "Video Agent",
+  "role": "Knippen, clips, 9:16, ondertitels en export",
+  "description": "Bereidt video's voor en rendert ze lokaal met FFmpeg: trimmen, clips, 9:16, ondertiteling, thumbnails en export.",
+  "skills": [
+    "video-editor"
+  ],
+  "tools": [
+    "video.prepare",
+    "video.render",
+    "files.relevant"
+  ],
+  "region": "video",
+  "workspace": "video",
+  "never": [
+    "rendert alleen na jouw goedkeuring",
+    "uploadt nergens naartoe"
+  ]
+}

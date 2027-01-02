@@ -1,0 +1,63 @@
+{
+  "$schema": "../skill.schema.json",
+  "name": "cost-saver",
+  "version": "1.0.0",
+  "description": "Laat zien wat je uitgeeft, wat er over is en waar je kunt besparen. Zonder AI, dus gratis.",
+  "instructions": "## Doel\nLaat zien wat je uitgeeft, wat er over is en waar je kunt besparen. Zonder AI, dus gratis.\n\n## Werkwijze\nVraag bijvoorbeeld: \"Hoeveel heb ik uitgegeven?\" Gebruik alleen deze tool: costs.report.\n\n## Regels\n- Leest alleen je eigen kostenlogboek; verhoogt nooit een limiet en koopt nooit tegoed.\n",
+  "allowedTools": [
+    "costs.report"
+  ],
+  "risk": "low",
+  "approval": {
+    "requireApprovalFor": [],
+    "notes": [
+      "Leest alleen je eigen kostenlogboek; verhoogt nooit een limiet en koopt nooit tegoed."
+    ]
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "detail"
+          ]
+        }
+      }
+    },
+    "required": [
+      "answer",
+      "lines"
+    ]
+  },
+  "tests": [
+    {
+      "name": "Hoeveel heb ik uitgegeven?",
+      "input": {},
+      "expectOutputKeys": [
+        "answer",
+        "lines"
+      ]
+    }
+  ],
+  "changelog": "Eerste versie."
+}

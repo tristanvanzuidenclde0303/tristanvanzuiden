@@ -1,9 +1,43 @@
 {
-  "name": "tristanvanzuiden-dashboard-lab",
+  "name": "second-brain-os",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.1.0",
   "type": "module",
-  "scripts": {"dev":"vite","build":"vite build","test":"vitest run"},
-  "dependencies": {"@vitejs/plugin-react":"latest","vite":"latest","react":"latest","react-dom":"latest","recharts":"latest"},
-  "devDependencies": {"vitest":"latest"}
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "npm run dev:api & npm run dev:dashboard",
+    "dev:api": "npm run dev -w @sbos/api",
+    "dev:dashboard": "npm run dev -w @sbos/dashboard",
+    "build": "npm run build -w @sbos/dashboard",
+    "preview": "npm run build && (npm run start -w @sbos/api & npm run preview -w @sbos/dashboard)",
+    "icons": "node apps/dashboard/scripts/icons.mjs apps/dashboard/public/icons",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  }
 }

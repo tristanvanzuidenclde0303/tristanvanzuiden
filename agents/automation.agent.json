@@ -1,0 +1,22 @@
+{
+  "$schema": "./agent.schema.json",
+  "id": "automation",
+  "name": "Automation Agent",
+  "role": "Geplande, terugkerende opdrachten — alleen concepten",
+  "description": "Voert geplande opdrachten uit, zoals de dagelijkse briefing en contentideeën. Maakt alleen concepten.",
+  "skills": [],
+  "tools": [
+    "brain.today",
+    "brain.priorities",
+    "memory.search",
+    "graphify.query",
+    "content.draft",
+    "video.prepare"
+  ],
+  "region": "bottom",
+  "workspace": "automations",
+  "never": [
+    "tradet, publiceert, verwijdert, betaalt en pusht nooit",
+    "wijzigt geen accounts"
+  ]
+}

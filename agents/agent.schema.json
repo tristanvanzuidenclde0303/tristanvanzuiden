@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Second Brain OS agent",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "role",
+    "description",
+    "skills",
+    "tools",
+    "region",
+    "workspace",
+    "never"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "region": {
+      "enum": [
+        "trading",
+        "video",
+        "work",
+        "marketing",
+        "top",
+        "core",
+        "back",
+        "bottom"
+      ]
+    },
+    "workspace": {
+      "type": "string"
+    },
+    "never": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
